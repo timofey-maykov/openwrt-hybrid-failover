@@ -10,6 +10,7 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/delayhistory"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/control"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/router"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/runtime"
 )
 
@@ -23,6 +24,7 @@ type Engine struct {
 	runCtx  context.Context
 	cancel  context.CancelFunc
 	rt      *runtime.Runtime
+	fakeIPs router.FakeIPCache
 	sampler sync.Once
 }
 
@@ -61,6 +63,23 @@ func (e *Engine) ApplyPlan(p *plan.Plan) error {
 	return nil
 }
 
+// TryRotateVLESS keeps the listeners and all other tunnels alive when a
+// subscription changes only VLESS ports.
+func (e *Engine) TryRotateVLESS(next *plan.Plan) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.running || e.rt == nil || e.runCtx.Err() != nil {
+		return false
+	}
+	changes := plan.VLESSRotations(e.plan, next)
+	if len(changes) == 0 || !e.rt.ReplaceVLESS(changes) {
+		return false
+	}
+	e.plan = next
+	e.ctrl.BindPlan(next)
+	return true
+}
+
 func (e *Engine) Running() bool {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -87,7 +106,7 @@ func (e *Engine) Run(ctx context.Context) error {
 	planCopy := e.plan
 	e.mu.Unlock()
 
-	rt, err := runtime.New(runCtx, planCopy, e.ctrl)
+	rt, err := runtime.New(runCtx, planCopy, e.ctrl, &e.fakeIPs)
 	if err != nil {
 		e.mu.Lock()
 		e.running = false

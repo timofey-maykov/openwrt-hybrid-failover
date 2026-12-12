@@ -27,13 +27,14 @@ type Runtime struct {
 	subscriptionDownload *listdownload.Server
 }
 
-func New(ctx context.Context, p *plan.Plan, ctrl *control.Control) (*Runtime, error) {
+func New(ctx context.Context, p *plan.Plan, ctrl *control.Control, cache *router.FakeIPCache) (*Runtime, error) {
 	reg, err := outbound.NewRegistry(ctx, p.Outbounds)
 	if err != nil {
 		return nil, err
 	}
-	rtr, err := router.New(p, reg, ctrl)
+	rtr, err := cache.NewRouter(p, reg, ctrl)
 	if err != nil {
+		reg.Stop()
 		return nil, err
 	}
 	dnsPlan := dns.Plan{
@@ -106,6 +107,10 @@ func (r *Runtime) Stop() {
 	if r.registry != nil {
 		r.registry.Stop()
 	}
+}
+
+func (r *Runtime) ReplaceVLESS(changes []plan.OutboundPlan) bool {
+	return r.registry.ReplaceVLESS(changes)
 }
 
 func (r *Runtime) SelectorActive(section string) (string, error) {

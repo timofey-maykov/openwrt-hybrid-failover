@@ -86,7 +86,7 @@ func SyncNativeEnginePlan(ctx context.Context, uciPath string) {
 		return
 	}
 
-	_, hash, err := compileEnginePlan(uciPath)
+	p, hash, err := compileEnginePlan(uciPath)
 	if err != nil {
 		log.Printf("hybrid-failover engine sync: compile: %v", err)
 		return
@@ -105,7 +105,11 @@ func SyncNativeEnginePlan(ctx context.Context, uciPath string) {
 	lastEnginePlanHash = hash
 	_ = os.MkdirAll("/var/run/hybrid-failover", 0o755)
 	_ = os.WriteFile(enginePlanHashPath, []byte(hash+"\n"), 0o644)
-	// Always Stop so the monitor loop restarts with a freshly compiled plan.
+	if engine.Default().TryRotateVLESS(p) {
+		log.Print("hybrid-failover: updated VLESS ports without restarting tunnels")
+		return
+	}
+	// Other changes need a fresh runtime.
 	// If the engine was already down (stop timeout, failed Start), Stop is a no-op
 	// and the loop's next Apply/Run still uses the updated on-disk hash / UCI.
 	engine.Default().Stop()

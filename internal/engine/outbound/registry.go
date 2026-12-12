@@ -117,6 +117,40 @@ func newHandler(ctx context.Context, p plan.OutboundPlan) (Handler, error) {
 	}
 }
 
+// ReplaceVLESS publishes a complete batch under the same lock as Handler.
+// VLESS owns no shared session. Existing streams keep their old connection
+// and counter; subsequent dials pick up the new server port.
+func (r *Registry) ReplaceVLESS(changes []plan.OutboundPlan) bool {
+	replacements := make(map[string]Handler, len(changes))
+	for _, ob := range changes {
+		if ob.Kind != plan.OutboundVLESS {
+			return false
+		}
+		h, err := newVLESSHandler(ob)
+		if err != nil {
+			return false
+		}
+		replacements[ob.Tag] = h
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for tag := range replacements {
+		old := r.counters[tag]
+		if old == nil {
+			return false
+		}
+		if _, ok := old.Handler.(*vlessHandler); !ok {
+			return false
+		}
+	}
+	for tag, h := range replacements {
+		next := newCountingHandler(h, plan.OutboundVLESS)
+		next.ctr = r.counters[tag].ctr
+		r.handlers[tag], r.counters[tag] = next, next
+	}
+	return true
+}
+
 func (r *Registry) Handler(tag string) (Handler, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

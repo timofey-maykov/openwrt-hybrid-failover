@@ -44,11 +44,33 @@ type compiledRule struct {
 }
 
 func New(p *plan.Plan, reg *outbound.Registry, ctrl *control.Control) (*Router, error) {
+	return new(FakeIPCache).NewRouter(p, reg, ctrl)
+}
+
+// FakeIPCache belongs to one engine. Clients can keep DNS answers across a
+// plan reload, so the next router must not give those IPs to different hosts.
+type FakeIPCache struct {
+	mu    sync.Mutex
+	cidr  string
+	store *fakeIPStore
+}
+
+func (c *FakeIPCache) storeFor(cidr string) *fakeIPStore {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.store == nil || c.cidr != cidr {
+		c.cidr = cidr
+		c.store = newFakeIPStore(cidr)
+	}
+	return c.store
+}
+
+func (c *FakeIPCache) NewRouter(p *plan.Plan, reg *outbound.Registry, ctrl *control.Control) (*Router, error) {
 	r := &Router{
 		plan:     p,
 		registry: reg,
 		control:  ctrl,
-		fakeIP:   newFakeIPStore(p.DNS.FakeIPRange),
+		fakeIP:   c.storeFor(p.DNS.FakeIPRange),
 	}
 	r.downDirect = make(map[string][]string)
 	for _, sec := range p.Sections {

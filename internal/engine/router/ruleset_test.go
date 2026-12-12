@@ -53,3 +53,45 @@ func TestLoadDomainsValid(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestCachedFakeIPUsesNewRulesAfterReload(t *testing.T) {
+	var cache FakeIPCache
+	makeRouter := func(cidr, tag string) *Router {
+		t.Helper()
+		p := &plan.Plan{
+			DNS: plan.DNSPlan{FakeIPRange: cidr},
+			Routes: []plan.RouteRule{
+				{DomainSuffix: []string{"googlevideo.com"}, OutboundTag: tag},
+				{DomainSuffix: []string{"googlevideo.com", "example.com"}, OutboundTag: "general"},
+			},
+		}
+		r, err := cache.NewRouter(p, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	const host = "rr1.googlevideo.com"
+	first := makeRouter(plan.FakeIPRange, "old")
+	ip, ok := first.ResolveFakeIP(host)
+	if !ok {
+		t.Fatal("no video address")
+	}
+	next := makeRouter(plan.FakeIPRange, "finland")
+	if other, ok := next.ResolveFakeIP("example.com"); !ok || other == ip {
+		t.Fatalf("cached IP reused: %s", other)
+	}
+	meta := plan.ConnMeta{DstIP: ip, DstPort: 443}
+	if got := next.dialTarget(meta); got != host+":443" {
+		t.Fatalf("cached address points to %q", got)
+	}
+	if tag, err := next.Route(meta); err != nil || tag != "finland" {
+		t.Fatalf("cached address must use the new priority rule: %q %v", tag, err)
+	}
+	if again, ok := next.ResolveFakeIP(host); !ok || again != ip {
+		t.Fatalf("address changed from %q to %q", ip, again)
+	}
+	if changed := makeRouter("198.19.0.0/16", "new"); changed.fakeIP == next.fakeIP {
+		t.Fatal("a different address range requires a new store")
+	}
+}

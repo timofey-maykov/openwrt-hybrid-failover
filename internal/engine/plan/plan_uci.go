@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -546,11 +547,7 @@ func (c *compiler) compileListRuleSets(section string, sec *uci.Section) error {
 	if conn == "vpn" || conn == "proxy" {
 		for _, ul := range listroutes.UserLists(c.pkg, section) {
 			if len(ul.Domains) > 0 {
-				tag, err := c.addDomainRuleSet(section, "ul-"+ul.Name, "domains", ul.Domains)
-				if err != nil {
-					return err
-				}
-				add(ul.Key(), tag)
+				add(ul.Key(), c.addDomainRuleSet(section, "ul-"+ul.Name, ul.Domains))
 			}
 			if len(ul.Subnets) > 0 {
 				add(ul.Key(), c.addSubnetRuleSet(section, "ul-"+ul.Name, ul.Subnets))
@@ -642,11 +639,7 @@ func (c *compiler) compileBindings(section string, byKey map[string][]string) ma
 
 func (c *compiler) compileExtraDomainRuleSets(section string, sec *uci.Section, add func(key, tag string)) error {
 	if domains := singbox.UserDomainItems(sec); len(domains) > 0 {
-		tag, err := c.addDomainRuleSet(section, "user", "domains", domains)
-		if err != nil {
-			return err
-		}
-		add(listroutes.KeySectionUser, tag)
+		add(listroutes.KeySectionUser, c.addDomainRuleSet(section, "user", domains))
 	}
 	if cidrs := singbox.UserSubnetItems(sec); len(cidrs) > 0 {
 		add(listroutes.KeySectionUser, c.addSubnetRuleSet(section, "user", cidrs))
@@ -664,29 +657,21 @@ func (c *compiler) compileExtraDomainRuleSets(section string, sec *uci.Section, 
 		if len(domains) == 0 {
 			continue
 		}
-		tag, err := c.addDomainRuleSet(section, fmt.Sprintf("local-%d", i), "domains", domains)
-		if err != nil {
-			return err
-		}
-		add(listroutes.KeySectionLocal, tag)
+		add(listroutes.KeySectionLocal, c.addDomainRuleSet(section, fmt.Sprintf("local-%d", i), domains))
 	}
 	return nil
 }
 
-func (c *compiler) addDomainRuleSet(section, name, typ string, domains []string) (string, error) {
-	tag := RulesetTag(section, name, typ)
-	path := filepath.Join(singbox.RulesetDir, tag+".json")
-	if err := singbox.WriteDomainRuleset(path, domains); err != nil {
-		return "", err
-	}
+// The native router reads inline domains directly. Rewriting a copy on disk
+// and hashing its mtime would force a restart on every subscription refresh.
+func (c *compiler) addDomainRuleSet(section, name string, domains []string) string {
+	tag := RulesetTag(section, name, "domains")
 	c.plan.RuleSets = append(c.plan.RuleSets, RuleSet{
-		Tag:       tag,
-		Kind:      "domains",
-		Domains:   domains,
-		Path:      path,
-		FileStamp: rulesetFileStamp(path),
+		Tag:     tag,
+		Kind:    "domains",
+		Domains: domains,
 	})
-	return tag, nil
+	return tag
 }
 
 // addSubnetRuleSet keeps the CIDRs inline in the plan; the router reads them
@@ -731,7 +716,14 @@ func (c *compiler) compileFullyRoutedRoutes() {
 		return
 	}
 	extra := make([]RouteRule, 0, len(bySection))
-	for section, ips := range bySection {
+	// Map iteration order must not change route priority or the plan hash.
+	sections := make([]string, 0, len(bySection))
+	for section := range bySection {
+		sections = append(sections, section)
+	}
+	sort.Strings(sections)
+	for _, section := range sections {
+		ips := bySection[section]
 		if len(ips) == 0 {
 			continue
 		}
