@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
 )
 
 // NormalizeURLs ignores empty DynamicList rows and repeated feeds without
@@ -41,7 +43,7 @@ func providerNotice(entries []string) string {
 			return ""
 		}
 		count++
-		name := entryName(entry)
+		name := channels.LinkName(entry)
 		lower := strings.ToLower(name)
 		if strings.Contains(lower, "приложение не поддерживается") || strings.Contains(lower, "unsupported client") || strings.Contains(lower, "unsupported application") {
 			notice = name

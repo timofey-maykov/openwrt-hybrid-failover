@@ -51,7 +51,7 @@ func buildRoutesReport(pkg *uci.Package, snap engine.RuntimeSnapshot, metrics ch
 		}
 		var sugg []listroutes.SuggestChannel
 		for _, ch := range channels.List(sec) {
-			rc := routesreport.Channel{ID: ch.ID, Name: ch.Name, Primary: ch.Primary, Host: channelHost(ch.Link)}
+			rc := routesreport.Channel{ID: ch.ID, Name: ch.Name, Index: ch.Index, Primary: ch.Primary, Host: channelHost(ch.Link)}
 			if rt, ok := tags[ch.ID]; ok {
 				rc.Tag, rc.Active, rc.Rx, rc.Tx = rt.Tag, rt.Active, rt.Rx, rt.Tx
 				if d, ok := snap.Delays[rt.Tag]; ok && (d.OK || d.Error != "") {

@@ -88,7 +88,7 @@ func runXHTTPXrayInterop(t *testing.T, proto, mode string, options ...string) {
 			stream := config["inbounds"].([]any)[0].(map[string]any)["streamSettings"].(map[string]any)
 			stream["security"] = "reality"
 			delete(stream, "tlsSettings")
-			stream["realitySettings"] = map[string]any{"target": ln.Addr().String(), "dest": ln.Addr().String(), "serverNames": []string{"reality.example"}, "privateKey": base64.RawURLEncoding.EncodeToString(key.Bytes()), "shortIds": []string{"0123456789abcdef"}}
+			stream["realitySettings"] = map[string]any{"target": ln.Addr().String(), "dest": ln.Addr().String(), "serverNames": []string{"reality.example"}, "minClientVer": "26.11.9", "privateKey": base64.RawURLEncoding.EncodeToString(key.Bytes()), "shortIds": []string{"0123456789abcdef"}}
 			// The fallback certificate is for localhost. Only an authenticated REALITY session may succeed with this SNI.
 			realityQuery = "&security=reality&sni=reality.example&pbk=" + base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()) + "&sid=0123456789abcdef&alpn=h3"
 		}

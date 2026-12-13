@@ -1,6 +1,7 @@
 package channels
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
@@ -37,5 +38,20 @@ config section 'glob'
 	}
 	if got := Links(pkg.Section("glob")); len(got) != 2 {
 		t.Fatalf("links %v", got)
+	}
+}
+
+func TestLinkName(t *testing.T) {
+	cases := map[string]string{
+		"amneziawg://abc#%D0%A0%D0%B8%D0%B3%D0%B0": "Рига",
+		"vless://u@h:443?x=1#My%20Server":          "My Server",
+		"hy2://u@h:443":                            "",
+		"ss://x#" + strings.Repeat("a", 60):        strings.Repeat("a", 48),
+		"amneziawg://abc#  spaced   name ":         "spaced name",
+	}
+	for in, want := range cases {
+		if got := LinkName(in); got != want {
+			t.Errorf("LinkName(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

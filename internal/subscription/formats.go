@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
 )
 
 func parseSubscription(body []byte) ([]string, error) {
@@ -37,7 +39,7 @@ func parseSubscription(body []byte) ([]string, error) {
 		if json.Unmarshal([]byte(text), &value) != nil {
 			return nil, fmt.Errorf("subscription contains invalid JSON")
 		}
-		return collectJSON(value, "", 0), nil
+		return jsonLinks(value), nil
 	}
 	if strings.HasPrefix(text, "proxies:") || strings.Contains(text, "\nproxies:") {
 		var doc struct {
@@ -64,42 +66,130 @@ func parseSubscription(body []byte) ([]string, error) {
 	return entries, nil
 }
 
-func collectJSON(value any, name string, depth int) []string {
+// A provider may include the same server in a pool and in a separate
+// profile. Prefer the individual title before deduplication and filtering,
+// without changing the provider's order or merging transport variants.
+type jsonLink struct {
+	uri      string
+	tag      string
+	explicit bool
+	grouped  bool
+}
+
+func jsonLinks(value any) []string {
+	entries := collectJSON(value, 0)
+	named := make(map[string]string)
+	for _, e := range entries {
+		if e.explicit && !e.grouped {
+			key := linkKey(e.uri)
+			if _, seen := named[key]; !seen {
+				named[key] = e.uri
+			}
+		}
+	}
+	links := make([]string, len(entries))
+	for i, e := range entries {
+		links[i] = e.uri
+		if e.grouped && len(named) > 0 {
+			if individual, ok := named[linkKey(e.uri)]; ok {
+				links[i] = individual
+			}
+		}
+	}
+	return links
+}
+
+func collectJSON(value any, depth int) []jsonLink {
 	if depth > 8 {
 		return nil
 	}
-	var entries []string
+	var entries []jsonLink
 	switch v := value.(type) {
 	case []any:
 		for _, item := range v {
-			entries = append(entries, collectJSON(item, name, depth+1)...)
+			entries = append(entries, collectJSON(item, depth+1)...)
 		}
 	case map[string]any:
-		if title := textValue(v, "remarks"); title != "" {
-			name = title
-		}
+		title := channels.ShortName(textValue(v, "remarks"))
 		if proxies, ok := v["proxies"].([]any); ok {
 			for _, proxy := range proxies {
 				if u, ok := clashURI(object(proxy)); ok {
-					entries = append(entries, u)
+					entries = append(entries, jsonLink{uri: u})
 				}
 			}
 			return entries
 		}
 		if out, ok := v["outbounds"]; ok {
-			return collectJSON(out, name, depth+1)
+			entries = collectJSON(out, depth+1)
+			labelProfile(entries, title, v)
+			return entries
 		}
 		if textValue(v, "protocol") != "" {
-			return xrayURIs(v, name)
+			for _, uri := range xrayURIs(v, title) {
+				entries = append(entries, jsonLink{uri: uri, tag: textValue(v, "tag"), explicit: title != ""})
+			}
+			return entries
 		}
+		name := title
 		if name == "" {
 			name = textValue(v, "tag")
 		}
 		if uri, ok := singboxURI(v, name); ok {
-			entries = append(entries, uri)
+			entries = append(entries, jsonLink{uri: uri, tag: textValue(v, "tag"), explicit: title != ""})
 		}
 	}
 	return entries
+}
+
+// Only usable server outbounds count. Direct, block and DNS outbounds
+// alongside a single server do not turn that profile into a pool.
+func labelProfile(entries []jsonLink, title string, profile map[string]any) {
+	if len(entries) == 1 {
+		e := &entries[0]
+		if title != "" && !e.explicit {
+			e.setName(title)
+		}
+		e.explicit = channels.LinkName(e.uri) != ""
+		return
+	}
+	primary := primaryOutbound(profile, entries)
+	counts := make(map[string]int)
+	for _, e := range entries {
+		counts[channels.LinkName(e.uri)]++
+	}
+	for i := range entries {
+		e := &entries[i]
+		if i == primary && title != "" {
+			if !e.explicit {
+				e.setName(title)
+			}
+			e.explicit = true
+			continue
+		}
+		e.grouped = true
+		tag := channels.LinkName(e.uri)
+		name := tag
+		if tag == "" {
+			name = title
+		} else if primary < 0 && title != "" && tag != title && !e.explicit {
+			name = title + " · " + tag
+		}
+		if name == "" {
+			continue
+		}
+		runes := []rune(name)
+		if name == title || counts[tag] > 1 || len(runes) > channels.MaxNameRunes {
+			suffix := " · " + strconv.Itoa(i+1)
+			limit := channels.MaxNameRunes - len([]rune(suffix))
+			name = string(runes[:min(len(runes), limit)]) + suffix
+		}
+		e.setName(name)
+	}
+}
+
+func (e *jsonLink) setName(name string) {
+	base, _, _ := strings.Cut(e.uri, "#")
+	e.uri = base + (&url.URL{Fragment: name}).String()
 }
 
 func object(v any) map[string]any                   { m, _ := v.(map[string]any); return m }

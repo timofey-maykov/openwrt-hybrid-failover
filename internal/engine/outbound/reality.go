@@ -121,6 +121,11 @@ func (e *realityConfig) Clone() aTLS.Config {
 	}
 }
 
+// The first three bytes carry the compatible Xray protocol version.
+// Servers with minClientVer reject the old 1.8.1 value before XHTTP starts.
+// Keep this in sync with the Xray version used in the interop tests.
+const realityClientVersion = "\x1a\x0b\x09" // 26.11.9
+
 func (e *realityConfig) ClientHandshake(ctx context.Context, conn net.Conn) (aTLS.Conn, error) {
 	verifier := &realityVerifier{serverName: e.uClient.ServerName()}
 	uConfig := e.uClient.cfg.Clone()
@@ -148,12 +153,9 @@ func (e *realityConfig) ClientHandshake(ctx context.Context, conn net.Conn) (aTL
 	hello := uConn.HandshakeState.Hello
 	hello.SessionId = make([]byte, 32)
 	copy(hello.Raw[39:], hello.SessionId)
-	now := time.Now().Unix()
-	binary.BigEndian.PutUint64(hello.SessionId, uint64(now))
-	hello.SessionId[0] = 1
-	hello.SessionId[1] = 8
-	hello.SessionId[2] = 1
-	binary.BigEndian.PutUint32(hello.SessionId[4:], uint32(now))
+	copy(hello.SessionId[:3], realityClientVersion)
+	// Byte 3 is reserved and stays zero.
+	binary.BigEndian.PutUint32(hello.SessionId[4:8], uint32(time.Now().Unix()))
 	copy(hello.SessionId[8:], e.shortID[:])
 	publicKey, err := ecdh.X25519().NewPublicKey(e.publicKey)
 	if err != nil {

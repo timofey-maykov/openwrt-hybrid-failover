@@ -54,6 +54,9 @@ for pass in 1 2; do
     pid=$!
     sleep 4
     /test/hybrid-failover check-fakeip
+    /test/hybrid-failover status >/tmp/status.json
+    if grep -q '"dont_touch_dhcp": true' /tmp/status.json; then exit 1; fi
+    grep -q '"fakeip_ok": true' /tmp/status.json
     test "$(uci get dhcp.@dnsmasq[0].server)" = "127.0.0.42#16053"
     test "$(uci get dhcp.@dnsmasq[0].notinterface)" = guest
     test "$(grep -c restart /tmp/actions)" -eq 1
@@ -115,6 +118,11 @@ until /test/hybrid-failover check-nft 2>/dev/null; do
     sleep 1
 done
 /test/hybrid-failover check-fakeip
+# Manual dnsmasq and a working internal resolver are independent.
+/test/hybrid-failover status >/tmp/status.json
+grep -q '"dont_touch_dhcp": true' /tmp/status.json
+grep -q '"fakeip_ok": true' /tmp/status.json
+test "$(uci get dhcp.@dnsmasq[0].server)" = 9.9.9.9
 # A read-only diagnostic must not reinstall routes. The running monitor
 # repairs lost policy routing on its next healthy watchdog tick.
 ip route flush table hybrid_failover

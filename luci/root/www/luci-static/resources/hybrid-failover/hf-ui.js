@@ -640,7 +640,7 @@ function activeOutboundDisplay(data, section) {
 // Only translate known status messages. Preserve raw diagnostics and user names.
 function statusMessage(detail) {
 	switch (detail) {
-	case 'fakeip: ok': return _('Проверка DNS пройдена');
+	case 'fakeip: ok': return _('DNS движка вернул fake-IP для тестового домена');
 	case 'nft: ok': return _('Правила перехвата трафика (nftables) на месте');
 	case 'subscription-refresh completed': return _('Подписки обновлены');
 	case 'list-update completed': return _('Списки сервисов обновлены');
@@ -1111,7 +1111,9 @@ function buildStatusHero(data, opts) {
 		sub = _('Правила и каналы этой секции не применяются. Включите её в разделе «Маршрутизация».');
 	} else if (state === 'up') {
 		title = _('Движок и маршрутизация работают');
-		sub = _('Перехват трафика и DNS работают. Маршрут зависит от правил секции и выбранного канала.');
+		sub = data.dont_touch_dhcp
+			? _('Настройки dnsmasq и DHCP вы задаёте вручную. Проверка DNS обращается прямо к движку и не проверяет пересылку от клиентов.')
+			: _('Перехват трафика работает. Маршрут зависит от правил секции и выбранного канала.');
 	} else if (state === 'degraded') {
 		title = _('Работает с предупреждениями');
 		sub = _('Сервис запущен, но есть проблемы. Подробности ниже.');
@@ -1253,7 +1255,7 @@ function buildMetricCards(data, section) {
 	var stats = [
 		stat(_('Движок'), engineRunning ? _('работает') : _('остановлен'), engineRunning ? 'ok' : 'bad'),
 		stat(_('Перехват трафика'), data && data.nft_ok ? _('в порядке') : _('ошибка'), data && data.nft_ok ? 'ok' : 'bad', _('Правила nftables, которые заворачивают трафик в движок')),
-		stat(_('DNS (fake-IP)'), dnsVal, dnsState),
+		stat(_('DNS движка (fake-IP)'), dnsVal, dnsState, data && data.dont_touch_dhcp ? _('Настройка dnsmasq вручную') : ''),
 		stat(_('Сейчас через'), tag ? tagTitle(tag, data) : '-', activeState),
 		stat(_('Каналы на связи'), total ? (alive + ' / ' + total) : '-', !total ? '' : (alive === total ? 'ok' : (alive ? 'warn' : 'bad'))),
 		stat(_('Режим'), sectionDisabled(data, section) ? _('Секция выключена') : policyName(policy), '', sectionDisabled(data, section) ? '' : policyHint(policy))
@@ -1561,7 +1563,7 @@ function parseChecklist(data) {
 		});
 	}
 	if (d.ok === true || d.ok === false)
-		items.push({ ok: !!d.ok, text: statusMessage(d.message) || (d.ok ? _('Проверка пройдена') : _('Проверка не пройдена')) });
+		items.push({ ok: !!d.ok, text: statusMessage(d.error || d.message || d.output) || (d.ok ? _('Проверка пройдена') : _('Проверка не пройдена')) });
 	if (d.engine_running != null || d.singbox_running != null) {
 		var run = d.engine_running != null ? d.engine_running : d.singbox_running;
 		items.push({ ok: !!run, text: run ? _('Движок работает') : _('Движок остановлен') });
@@ -1569,7 +1571,9 @@ function parseChecklist(data) {
 	if (d.nft_ok != null)
 		items.push({ ok: !!d.nft_ok, text: d.nft_ok ? _('Правила перехвата трафика (nftables) на месте') : _('Правила перехвата трафика (nftables) не найдены') });
 	if (d.fakeip_ok != null)
-		items.push({ ok: !!d.fakeip_ok, text: d.fakeip_ok ? _('DNS отдаёт fake-IP, домены из списков пойдут в туннель') : _('DNS не отдаёт fake-IP, домены из списков могут идти мимо туннеля') });
+		items.push({ ok: !!d.fakeip_ok, text: d.fakeip_ok ? _('DNS движка вернул fake-IP для тестового домена') : _('DNS движка не вернул fake-IP для тестового домена') });
+	if (d.dont_touch_dhcp)
+		items.push({ ok: true, info: true, text: _('Настройки dnsmasq и DHCP вы задаёте вручную. Проверка DNS обращается прямо к движку и не проверяет пересылку от клиентов.') });
 	if (!isNativeEngine(d) && d.clash_ok != null)
 		items.push({ ok: !!d.clash_ok, text: 'Clash API: ' + (d.clash_ok ? _('в порядке') : _('недоступен')) });
 	if (d.active_outbound)
@@ -1584,7 +1588,7 @@ function renderChecklist(items) {
 		return E('div', { 'class': 'hf-checks__empty' }, '-');
 	return E('ul', { 'class': 'hf-checks' }, items.map(function(it) {
 		return E('li', { 'class': it.ok ? '' : 'hf-checks--bad' }, [
-			E('span', { 'class': 'hf-checks__mark' }, it.ok ? '✓' : '!'),
+			E('span', { 'class': 'hf-checks__mark' }, it.info ? 'ⓘ' : it.ok ? '✓' : '!'),
 			E('span', {}, it.text)
 		]);
 	}));

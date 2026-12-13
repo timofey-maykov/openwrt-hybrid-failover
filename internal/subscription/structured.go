@@ -198,3 +198,71 @@ func clashURI(proxy map[string]any) (string, bool) {
 	}
 	return singboxURI(node, textValue(proxy, "name"))
 }
+
+// A country profile may contain one primary server and the same fallback
+// as many other countries. Only give the profile name to a unique match
+// of the client-facing balancer. Never execute provider routing rules.
+func primaryOutbound(profile map[string]any, entries []jsonLink) int {
+	routing := object(profile["routing"])
+	balancers, _ := routing["balancers"].([]any)
+	if len(balancers) == 0 {
+		return -1
+	}
+	clients := map[string]bool{}
+	inbounds, _ := profile["inbounds"].([]any)
+	for _, raw := range inbounds {
+		in := object(raw)
+		switch textValue(in, "protocol") {
+		case "http", "socks", "mixed":
+			clients[textValue(in, "tag")] = true
+		}
+	}
+	rules, _ := routing["rules"].([]any)
+	var target string
+	for _, raw := range rules {
+		rule := object(raw)
+		tag := textValue(rule, "balancerTag")
+		if tag == "" {
+			continue
+		}
+		in, _ := rule["inboundTag"].([]any)
+		matches := rule["inboundTag"] == nil
+		for _, v := range in {
+			if name, ok := v.(string); ok && clients[name] {
+				matches = true
+			}
+		}
+		if matches {
+			if target != "" && tag != target {
+				return -1
+			}
+			target = tag
+		}
+	}
+	if target == "" {
+		return -1
+	}
+	match := -1
+	for _, raw := range balancers {
+		b := object(raw)
+		if textValue(b, "tag") != target {
+			continue
+		}
+		selectors, _ := b["selector"].([]any)
+		for _, v := range selectors {
+			prefix, ok := v.(string)
+			if !ok || prefix == "" {
+				return -1
+			}
+			for i, e := range entries {
+				if strings.HasPrefix(e.tag, prefix) {
+					if match >= 0 && match != i {
+						return -1
+					}
+					match = i
+				}
+			}
+		}
+	}
+	return match
+}

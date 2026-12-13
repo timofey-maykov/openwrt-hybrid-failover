@@ -84,21 +84,6 @@ func TestFetchReportsAnExpiredSubscription(t *testing.T) {
 	}
 }
 
-func TestEntryName(t *testing.T) {
-	cases := map[string]string{
-		"amneziawg://abc#%D0%A0%D0%B8%D0%B3%D0%B0": "Рига",
-		"vless://u@h:443?x=1#My%20Server":          "My Server",
-		"hy2://u@h:443":                            "",
-		"ss://x#" + strings.Repeat("a", 60):        strings.Repeat("a", 48),
-		"amneziawg://abc#  spaced   name ":         "spaced name",
-	}
-	for in, want := range cases {
-		if got := entryName(in); got != want {
-			t.Errorf("entryName(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestParseExpire(t *testing.T) {
 	if got := parseExpire("upload=0; download=0; total=0; expire=1823280907"); got != 1823280907 {
 		t.Fatalf("got %d", got)

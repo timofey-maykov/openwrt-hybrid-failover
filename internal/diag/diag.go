@@ -23,6 +23,7 @@ type Report struct {
 	EngineMode      string              `json:"engine_mode,omitempty"`
 	NFTOK           bool                `json:"nft_ok"`
 	ClashOK         bool                `json:"clash_ok"`
+	ManualDNS       bool                `json:"dont_touch_dhcp,omitempty"`
 	FakeIPOK        *bool               `json:"fakeip_ok,omitempty"`
 	FakeIPSkipped   bool                `json:"fakeip_skipped,omitempty"`
 	ActiveOutbound  string              `json:"active_outbound,omitempty"`
@@ -145,7 +146,7 @@ func CheckProxy(testURL string) error {
 	return nil
 }
 
-// CheckFakeIP verifies router DNS reaches fakeip resolver on 127.0.0.42.
+// CheckFakeIP queries the engine directly. It does not test LAN DNS forwarding.
 func CheckFakeIP() error {
 	if err := waitForEngineDNS(fakeipEngineWait); err != nil {
 		return err

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/amnezia"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/netfetch"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/secrets"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/validation"
@@ -146,7 +147,7 @@ func usableLink(raw string) (Link, bool) {
 	if providerNotice([]string{raw}) != "" {
 		return Link{}, false
 	}
-	name := entryName(raw)
+	name := channels.LinkName(raw)
 	if amnezia.IsConfURI(raw) {
 		conv, err := amnezia.ConfURIToAWG2(raw)
 		if err != nil {
@@ -158,24 +159,6 @@ func usableLink(raw string) (Link, bool) {
 		return Link{}, false
 	}
 	return Link{URI: raw, Name: name}, true
-}
-
-// entryName is the #fragment of a subscription entry, which panels use for
-// the server name, decoded and trimmed to something a label can hold.
-func entryName(raw string) string {
-	i := strings.IndexByte(raw, '#')
-	if i < 0 {
-		return ""
-	}
-	name := raw[i+1:]
-	if dec, err := url.PathUnescape(name); err == nil {
-		name = dec
-	}
-	name = strings.Join(strings.Fields(name), " ")
-	if r := []rune(name); len(r) > 48 {
-		name = string(r[:48])
-	}
-	return name
 }
 
 // FetchOne returns the raw entries of one subscription.

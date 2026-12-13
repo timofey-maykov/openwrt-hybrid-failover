@@ -122,9 +122,20 @@ function overview(dir, lmo) {
 	const output = JSON.stringify([dashboard.headerPills(), ui.buildStatusHero(data),
 		ui.buildMetricCards(data), ui.buildChannelsOverview(data.channels, data, true),
 		ui.buildStatusHero({ ...data, section_disabled: true }),
+		ui.buildStatusHero({ ...data, dont_touch_dhcp: true }),
+		ui.parseChecklist({ ok: true, report: { ...data, dont_touch_dhcp: true } }),
 		ui.statusMessage('handshake устарел (2m)')]);
 	assert.doesNotMatch(output, /[а-яё]|%[sd]/i);
 	assert(output.includes('EU 1') && output.includes(dashboard._lastRefreshTime));
+	const manual = { ...data, dont_touch_dhcp: true };
+	assert.match(JSON.stringify(ui.buildStatusHero(manual)), /dnsmasq/);
+	assert.doesNotMatch(JSON.stringify(ui.buildStatusHero(data)), /dnsmasq/);
+	assert.match(JSON.stringify(ui.parseChecklist({ ok: true, report: manual })), /dnsmasq/);
+	const failed = ui.parseChecklist({ ok: false, data: { ok: false, error: 'dns timeout' } });
+	assert.equal(failed[0].text, 'dns timeout');
+	assert.equal(failed[0].ok, false);
+	assert.equal(ui.overallState({ ...manual, fakeip_ok: false }), 'degraded');
+	assert(ui.parseChecklist({ ...manual, fakeip_ok: false }).some(check => !check.ok));
 	ui.setChannelNames({ [tag]: '🇪🇺 Автовыбор' });
 	assert(JSON.stringify(dashboard.headerPills()).includes('🇪🇺 Автовыбор'));
 }

@@ -48,6 +48,7 @@ func buildStatusReport(health bool) diag.Report {
 	if pkg, err := uci.Load(paths.UCIConfig); err == nil {
 		if settings = pkg.Section("settings"); settings != nil {
 			schema = settings.Get("config_schema_version", "")
+			report.ManualDNS = settings.GetBool("dont_touch_dhcp", false)
 		}
 	}
 	report.Meta = diag.BuildMeta(schema)
@@ -95,6 +96,9 @@ func runRPCGlobalCheck() int {
 		ok = report.NFTOK && report.EngineRunning
 	} else {
 		ok = report.NFTOK && report.ClashOK && report.SingboxRunning
+	}
+	if report.FakeIPOK != nil && !*report.FakeIPOK {
+		ok = false
 	}
 	emitJSON(map[string]any{"ok": ok, "report": report})
 	if !ok {

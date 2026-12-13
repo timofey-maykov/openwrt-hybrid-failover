@@ -370,12 +370,13 @@ func nativeVPNChannels(section string, sec *uci.Section, activeOutbound, urltest
 	seenAWG := make(map[string]struct{})
 	links := sec.GetList("failover_proxy_links")
 	names := chanlist.Names(sec)
+	first := make(map[string]string)
 	for i, link := range links {
 		if skipDuplicateAWG2Link(seenAWG, link) {
 			continue
 		}
 		tag := singbox.PeerTag(section, i+1)
-		ch := nativeChannel(tag, channelLabel(names, link, tag), proxyScheme(link), activeOutbound, urltestMember, urltestGroup, probed, delays[tag])
+		ch := nativeChannel(tag, linkLabel(names, first, link, tag), proxyScheme(link), activeOutbound, urltestMember, urltestGroup, probed, delays[tag])
 		applyAWG2ChannelOverlay(&ch, section, sec, tag)
 		channels = append(channels, ch)
 	}
@@ -389,25 +390,36 @@ func nativeProxyURLTestChannels(section string, sec *uci.Section, activeOutbound
 	seenAWG := make(map[string]struct{})
 	links := sec.GetList("urltest_proxy_links")
 	names := chanlist.Names(sec)
+	first := make(map[string]string)
 	for i, link := range links {
 		if skipDuplicateAWG2Link(seenAWG, link) {
 			continue
 		}
 		tag := singbox.PeerTag(section, i+1)
-		ch := nativeChannel(tag, channelLabel(names, link, tag), proxyScheme(link), activeOutbound, urltestMember, urltestGroup, probed, delays[tag])
+		ch := nativeChannel(tag, linkLabel(names, first, link, tag), proxyScheme(link), activeOutbound, urltestMember, urltestGroup, probed, delays[tag])
 		applyAWG2ChannelOverlay(&ch, section, sec, tag)
 		channels = append(channels, ch)
 	}
 	return channels
 }
 
-// channelLabel is the display of a link channel: the name the user or the
-// subscription panel gave it (channel_names), else a short form of the link.
-func channelLabel(names map[string]string, link, tag string) string {
-	if n := names[chanlist.ID(link)]; n != "" {
-		return n + " (" + tag + ")"
+// Tuning variants share a route ID. If the saved title came from the
+// first link, show the other variants with their own subscription names.
+// A custom label for the whole account still takes precedence.
+func linkLabel(names, first map[string]string, link, tag string) string {
+	id := chanlist.ID(link)
+	name := names[id]
+	if original, seen := first[id]; !seen {
+		first[id] = chanlist.LinkName(link)
+	} else if original == name {
+		if variant := chanlist.LinkName(link); variant != "" {
+			name = variant
+		}
 	}
-	return shortProxyLabel(link) + " (" + tag + ")"
+	if name == "" {
+		name = shortProxyLabel(link)
+	}
+	return name + " (" + tag + ")"
 }
 
 func overlayReportAWG2(channels []ChannelStatus, section string, sec *uci.Section) {

@@ -59,6 +59,31 @@ func identity(link string) string {
 	return strings.ToLower(u.Scheme) + "|" + user + "@" + strings.ToLower(u.Host)
 }
 
+// LinkName is the #fragment of a subscription entry, which panels use for
+// the server name, decoded and trimmed to something a label can hold.
+func LinkName(raw string) string {
+	i := strings.IndexByte(raw, '#')
+	if i < 0 {
+		return ""
+	}
+	name := raw[i+1:]
+	if dec, err := url.PathUnescape(name); err == nil {
+		name = dec
+	}
+	return ShortName(name)
+}
+
+const MaxNameRunes = 48
+
+// ShortName bounds a provider-supplied label for display and UCI storage.
+func ShortName(name string) string {
+	name = strings.Join(strings.Fields(name), " ")
+	if r := []rune(name); len(r) > MaxNameRunes {
+		name = string(r[:MaxNameRunes])
+	}
+	return name
+}
+
 // DefaultName is shown when the user did not name the channel: protocol and
 // host, e.g. "hysteria2 77.110.127.13".
 func DefaultName(link string) string {

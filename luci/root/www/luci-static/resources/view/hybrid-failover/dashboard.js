@@ -158,13 +158,12 @@ return view.extend({
 					'class': 'btn cbi-button cbi-button-action',
 					'click': ui.createHandlerFn(self, function() {
 						return hfui.rpc.checkFakeip().then(function(res) {
-							var ok = res && res.ok !== false && !(res.data && res.data.ok === false);
-							ui.addNotification(null, E('p', {},
-								hfui.statusMessage(res && res.data && res.data.message) || (res && res.output) || _('Готово')),
-								ok ? 'info' : 'danger');
+							var items = hfui.parseChecklist(res);
+							ui.addNotification(null, hfui.renderChecklist(items),
+								items.length && items.every(function(x) { return x.ok; }) ? 'info' : 'danger');
 						});
 					})
-				}, _('Проверить DNS')),
+				}, _('Проверить DNS движка')),
 				E('button', {
 					'class': 'btn cbi-button cbi-button-neutral',
 					'click': ui.createHandlerFn(self, function() {

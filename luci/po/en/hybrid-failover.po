@@ -2077,8 +2077,8 @@ msgstr "Traffic interception"
 msgid "Проверяет, что правила nftables, которые заворачивают трафик в движок, на месте."
 msgstr "Checks that the nftables rules that send traffic to the engine are in place."
 
-msgid "Проверяет, что домены из списков получают служебные адреса и пойдут в туннель."
-msgstr "Checks that domains on the lists receive FakeIP addresses and are routed through the tunnel."
+msgid "Проверяет ответ движка на 127.0.0.42#16053. Пересылка DNS от клиентов не проверяется."
+msgstr "Queries the engine at 127.0.0.42#16053. This check does not test DNS forwarding from clients."
 
 msgid "Резервная копия настроек"
 msgstr "Settings backup"
@@ -2278,8 +2278,8 @@ msgstr "Checks and data"
 msgid "Проверить каналы сейчас"
 msgstr "Check channels now"
 
-msgid "Проверить DNS"
-msgstr "Check DNS"
+msgid "Проверить DNS движка"
+msgstr "Check engine DNS"
 
 msgid "Сводка"
 msgstr "Summary"
@@ -2608,11 +2608,8 @@ msgstr "Traffic interception rules (nftables) are in place"
 msgid "Правила перехвата трафика (nftables) не найдены"
 msgstr "Traffic interception rules (nftables) not found"
 
-msgid "DNS отдаёт fake-IP, домены из списков пойдут в туннель"
-msgstr "DNS returns FakeIP addresses. Domains on the lists will use the tunnel."
-
-msgid "DNS не отдаёт fake-IP, домены из списков могут идти мимо туннеля"
-msgstr "DNS is not returning FakeIP addresses. Domains on the lists may bypass the tunnel."
+msgid "DNS движка не вернул fake-IP для тестового домена"
+msgstr "Engine DNS did not return a fake IP for the test domain"
 
 msgid "по быстрым каналам"
 msgstr "distributed across fast channels"
@@ -2692,8 +2689,8 @@ msgstr "through the active channel only"
 msgid "Если провайдер временами режет UDP/53, сайты вне списков перестают открываться. Запрос через канал идёт по TCP и этого не боится."
 msgstr "If your ISP occasionally drops DNS requests on UDP port 53, sites outside the lists may fail to load. Queries through the channel use TCP instead."
 
-msgid "Вручную настройте пересылку на 127.0.0.42#16053. Настройки dnsmasq, DHCP и IPv6 в LAN останутся как есть, в том числе при остановке службы."
-msgstr "Forward DNS to 127.0.0.42#16053 manually. The service leaves dnsmasq, DHCP and LAN IPv6 settings unchanged, even when stopped."
+msgid "Служба оставит настройки dnsmasq, DHCP и IPv6 в LAN как есть, даже при остановке. Пока служба работает, движок отвечает на DNS-запросы, а nftables перенаправляет запросы на порт 53 к роутеру. Настройте пересылку на 127.0.0.42#16053 вручную."
+msgstr "The service leaves dnsmasq, DHCP and LAN IPv6 settings unchanged, even on shutdown. While the service runs, the engine answers DNS queries and nftables redirects port 53 queries to the router. Set up forwarding to 127.0.0.42#16053 manually."
 
 msgid "Не сохранено: %s"
 msgstr "Could not save changes: %s"
@@ -2713,8 +2710,8 @@ msgstr "Active channel: %s"
 msgid "Обновлено в %s"
 msgstr "Updated at %s"
 
-msgid "DNS (fake-IP)"
-msgstr "DNS (FakeIP)"
+msgid "DNS движка (fake-IP)"
+msgstr "Engine DNS (fake-IP)"
 
 msgid "Добавлено каналов: %d; исключено по словам: %d"
 msgstr "Channels added: %d. Excluded by keyword: %d."
@@ -2818,8 +2815,8 @@ msgstr "This section’s rules and channels are inactive. Enable the section on 
 msgid "Движок и маршрутизация работают"
 msgstr "Engine and routing are working"
 
-msgid "Перехват трафика и DNS работают. Маршрут зависит от правил секции и выбранного канала."
-msgstr "Traffic interception and DNS are working. The section rules and the selected channel determine the route."
+msgid "Перехват трафика работает. Маршрут зависит от правил секции и выбранного канала."
+msgstr "Traffic interception is working. Routing depends on the section rules and selected channel."
 
 msgid "Сервис запущен, но есть проблемы. Подробности ниже."
 msgstr "The service is running with some issues. See the details below."
@@ -2854,8 +2851,8 @@ msgstr "Last AWG handshake is stale (%s)"
 msgid "Интервал обновления"
 msgstr "Refresh interval"
 
-msgid "Проверка DNS пройдена"
-msgstr "DNS check passed"
+msgid "DNS движка вернул fake-IP для тестового домена"
+msgstr "Engine DNS returned a fake IP for the test domain"
 
 msgid "Подписки обновлены"
 msgstr "Subscriptions updated"
@@ -2865,3 +2862,9 @@ msgstr "Service lists updated"
 
 msgid "Настройки восстановлены из %s"
 msgstr "Settings restored from %s"
+
+msgid "Настройки dnsmasq и DHCP вы задаёте вручную. Проверка DNS обращается прямо к движку и не проверяет пересылку от клиентов."
+msgstr "You manage dnsmasq and DHCP manually. The DNS check queries the engine directly and does not test forwarding from clients."
+
+msgid "Настройка dnsmasq вручную"
+msgstr "Manual dnsmasq configuration"

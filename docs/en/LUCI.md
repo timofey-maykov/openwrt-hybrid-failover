@@ -18,7 +18,7 @@ How the pages work inside (rpcd, ubus, build) is described in [luci/README.en.md
 ## Getting started
 
 1. Install the packages as described in [INSTALL.md](INSTALL.md). The `full` mode installs the core, LuCI and the bot. The install script runs `hybrid-failover migrate` itself and enables and starts the service.
-2. Open **Services → Hybrid Failover**. It lands on the **Overview** tab. The status next to the title should read "All good", and the Engine, Traffic interception and DNS (fake-IP) cards should show "running" and "OK".
+2. Open **Services → Hybrid Failover**. It lands on the **Overview** tab. The status next to the title should read "All good", and the Engine, Traffic interception and Engine DNS (fake-IP) cards should show "running" and "OK".
 3. On the **Routing** tab, add channels (links or a subscription) and choose which services go through them.
 4. If needed, add rules on the **Clients** tab (a console, a TV, a work laptop).
 
@@ -47,7 +47,7 @@ Next to the title is the overall status.
 
 | Status | When |
 |--------|------|
-| **All good** | The engine is running, the interception rules are in place, DNS is fine |
+| **All good** | The engine is running, the interception rules are in place, the engine DNS check passed |
 | **Warnings** | The main VPN is down and traffic runs over a backup, the DNS check failed, or the core reported errors |
 | **Not working** | The engine is stopped or the traffic interception rules (nftables) are missing |
 | **No data** | The router state could not be read |
@@ -56,13 +56,15 @@ The header also shows which channel carries traffic right now and the core versi
 
 Under the header is a large status block ("Traffic goes through the tunnel", "Working with warnings" or "The tunnel is not working") with errors, if any. Below it are four inner tabs.
 
-**Summary.** Cards for Engine, Traffic interception, DNS (fake-IP), Now via, Channels up (for example `2 / 3`) and Mode with a hint on how it works. Then the section's channel cards with a **Check now** button, and the Route and Checks panels: mode, current channel, how long traffic has been on it, last switch, main VPN state and latency, channel check interval and threshold. The collapsed **Technical details** block holds the controller table with fail and success counters. On the right is the **Switch manually** block.
+**Summary.** Cards for Engine, Traffic interception, Engine DNS (fake-IP), Now via, Channels up (for example `2 / 3`) and Mode with a hint on how it works. Then the section's channel cards with a **Check now** button, and the Route and Checks panels: mode, current channel, how long traffic has been on it, last switch, main VPN state and latency, channel check interval and threshold. The collapsed **Technical details** block holds the controller table with fail and success counters. On the right is the **Switch manually** block.
+
+The **Do not change dnsmasq and DHCP settings** option leaves those settings under your control. The engine still answers DNS requests and nftables still redirects port 53 from managed clients to the router. Configure your resolver to forward queries to `127.0.0.42#16053`. A green Engine DNS card only confirms that the engine answered the test query.
 
 **Channels.** A channel table with state, channel, latency, trend and role (Main VPN, Backup, Channel, In use now). The trend is drawn from the latency history kept on the router. How many points it keeps is set by "Latency chart points" on the Routing tab. When the router has no history, the chart uses the last 40 samples the browser stored locally.
 
 **Switches.** Recent switches of the selected section: time, from, to, reason and latency. Reasons are in plain words, for example "main VPN stopped responding". It shows the last 15 or 50 events.
 
-**Tools.** Buttons **Check channels now**, **Full check**, **Check DNS**, **Export history** (downloads `failover-history.json`) and **Reset charts**. Reset charts clears only the latency history kept in the browser. The history on the router stays. The **Switch manually** block is repeated here.
+**Tools.** Buttons **Check channels now**, **Full check**, **Check engine DNS**, **Export history** (downloads `failover-history.json`) and **Reset charts**. Reset charts clears only the latency history kept in the browser. The history on the router stays. The **Switch manually** block is repeated here.
 
 **Check channels now** runs only when you press it. It re-checks every channel, which is a noticeable load on small routers, so the auto refresh does not do it. Without it, latencies come from the last background check.
 
@@ -107,6 +109,8 @@ The block is split into tabs.
 | **Advanced** | "Main section", "Outgoing interface", "Main VPN check interval", "Webhook on switch", "Switch log lines", "Latency chart points", "Cache file" |
 
 **Subscription status** shows what the panel reported at the last refresh: title, number of servers, expiry with days left, the reason of a failure. If the panel sent a link, **Renew or ask** appears next to it. With no subscriptions the block says where a subscription for the router can be obtained. Channels from a subscription appear in the channel list of the main section under their own names. A refresh replaces only the subscription channels; channels added by hand stay.
+
+After updating, refresh the subscription to import the new labels. One automatic selection profile can contain several servers. Hybrid Failover imports the supported connections individually and uses its own selection policy. If the same connection also has a separate named profile, its name takes priority. Different transport or TLS settings stay separate, so the number of channels can differ from the number of profiles in a mobile app.
 
 The Clash API tab, "Cache file" and "Outgoing interface" are left over from the old sing-box engine; the native engine does not use them. The "Hybrid Failover enabled" flag has no effect either, the service is enabled with `/etc/init.d/hybrid-failover enable`. Details in [UCI.md](UCI.md).
 
@@ -189,7 +193,7 @@ Checks do not change any settings. The result appears in the **Result** block as
 | **Full check** (in the header) | Engine, traffic interception, DNS and config at once. Takes up to a minute |
 | **Individual checks → Config** | Builds the config from the settings and checks that the engine will accept it |
 | **Individual checks → Traffic interception** | That the nftables rules sending traffic into the engine are in place |
-| **Individual checks → DNS (fake-IP)** | That domains from the lists get service addresses and will go into the tunnel |
+| **Individual checks → Engine DNS (fake-IP)** | Whether the engine at `127.0.0.42#16053` returns a fake IP for the test domain. Client DNS forwarding is checked separately by the administrator |
 
 The **Settings backup** block works with a copy of all Hybrid Failover settings.
 

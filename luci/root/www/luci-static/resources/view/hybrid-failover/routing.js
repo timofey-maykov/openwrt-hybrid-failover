@@ -148,27 +148,16 @@ function defaultChannelName(p) {
 	return scheme + ' ' + p.host;
 }
 
-// Matches a link to the engine channel it became. Links of a URLTest group
-// are numbered in order (<section>-<n>-out); other lists are matched by the
-// server address that the engine puts into the channel display name.
-function findLiveChannel(live, section, option, idx, p) {
-	if (!live || !live.length)
-		return null;
-	if (option === 'urltest_proxy_links') {
-		var tag = section + '-' + (idx + 1) + '-out';
-		for (var i = 0; i < live.length; i++)
-			if (live[i].name === tag)
-				return live[i];
-	}
-	if (!p.host)
-		return null;
-	var needle = p.host + (p.port ? ':' + p.port : '');
-	for (var j = 0; j < live.length; j++) {
-		var d = String(live[j].display || '');
-		if (String(live[j].name || '').indexOf(section + '-') === 0 && d.indexOf(needle) >= 0)
-			return live[j];
-	}
-	return null;
+// ListRoutes reports one binding per account, while the editor shows
+// every link. Keep gaps for alternate transports and peer addresses.
+function channelRoutes(section) {
+	var routes = [];
+	(section.channels || []).filter(function(c) { return !c.primary; }).forEach(function(c, i) {
+		var match = /-(\d+)-out$/.exec(c.tag || '');
+		var index = c.index || (match && Number(match[1])) || i + 1;
+		routes[index - 1] = c;
+	});
+	return routes;
 }
 
 function liveBadge(ch) {
@@ -205,15 +194,14 @@ var ChannelListWidget = ui.AbstractElement.extend({
 		this.liveByLink = {};
 		this.nameByLink = {};
 		var routes = this.options.routes || [];
+		var live = Object.create(null);
+		(this.options.live || []).forEach(function(c) { live[c.name] = c; });
 		for (var i = 0; i < this.values.length; i++) {
 			var link = this.values[i];
 			var p = parseLink(link);
 			var rc = routes[i];
-			var ch = null;
-			if (rc && rc.tag)
-				(this.options.live || []).forEach(function(c) { if (c.name === rc.tag) ch = c; });
-			if (!ch)
-				ch = findLiveChannel(this.options.live, this.options.section, this.options.option, i, p);
+			var tag = (rc && rc.tag) || this.options.section + '-' + (i + 1) + '-out';
+			var ch = live[tag];
 			if (ch)
 				this.liveByLink[link] = ch;
 			if (rc && rc.name && rc.name !== defaultChannelName(p))
@@ -723,7 +711,7 @@ return view.extend({
 		var names = hfui.channelNamesFrom(loaded[2]);
 		var routes = {};
 		((routesData && routesData.sections) || []).forEach(function(sec) {
-			routes[sec.name] = (sec.channels || []).filter(function(c) { return !c.primary; });
+			routes[sec.name] = channelRoutes(sec);
 		});
 		var m, st, s, o;
 
@@ -750,7 +738,7 @@ return view.extend({
 		o.description = _('Выключает RA и DHCPv6 и убирает AAAA-ответы в dnsmasq. Без этого Instagram и другие сервисы могут уходить мимо туннеля по IPv6. «Частный DNS» на телефоне всё равно нужно выключить вручную.');
 
 		o = st.taboption('main', form.Flag, 'dont_touch_dhcp', _('Не менять настройки dnsmasq и DHCP'));
-		o.description = _('Вручную настройте пересылку на 127.0.0.42#16053. Настройки dnsmasq, DHCP и IPv6 в LAN останутся как есть, в том числе при остановке службы.');
+		o.description = _('Служба оставит настройки dnsmasq, DHCP и IPv6 в LAN как есть, даже при остановке. Пока служба работает, движок отвечает на DNS-запросы, а nftables перенаправляет запросы на порт 53 к роутеру. Настройте пересылку на 127.0.0.42#16053 вручную.');
 
 		o = st.taboption('main', form.DynamicList, 'routing_excluded_ips', _('Устройства в обход'));
 		o.description = _('Трафик этих адресов никогда не идёт в туннель. Отдельные правила для устройств на вкладке «Клиенты».');

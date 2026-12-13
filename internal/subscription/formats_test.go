@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uri"
 )
 
@@ -145,6 +146,78 @@ func TestXrayRealityXHTTPAliases(t *testing.T) {
 	for k, v := range map[string]string{"security": "reality", "type": "xhttp", "fp": "firefox", "pbk": "test-key", "sid": "01ab", "sni": "reality.example", "host": "http.example", "mode": "stream-one", "path": "/test"} {
 		if parsed.Query().Get(k) != v {
 			t.Errorf("lost %s", k)
+		}
+	}
+}
+
+func TestProfileTitlesBeforeDedupAndFiltering(t *testing.T) {
+	const node = `{"protocol":"vless","tag":"proxy","settings":{"address":"192.0.2.1","port":443,"id":"11111111-1111-4111-8111-111111111111"}}`
+	ru := strings.Replace(node, "192.0.2.1", "192.0.2.2", 1)
+	lte := strings.Replace(node, "192.0.2.1", "192.0.2.3", 1)
+	variant := strings.Replace(node, `"settings"`, `"streamSettings":{"network":"ws","wsSettings":{"path":"/alt"}},"settings"`, 1)
+	group := `{"remarks":"Автовыбор","outbounds":[` + node + "," + ru + "," + lte + "," + variant + `]}`
+	profiles := `{"remarks":"🇳🇱 Нидерланды #1","outbounds":[{"protocol":"freedom"},` + node + `]},
+		{"remarks":"Россия","outbounds":[` + ru + `]},
+		{"remarks":"ЛТЕ","outbounds":[` + lte + `]}`
+	for _, body := range []string{"[" + group + "," + profiles + "]", "[" + profiles + "," + group + "]"} {
+		res, err := NewFetcher().Fetch([]string{serve(t, body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		links, excluded := FilterLinks(res.Links, []string{"россия", "лте"})
+		if len(links) != 2 || excluded != 2 || res.Sources[0].Servers != 4 || links[0].Name != "🇳🇱 Нидерланды #1" || links[1].Name != "Автовыбор · proxy · 4" {
+			t.Fatalf("links=%+v excluded=%d", links, excluded)
+		}
+		if !strings.Contains(links[1].URI, "type=ws") || channels.LinkName(links[0].URI) != links[0].Name {
+			t.Fatalf("wrong URI or fragment: %+v", links)
+		}
+	}
+}
+
+func TestPoolOnlyLabels(t *testing.T) {
+	body := `{"remarks":"Auto","outbounds":[
+		{"type":"direct"},
+		{"type":"trojan","server":"192.0.2.1","server_port":443,"password":"test","tag":"DE"},
+		{"type":"trojan","server":"192.0.2.2","server_port":443,"password":"test","remarks":"Poland"},
+		{"type":"trojan","server":"192.0.2.3","server_port":443,"password":"test"},
+		{"type":"trojan","server":"192.0.2.4","server_port":443,"password":"test"}
+	]}`
+	entries, err := parseSubscription([]byte(body))
+	if err != nil || len(entries) != 4 {
+		t.Fatalf("entries=%d err=%v", len(entries), err)
+	}
+	for i, want := range []string{"Auto · DE", "Poland", "Auto · 3", "Auto · 4"} {
+		if got := channels.LinkName(entries[i]); got != want {
+			t.Fatalf("name %d = %q, want %q", i, got, want)
+		}
+	}
+}
+
+func TestCountryBalancerWithSharedFallback(t *testing.T) {
+	const a = `{"protocol":"vless","tag":"main-a","settings":{"address":"192.0.2.1","port":443,"id":"11111111-1111-4111-8111-111111111111"}}`
+	b := strings.NewReplacer("main-a", "main-b", "192.0.2.1", "192.0.2.2").Replace(a)
+	backup := strings.NewReplacer("main-a", "backup-1", "192.0.2.1", "192.0.2.3").Replace(a)
+	profile := func(name, nodes string) string {
+		return `{"remarks":"` + name + `","inbounds":[{"protocol":"socks","tag":"client"},{"protocol":"dokodemo-door","tag":"loop"}],
+		"routing":{"rules":[{"inboundTag":["loop"],"balancerTag":"reserve"},{"inboundTag":["client"],"balancerTag":"primary"}],
+		"balancers":[{"tag":"reserve","selector":["backup-"]},{"tag":"primary","selector":["main-"]}]},
+		"outbounds":[` + nodes + `]}`
+	}
+	group := profile("Auto", a+","+b)
+	de := profile("Germany", backup+","+a)
+	nl := profile("Netherlands", b+","+backup)
+	for _, body := range []string{"[" + group + "," + de + "," + nl + "]", "[" + nl + "," + de + "," + group + "]"} {
+		res, err := NewFetcher().Fetch([]string{serve(t, body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, link := range res.Links {
+			u, _ := url.Parse(link.URI)
+			got[u.Hostname()] = link.Name
+		}
+		if len(res.Links) != 3 || got["192.0.2.1"] != "Germany" || got["192.0.2.2"] != "Netherlands" || got["192.0.2.3"] != "backup-1" {
+			t.Fatalf("names: %v", got)
 		}
 	}
 }
