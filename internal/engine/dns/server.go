@@ -11,10 +11,11 @@ import (
 	"time"
 
 	mdns "github.com/miekg/dns"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
 )
 
-const defaultListenAddr = "127.0.0.42"
-const defaultListenPort = 53
+const defaultListenAddr = plan.DNSListenAddr
+const defaultListenPort = plan.DNSListenPort
 
 type Plan struct {
 	RewriteTTL int

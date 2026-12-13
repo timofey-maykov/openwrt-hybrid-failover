@@ -20,6 +20,7 @@ type Engine struct {
 	mu      sync.RWMutex
 	plan    *plan.Plan
 	running bool
+	ready   bool
 	ctrl    *control.Control
 	runCtx  context.Context
 	cancel  context.CancelFunc
@@ -33,8 +34,10 @@ func Default() *Engine {
 		return e
 	}
 	e := &Engine{ctrl: control.New()}
-	defaultEngine.Store(e)
-	return e
+	if defaultEngine.CompareAndSwap(nil, e) {
+		return e
+	}
+	return defaultEngine.Load()
 }
 
 func (e *Engine) Control() *control.Control {
@@ -86,6 +89,13 @@ func (e *Engine) Running() bool {
 	return e.running
 }
 
+// Ready becomes true only after all mandatory listeners have started.
+func (e *Engine) Ready() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.ready && e.runCtx != nil && e.runCtx.Err() == nil
+}
+
 func (e *Engine) Run(ctx context.Context) error {
 	e.mu.Lock()
 	if e.running {
@@ -103,11 +113,13 @@ func (e *Engine) Run(ctx context.Context) error {
 	e.runCtx = runCtx
 	e.cancel = cancel
 	e.running = true
+	e.ready = false
 	planCopy := e.plan
 	e.mu.Unlock()
 
 	rt, err := runtime.New(runCtx, planCopy, e.ctrl, &e.fakeIPs)
 	if err != nil {
+		cancel()
 		e.mu.Lock()
 		e.running = false
 		e.cancel = nil
@@ -118,6 +130,8 @@ func (e *Engine) Run(ctx context.Context) error {
 	e.rt = rt
 	e.mu.Unlock()
 	if err := rt.Start(runCtx); err != nil {
+		cancel()
+		stopRuntime(rt, 3*time.Second)
 		e.mu.Lock()
 		e.running = false
 		e.cancel = nil
@@ -125,6 +139,9 @@ func (e *Engine) Run(ctx context.Context) error {
 		e.mu.Unlock()
 		return err
 	}
+	e.mu.Lock()
+	e.ready = true
+	e.mu.Unlock()
 	markRunningState(true)
 	e.sampler.Do(func() { go e.sampleChannels() })
 

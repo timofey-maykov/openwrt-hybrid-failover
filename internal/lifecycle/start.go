@@ -46,10 +46,6 @@ func StartPipeline(opts StartOptions) (StartResult, error) {
 		return StartResult{}, fmt.Errorf("nft setup: %w", err)
 	}
 
-	if err := netlink.EnsureDNSBindAddr(); err != nil {
-		return StartResult{}, fmt.Errorf("dns bind addr: %w", err)
-	}
-
 	applyOpts := Options{
 		UCIPath: opts.UCIPath,
 	}
@@ -68,6 +64,11 @@ func StartPipeline(opts StartOptions) (StartResult, error) {
 	}
 
 	updater := lists.NewFromUCI(opts.UCIPath)
+	// procd starts the monitor after this command exits. Its watchdog
+	// fetches missing lists once the download proxy is ready.
+	if updater.ViaProxy && !engine.Alive() {
+		return StartResult{ConfigHash: res.ConfigHash}, nil
+	}
 	go func() {
 		// Cold boot / empty stubs: download lists, then force monitor to reload
 		// ruleset files (plan hash alone often stays the same).

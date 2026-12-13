@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"encoding/binary"
 	"fmt"
 	"net"
 	"os"
@@ -33,7 +34,7 @@ func tcpListenInode(host string, port int) (string, bool) {
 	if ip == nil {
 		return "", false
 	}
-	want := fmt.Sprintf("%02X%02X%02X%02X:%04X", ip[3], ip[2], ip[1], ip[0], port)
+	want := fmt.Sprintf("%08X:%04X", binary.NativeEndian.Uint32(ip), port)
 	f, err := os.Open(filepath.Join(procRoot, "net", "tcp"))
 	if err != nil {
 		return "", false

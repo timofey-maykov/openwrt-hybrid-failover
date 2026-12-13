@@ -225,7 +225,6 @@ func runStart(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	_ = dnsmasq.EnsureLocalResolv()
 	fmt.Printf("started (config hash %s)\n", res.ConfigHash)
 	return 0
 }

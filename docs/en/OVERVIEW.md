@@ -64,10 +64,10 @@ Every core command is listed in [CLI.md](CLI.md).
 
 ### DNS via 127.0.0.42
 
-On `start` the core points dnsmasq at the engine DNS unless `settings.dont_touch_dhcp=1` is set.
+Clients keep using dnsmasq on port 53. Once the engine answers the FakeIP test over both UDP and TCP, the monitor switches dnsmasq to the local engine port. With `settings.dont_touch_dhcp=1`, the engine keeps port 53 and you configure forwarding yourself.
 
-1. **dnsmasq.** The current settings are saved to `/etc/hybrid-failover/dnsmasq-dhcp.bak`, then `noresolv=1` and `server=127.0.0.42` are applied.
-2. **Engine DNS.** Listens on `127.0.0.42:53`, hands out fakeip addresses from `198.18.0.0/15` and honours the community lists. Other names are resolved with a plain UDP query to `settings.bootstrap_dns_server` (77.88.8.8 by default). The native engine does not use `dns_type` and `dns_server` at the moment.
+1. **dnsmasq.** The current settings are saved to `/etc/hybrid-failover/dnsmasq-dhcp.bak`, then `noresolv=1` and `server=127.0.0.42#16053` are applied.
+2. **Engine DNS.** Listens on `127.0.0.42:16053`, hands out fakeip addresses from `198.18.0.0/15` and honours the community lists. Other names are resolved with a plain UDP query to `settings.bootstrap_dns_server` (77.88.8.8 by default). The native engine does not use `dns_type` and `dns_server` at the moment.
 3. **Check.** `hybrid-failover check-fakeip` asks `127.0.0.42` for `fakeip.hybrid-failover` and expects a `198.18.x.x` address.
 
 On `stop` dnsmasq is restored from the backup. At boot the init script first puts dnsmasq back on its normal upstreams if `127.0.0.42` was left there, so the LAN keeps DNS while the engine is still starting.
@@ -75,7 +75,7 @@ On `stop` dnsmasq is restored from the backup. At boot the init script first put
 ```mermaid
 flowchart LR
   LAN[LAN clients] --> dnsmasq
-  dnsmasq -->|"127.0.0.42:53"| engineDNS[engine DNS]
+  dnsmasq -->|"127.0.0.42:16053"| engineDNS[engine DNS]
   engineDNS --> fakeip[fakeip 198.18.0.0/15]
   engineDNS --> upstream["bootstrap DNS, UDP 53"]
   router[Router itself] --> dnsmasq
@@ -318,12 +318,12 @@ Make sure the engine is running and dnsmasq points at it.
 
 ```sh
 hybrid-failover status
-uci -q get dhcp.@dnsmasq[0].server   # should be 127.0.0.42
+uci -q get dhcp.@dnsmasq[0].server   # should be 127.0.0.42#16053
 hybrid-failover check-fakeip
 logread -e hybrid-failover | tail -50
 ```
 
-If a stale dnsmasq instance holds `127.0.0.42:53`, run `/etc/init.d/hybrid-failover restart`. The core checks for this case on start.
+In managed mode, dnsmasq can listen on `127.0.0.42:53`. The engine uses `127.0.0.42:16053`. Check both with `netstat -tulpn | grep 127.0.0.42`.
 
 ### Double failover
 

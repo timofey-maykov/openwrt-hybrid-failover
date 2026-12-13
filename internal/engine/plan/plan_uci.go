@@ -95,6 +95,7 @@ func (c *compiler) compileSettings() error {
 		}
 	}
 	c.plan.DNS = DNSPlan{
+		ListenPort:    DNSPort(c.pkg),
 		Type:          dnsType,
 		Server:        dnsServer,
 		Bootstrap:     bootstrap,

@@ -89,8 +89,8 @@ run_remote() {
 		else
 			echo "check-fakeip: skipped (native engine not running)"
 		fi
-		if uci get dhcp.@dnsmasq[0].server 2>/dev/null | grep -q 127.0.0.42; then
-			echo "dnsmasq: ok (127.0.0.42)"
+		if uci get dhcp.@dnsmasq[0].server 2>/dev/null | grep -Fxq "127.0.0.42#16053"; then
+			echo "dnsmasq: ok (127.0.0.42#16053)"
 		else
 			echo "dnsmasq: skipped (dont_touch_dhcp or no outbound UCI)"
 		fi

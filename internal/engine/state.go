@@ -1,11 +1,13 @@
 package engine
 
 import (
-	"fmt"
 	"net"
+	"net/netip"
 	"os"
+	"strconv"
 	"time"
 
+	mdns "github.com/miekg/dns"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
 )
 
@@ -29,21 +31,45 @@ func probesHealthy() bool {
 	return probeEngineTPROXY() && DNSReady()
 }
 
-// DNSReady reports whether the native engine DNS listener accepts TCP on
-// 127.0.0.42:53.
-//
-// Something answering there is not enough: dnsmasq with bind-dynamic can grab
-// the address when it (re)starts while the engine is down, and then it answers
-// too. Taking that for the engine kept the "stop dnsmasq" path from ever
-// running, and the engine failed its bind every few seconds until someone
-// restarted dnsmasq by hand. So when /proc tells who holds the listener, only
-// the engine counts.
+// DNSReady verifies both transports with the engine's local test domain.
+// A TCP connection alone can be a different resolver, especially at boot.
 func DNSReady() bool {
-	if !probeTCP(plan.DNSListenAddr, plan.DNSListenPort) {
+	return dnsReadyAt(plan.DNSAddress(""))
+}
+
+func dnsReadyAt(addr string) bool {
+	host, rawPort, err := net.SplitHostPort(addr)
+	if err != nil {
 		return false
 	}
-	if comm, ok := dnsListenerOwner(plan.DNSListenAddr, plan.DNSListenPort); ok {
-		return isEngineComm(comm)
+	port, err := strconv.Atoi(rawPort)
+	if err != nil {
+		return false
+	}
+	if comm, ok := dnsListenerOwner(host, port); ok && !isEngineComm(comm) {
+		return false
+	}
+	return probeFakeIP(addr)
+}
+
+func probeFakeIP(addr string) bool {
+	prefix := netip.MustParsePrefix(plan.FakeIPRange)
+	for _, network := range []string{"udp", "tcp"} {
+		q := new(mdns.Msg)
+		q.SetQuestion(mdns.Fqdn(plan.FakeIPTestDomain), mdns.TypeA)
+		client := mdns.Client{Net: network, Timeout: 500 * time.Millisecond}
+		resp, _, err := client.Exchange(q, addr)
+		if err != nil || resp.Rcode != mdns.RcodeSuccess || !resp.Authoritative || len(resp.Answer) != 1 {
+			return false
+		}
+		a, ok := resp.Answer[0].(*mdns.A)
+		if !ok {
+			return false
+		}
+		ip, ok := netip.AddrFromSlice(a.A)
+		if !ok || !prefix.Contains(ip.Unmap()) {
+			return false
+		}
 	}
 	return true
 }
@@ -56,13 +82,4 @@ func probeEngineTPROXY() bool {
 	}
 	_ = conn.Close()
 	return false
-}
-
-func probeTCP(host string, port int) bool {
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, fmt.Sprintf("%d", port)), 500*time.Millisecond)
-	if err != nil {
-		return false
-	}
-	_ = conn.Close()
-	return true
 }

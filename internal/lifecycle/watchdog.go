@@ -88,7 +88,7 @@ func (w *Watchdog) restoreDNSFailsafe() {
 	if !shouldManageDNSMasq(w.UCIPath) {
 		return
 	}
-	if engine.DNSReady() {
+	if engine.Default().Ready() && engine.DNSReady() {
 		wasFailsafe := w.dnsFailsafeOn
 		w.dnsDownSince = time.Time{}
 		w.dnsFailsafeOn = false
@@ -98,6 +98,12 @@ func (w *Watchdog) restoreDNSFailsafe() {
 				log.Printf("hybrid-failover watchdog: dnsmasq re-configure: %v", err)
 				w.dnsFailsafeOn = true
 			}
+		}
+		if dnsmasq.LANForwardingOK() {
+			if err := dnsmasq.EnsureRunning(); err != nil {
+				log.Printf("hybrid-failover watchdog: dnsmasq start: %v", err)
+			}
+			_ = dnsmasq.EnsureLocalResolvIfNeeded()
 		}
 		return
 	}
@@ -129,6 +135,9 @@ func (w *Watchdog) recoverEmptyLists() {
 		return
 	}
 	updater := lists.NewFromUCI(w.UCIPath)
+	if updater.ViaProxy && !engine.Default().Ready() {
+		return
+	}
 	if updater.HasValidCache() {
 		return
 	}
@@ -170,15 +179,6 @@ func (w *Watchdog) Run(ctx context.Context) {
 			w.restoreDNSFailsafe()
 			w.recoverEmptyLists()
 			w.recoverStaleTunnels()
-			// Only when dnsmasq already forwards to FakeIP (notinterface=lo)
-			// AND the engine already answers there. Starting it earlier races
-			// the engine for 127.0.0.42:53: with bind-dynamic dnsmasq grabs the
-			// address the moment it appears on lo, except-interface or not,
-			// and the engine then fails its bind on every restart.
-			if dnsmasq.LANForwardingOK() && engine.DNSReady() {
-				_ = dnsmasq.EnsureRunning()
-			}
-			_ = dnsmasq.EnsureLocalResolv()
 			w.reportFDPressure()
 			if err := w.Probe(); err != nil {
 				if isFDExhausted(err) {

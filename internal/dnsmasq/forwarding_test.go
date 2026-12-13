@@ -1,46 +1,48 @@
 package dnsmasq
 
-import "testing"
+import (
+	"slices"
+	"testing"
 
-func TestLANForwardingOK(t *testing.T) {
-	cases := []struct {
-		server       string
-		notinterface string
-		want         bool
-	}{
-		{"127.0.0.42", "lo", true},
-		{"127.0.0.42\n", "lo\n", true},
-		{"127.0.0.42", "", false},
-		{"127.0.0.42", "br-lan", false},
-		{"1.1.1.1", "lo", false},
-		{"", "lo", false},
-	}
-	for _, tc := range cases {
-		got := lanForwardingOK(tc.server, tc.notinterface)
-		if got != tc.want {
-			t.Fatalf("server=%q notinterface=%q got %v want %v", tc.server, tc.notinterface, got, tc.want)
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
+)
+
+func TestUsesEngineUpstream(t *testing.T) {
+	for input, want := range map[string]bool{
+		"127.0.0.42":               true,
+		"127.0.0.42#16053\n":       true,
+		"9.9.9.9 127.0.0.42#16053": true,
+		"127.0.0.42#5300":          false,
+		"/example.org/127.0.0.42":  false,
+		"":                         false,
+	} {
+		if usesEngineUpstream(input) != want {
+			t.Errorf("unexpected upstream detection for %q", input)
 		}
 	}
 }
 
-func TestShouldStopForFakeIP(t *testing.T) {
-	cases := []struct {
-		name         string
-		lanOK        bool
-		engineReady  bool
-		fakeIPBusy   bool
-		want         bool
-	}{
-		{name: "engine already on FakeIP, do not kill LAN DNS", lanOK: true, engineReady: true, fakeIPBusy: true, want: false},
-		{name: "engine on FakeIP even if UCI not yet notinterface=lo", lanOK: false, engineReady: true, fakeIPBusy: true, want: false},
-		{name: "leftover occupant, engine not ready", lanOK: true, engineReady: false, fakeIPBusy: true, want: true},
-		{name: "UCI not forwarding, engine not ready", lanOK: false, engineReady: false, fakeIPBusy: false, want: true},
-		{name: "already split and port free", lanOK: true, engineReady: false, fakeIPBusy: false, want: false},
+func TestManagedDNSUpgrade(t *testing.T) {
+	old, _ := uci.Parse("config dnsmasq\n list server '127.0.0.42'\n list notinterface 'lo'\n option noresolv '1'\n")
+	backup, _ := uci.Parse("config dnsmasq\n list notinterface 'guest'\n")
+	server, _ := firstDNSMasq(old)
+	original, _ := firstDNSMasq(backup)
+	changes := forwardingChanges(server, original, false)
+	if len(changes) != 2 || changes[0].Key != "dhcp.@dnsmasq[0].server" || !slices.Equal(changes[0].After.List, []string{"127.0.0.42#16053"}) || !slices.Equal(changes[1].After.List, []string{"guest"}) {
+		t.Fatalf("upgrade: %+v", changes)
 	}
-	for _, tc := range cases {
-		got := ShouldStopForFakeIP(tc.lanOK, tc.engineReady, tc.fakeIPBusy)
-		if got != tc.want {
-			t.Fatalf("%s: got %v want %v", tc.name, got, tc.want)
+	server.Lists["server"] = []string{engineServer()}
+	server.Lists["notinterface"] = []string{"guest", "vpn"}
+	if changes := forwardingChanges(server, original, false); len(changes) != 0 {
+		t.Fatalf("unexpected restart: %+v", changes)
+	}
+	changes, err := restoreChanges(old, backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range changes {
+		if c.Key == "dhcp.@dnsmasq[0].notinterface" {
+			t.Fatal("restore overwrote user exclusions")
 		}
 	}
 }

@@ -1,6 +1,8 @@
 package plan
 
 import (
+	"net"
+	"strconv"
 	"strings"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
@@ -9,6 +11,23 @@ import (
 
 const ModeNative = "native"
 const ModeSingbox = "singbox"
+
+// Manual installations already forward to port 53. Managed installs use
+// a separate port even when dnsmasq listens on all loopback addresses.
+func DNSPort(pkg *uci.Package) int {
+	if pkg.Section("settings").GetBool("dont_touch_dhcp", false) {
+		return ManualDNSPort
+	}
+	return DNSListenPort
+}
+
+func DNSAddress(path string) string {
+	if path == "" {
+		path = paths.UCIConfig
+	}
+	pkg, _ := uci.Load(path)
+	return net.JoinHostPort(DNSListenAddr, strconv.Itoa(DNSPort(pkg)))
+}
 
 func EngineMode(pkg *uci.Package) string {
 	if pkg == nil {

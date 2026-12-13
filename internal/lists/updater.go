@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/netfetch"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/singbox"
@@ -72,7 +73,7 @@ func (u *Updater) httpClient(viaProxy bool) *http.Client {
 
 func (u *Updater) resolverDNS(viaProxy bool) string {
 	if viaProxy {
-		return netfetch.SingboxDNSAddr
+		return plan.DNSAddress(u.UCIPath)
 	}
 	pkg, err := uci.Load(u.UCIPath)
 	if err != nil {

@@ -14,15 +14,11 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/lanipv6"
-	"github.com/tmaykov/openwrt-hybrid-failover/internal/netlink"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 )
 
-var (
-	bgCancel               context.CancelFunc
-	dnsmasqConfigureCancel context.CancelFunc
-)
+var bgCancel context.CancelFunc
 
 // StartBackground runs native engine (when enabled), failover controller, and watchdog until CancelBackground.
 func StartBackground(uciPath string) {
@@ -36,16 +32,12 @@ func StartBackground(uciPath string) {
 	if pkg, err := uci.Load(uciPath); err == nil && engine.NativeEnabled(pkg) {
 		go runNativeEngineSupervisor(ctx, uciPath)
 		go runEnginePlanSyncLoop(ctx, uciPath)
-		go runResolvGuardLoop(ctx, uciPath)
 	} else if err != nil {
 		fmt.Fprintf(os.Stderr, "hybrid-failover engine: uci load: %v\n", err)
 	}
 	go DefaultFailoverController(uciPath).Run(ctx)
 	go DefaultWatchdog(uciPath).Run(ctx)
 	go runMemoryScavengeLoop(ctx)
-	if shouldManageDNSMasq(uciPath) {
-		_ = dnsmasq.EnsureLocalResolv()
-	}
 }
 
 // runNativeEngineSupervisor keeps the engine loop alive across panics / unexpected exits.
@@ -74,10 +66,6 @@ func runNativeEngineSupervisor(ctx context.Context, uciPath string) {
 }
 
 func runNativeEngineLoop(ctx context.Context, uciPath string) {
-	if err := netlink.EnsureDNSBindAddr(); err != nil {
-		log.Printf("hybrid-failover engine: dns bind addr: %v", err)
-	}
-
 	// consecutiveFastFailures counts Run() exits that happen almost
 	// immediately (e.g. a listener port still held by a not-yet-released
 	// socket). A fixed 2s retry forever turns that into a tight bind-fail
@@ -116,19 +104,19 @@ func runNativeEngineLoop(ctx context.Context, uciPath string) {
 			continue
 		}
 
-		if shouldManageDNSMasq(uciPath) {
-			// Stop leftover dnsmasq on 127.0.0.42 only when the engine is not
-			// already the listener. FakeIPPortBusy is also true when the engine
-			// holds the port; killing dnsmasq then drops LAN DNS on restart.
-			if dnsmasq.ShouldStopForFakeIP(dnsmasq.LANForwardingOK(), engine.DNSReady(), dnsmasq.FakeIPPortBusy()) {
-				if err := dnsmasq.StopService(); err != nil {
-					fmt.Fprintf(os.Stderr, "hybrid-failover engine: dnsmasq stop: %v\n", err)
-				}
-			}
-		}
-
 		eng := engine.Default()
 		eng.Stop()
+		// On a managed-to-manual reload release only a previous HF
+		// override, never an independently configured manual forwarder.
+		if p.DNS.ListenPort == plan.ManualDNSPort && dnsmasq.LANForwardingOK() {
+			if err := dnsmasq.Restore(); err != nil {
+				log.Printf("hybrid-failover engine: restore dnsmasq: %v", err)
+				if !sleepOrDone(ctx, 5*time.Second) {
+					return
+				}
+				continue
+			}
+		}
 		if err := eng.ApplyPlan(p); err != nil {
 			fmt.Fprintf(os.Stderr, "hybrid-failover engine: apply plan: %v\n", err)
 			if !sleepOrDone(ctx, 5*time.Second) {
@@ -139,15 +127,13 @@ func runNativeEngineLoop(ctx context.Context, uciPath string) {
 		NoteEnginePlanHash(hash)
 		_ = os.WriteFile(enginePlanHashPath, []byte(hash+"\n"), 0o644)
 
-		if dnsmasqConfigureCancel != nil {
-			dnsmasqConfigureCancel()
-		}
 		cfgCtx, cfgCancel := context.WithCancel(ctx)
-		dnsmasqConfigureCancel = cfgCancel
-		go configureDNSMasqWhenReady(cfgCtx, uciPath)
-
+		if p.DNS.ListenPort == plan.DNSListenPort {
+			go configureDNSMasqWhenReady(cfgCtx, uciPath)
+		}
 		runStart := time.Now()
 		runErr := eng.Run(ctx)
+		cfgCancel()
 		if runErr != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "hybrid-failover engine: run: %v\n", runErr)
 		}
@@ -158,14 +144,12 @@ func runNativeEngineLoop(ctx context.Context, uciPath string) {
 		}
 
 		delay := 2 * time.Second
-		if runErr != nil && time.Since(runStart) < fastFailThreshold {
+		if runErr != nil && (time.Since(runStart) < fastFailThreshold || errors.Is(runErr, syscall.EADDRINUSE)) {
 			consecutiveFastFailures++
 			delay = fastFailBackoff(consecutiveFastFailures, maxBackoff)
-			log.Printf("hybrid-failover engine: run failed quickly (%d in a row), backing off %s", consecutiveFastFailures, delay)
-			// A bind that keeps failing against our own address is a leaked
-			// listener from an earlier iteration: nothing inside this process
-			// can free it, so hand the fd table back to procd. Same idea as
-			// handleFDExhaustion.
+			log.Printf("hybrid-failover engine: startup failed (%d in a row), backing off %s", consecutiveFastFailures, delay)
+			// DNS retries a bind for five seconds internally, which is longer
+			// than fastFailThreshold. Count these failures too.
 			if consecutiveFastFailures >= bindFailExitAfter && errors.Is(runErr, syscall.EADDRINUSE) {
 				log.Printf("hybrid-failover engine: %d bind failures in a row, exiting for a clean respawn", consecutiveFastFailures)
 				os.Exit(1)
@@ -201,50 +185,23 @@ func configureDNSMasqWhenReady(ctx context.Context, uciPath string) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if !engine.DNSReady() {
+			if !engine.Default().Ready() || !engine.DNSReady() || ctx.Err() != nil {
 				continue
 			}
 			if err := lanipv6.ApplyFromUCI(uciPath); err != nil {
 				fmt.Fprintf(os.Stderr, "hybrid-failover engine: lan ipv6: %v\n", err)
 			}
-			// Already forwarding to FakeIP and not bound on lo: keep dnsmasq, do not restart.
-			if dnsmasq.LANForwardingOK() {
-				_ = dnsmasq.EnsureRunning()
-				_ = dnsmasq.EnsureLocalResolvIfNeeded()
+			if ctx.Err() != nil || !shouldManageDNSMasq(uciPath) {
 				return
 			}
 			if err := dnsmasq.Configure(); err != nil {
 				fmt.Fprintf(os.Stderr, "hybrid-failover engine: dnsmasq configure: %v\n", err)
-				return
-			}
-			go func() {
-				for i := 0; i < 10; i++ {
-					select {
-					case <-ctx.Done():
-						return
-					default:
-					}
-					_ = dnsmasq.EnsureLocalResolvIfNeeded()
-					time.Sleep(500 * time.Millisecond)
+				if !sleepOrDone(ctx, 10*time.Second) {
+					return
 				}
-			}()
+				continue
+			}
 			return
-		}
-	}
-}
-
-func runResolvGuardLoop(ctx context.Context, uciPath string) {
-	if !shouldManageDNSMasq(uciPath) {
-		return
-	}
-	ticker := time.NewTicker(3 * time.Second)
-	defer ticker.Stop()
-	for {
-		_ = dnsmasq.EnsureLocalResolvIfNeeded()
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
 		}
 	}
 }

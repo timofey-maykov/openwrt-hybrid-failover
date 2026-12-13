@@ -10,7 +10,8 @@ import (
 const (
 	TPROXYPort         = 1602
 	DNSListenAddr      = "127.0.0.42"
-	DNSListenPort      = 53
+	DNSListenPort      = 16053
+	ManualDNSPort      = 53
 	FakeIPRange        = "198.18.0.0/15"
 	FakeIPTestDomain   = "fakeip.hybrid-failover"
 	CheckProxyIPDomain = "ip.hybrid-failover"
@@ -76,9 +77,10 @@ type BindingPlan struct {
 }
 
 type DNSPlan struct {
-	Type      string
-	Server    string
-	Bootstrap string
+	ListenPort int
+	Type       string
+	Server     string
+	Bootstrap  string
 	// UpstreamVia: auto (WAN and tunnel at once), wan, tunnel.
 	UpstreamVia   string
 	RewriteTTL    int

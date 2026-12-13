@@ -10,7 +10,6 @@ import (
 
 const (
 	DefaultDNSAddr  = "127.0.0.1:53"
-	SingboxDNSAddr  = "127.0.0.42:53"
 	defaultTimeout  = 60 * time.Second
 	dnsDialTimeout  = 5 * time.Second
 	connDialTimeout = 30 * time.Second

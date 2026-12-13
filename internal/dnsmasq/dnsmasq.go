@@ -5,9 +5,12 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/lanipv6"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
@@ -15,26 +18,14 @@ import (
 
 const (
 	BackupPath  = "/etc/hybrid-failover/dnsmasq-dhcp.bak"
-	DNSUpstream = "127.0.0.42"
+	DNSUpstream = plan.DNSListenAddr
 	resolvPath  = "/tmp/resolv.conf"
 )
 
 const backupPath = BackupPath
 
-// StopService stops dnsmasq so the native engine can bind 127.0.0.42:53.
-func StopService() error {
-	if err := exec.Command("/etc/init.d/dnsmasq", "stop").Run(); err != nil {
-		return err
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		out, err := exec.Command("pidof", "dnsmasq").CombinedOutput()
-		if err != nil || len(strings.TrimSpace(string(out))) == 0 {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	return nil
+func engineServer() string {
+	return DNSUpstream + "#" + strconv.Itoa(plan.DNSListenPort)
 }
 
 // Configure redirects LAN DNS to the native engine via dnsmasq.
@@ -48,15 +39,6 @@ func Configure() error {
 		if err != nil {
 			return err
 		}
-		var changes uci.Changes
-		changes.Set("dhcp", server, "server", uci.Value{List: []string{DNSUpstream}})
-		changes.Set("dhcp", server, "noresolv", uci.Value{Text: "1"})
-		changes.Set("dhcp", server, "notinterface", uci.Value{List: []string{"lo"}})
-		var filter uci.Value
-		if lanipv6.ShouldDisable(paths.UCIConfig) {
-			filter.Text = "1"
-		}
-		changes.Set("dhcp", server, "filter_aaaa", filter)
 		if err := uci.CheckPending("dhcp"); err != nil {
 			return err
 		}
@@ -79,14 +61,45 @@ func Configure() error {
 		} else if err != nil {
 			return err
 		}
+		saved, err := uci.Load(backupPath)
+		if err != nil {
+			return err
+		}
+		original, err := firstDNSMasq(saved)
+		if err != nil {
+			return err
+		}
+		changes := forwardingChanges(server, original, lanipv6.ShouldDisable(paths.UCIConfig))
 		if err := changes.Apply(restartDNSMasq); err != nil {
 			return err
 		}
 		if err := EnsureRunning(); err != nil {
 			return err
 		}
-		return ensureLocalResolvPersist()
+		return EnsureLocalResolvIfNeeded()
 	})
+}
+
+func forwardingChanges(server, original *uci.Section, filterAAAA bool) uci.Changes {
+	var changes uci.Changes
+	changes.Set("dhcp", server, "server", uci.Value{List: []string{engineServer()}})
+	changes.Set("dhcp", server, "noresolv", uci.Value{Text: "1"})
+	// Older versions replaced all excluded interfaces with lo. Undo only
+	// that legacy override on upgrade, preserving user exclusions.
+	if legacyLoopbackOverride(server) {
+		changes.Set("dhcp", server, "notinterface", original.Value("notinterface"))
+	}
+	var filter uci.Value
+	if filterAAAA {
+		filter.Text = "1"
+	}
+	changes.Set("dhcp", server, "filter_aaaa", filter)
+	return changes
+}
+
+func legacyLoopbackOverride(server *uci.Section) bool {
+	return (server.Get("server", "") == DNSUpstream || slices.Equal(server.GetList("server"), []string{DNSUpstream})) &&
+		slices.Equal(server.GetList("notinterface"), []string{"lo"})
 }
 
 func firstDNSMasq(pkg *uci.Package) (*uci.Section, error) {
@@ -104,15 +117,11 @@ func restartDNSMasq() error {
 	return nil
 }
 
-// EnsureLocalResolv points router processes at dnsmasq on the LAN address.
-// dnsmasq uses notinterface=lo so 127.0.0.1 is not a valid resolver.
-func EnsureLocalResolv() error {
-	return ensureLocalResolvOnce()
-}
-
-// EnsureLocalResolvIfNeeded rewrites resolv.conf when OpenWrt reset it to 127.0.0.1.
+// OpenWrt manages resolv.conf. Only override its loopback resolver if the
+// user's own dnsmasq configuration explicitly excludes loopback.
 func EnsureLocalResolvIfNeeded() error {
-	if !resolvNeedsFix() {
+	excluded, err := exec.Command("uci", "-q", "get", "dhcp.@dnsmasq[0].notinterface").Output()
+	if err != nil || !slices.Contains(strings.Fields(string(excluded)), "lo") || !resolvNeedsFix() {
 		return nil
 	}
 	return ensureLocalResolvPersist()
@@ -133,51 +142,26 @@ func UsesEngineUpstream() bool {
 	if err != nil {
 		return false
 	}
-	return strings.Contains(string(out), DNSUpstream)
+	return usesEngineUpstream(string(out))
 }
 
-// LANForwardingOK is true when dnsmasq forwards to FakeIP and does not bind 127.0.0.42.
-func LANForwardingOK() bool {
-	server, err := exec.Command("uci", "-q", "get", "dhcp.@dnsmasq[0].server").CombinedOutput()
-	if err != nil {
-		return false
-	}
-	notIface, _ := exec.Command("uci", "-q", "get", "dhcp.@dnsmasq[0].notinterface").CombinedOutput()
-	return lanForwardingOK(string(server), string(notIface))
-}
-
-func lanForwardingOK(server, notinterface string) bool {
-	if !strings.Contains(server, DNSUpstream) {
-		return false
-	}
-	for _, iface := range strings.Fields(notinterface) {
-		if iface == "lo" {
+func usesEngineUpstream(raw string) bool {
+	for _, server := range strings.Fields(raw) {
+		if server == DNSUpstream || server == engineServer() {
 			return true
 		}
 	}
 	return false
 }
 
-// ShouldStopForFakeIP is true only when leftover dnsmasq may still own 127.0.0.42:53.
-// If the engine already answers there, stopping dnsmasq drops LAN DNS on restart.
-func ShouldStopForFakeIP(lanForwardingOK, engineDNSReady, fakeIPBusy bool) bool {
-	if engineDNSReady {
+// LANForwardingOK excludes the pre-1.7.95 upstream without a port.
+func LANForwardingOK() bool {
+	server, err := exec.Command("uci", "-q", "get", "dhcp.@dnsmasq[0].server").Output()
+	if err != nil || strings.TrimSpace(string(server)) != engineServer() {
 		return false
 	}
-	if !lanForwardingOK {
-		return true
-	}
-	return fakeIPBusy
-}
-
-// FakeIPPortBusy reports whether 127.0.0.42:53 is already bound (usually leftover dnsmasq).
-func FakeIPPortBusy() bool {
-	c, err := net.ListenPacket("udp", net.JoinHostPort(DNSUpstream, "53"))
-	if err != nil {
-		return true
-	}
-	_ = c.Close()
-	return false
+	noresolv, err := exec.Command("uci", "-q", "get", "dhcp.@dnsmasq[0].noresolv").Output()
+	return err == nil && strings.TrimSpace(string(noresolv)) == "1"
 }
 
 // Restore only the options we manage. Importing the whole dhcp backup would
@@ -223,7 +207,11 @@ func restoreChanges(current, saved *uci.Package) (uci.Changes, error) {
 		return nil, err
 	}
 	var changes uci.Changes
-	for _, key := range []string{"server", "notinterface", "noresolv", "filter_aaaa"} {
+	keys := []string{"server", "noresolv", "filter_aaaa"}
+	if legacyLoopbackOverride(server) {
+		keys = append(keys, "notinterface")
+	}
+	for _, key := range keys {
 		changes.Set("dhcp", server, key, original.Value(key))
 	}
 	return changes, nil

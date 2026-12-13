@@ -44,7 +44,7 @@ func New(ctx context.Context, p *plan.Plan, ctrl *control.Control, cache *router
 		RejectHTTPS:   p.DNS.RejectHTTPS,
 		FakeIPDomains: p.DNS.FakeIPDomains,
 		ListenAddr:    plan.DNSListenAddr,
-		ListenPort:    plan.DNSListenPort,
+		ListenPort:    p.DNS.ListenPort,
 	}
 	rt := &Runtime{
 		plan:      p,

@@ -8,7 +8,7 @@ The core binary is `/usr/sbin/hybrid-failover`. LuCI and the bot do the same thi
 
 | Command | What it does |
 |---------|--------------|
-| `start` | Points dnsmasq at `127.0.0.42`, installs the nft rules, starts the engine, installs the list and subscription cron jobs |
+| `start` | Installs nft rules and cron jobs and prepares the plan. Use `/etc/init.d/hybrid-failover start` to start the monitor too. The monitor points dnsmasq at `127.0.0.42#16053` once DNS checks pass |
 | `stop` | Stops the engine, removes nft and cron, restores dnsmasq from backup |
 | `restart` | `stop`, then `start` |
 | `reload` | Re-reads UCI and updates the engine |

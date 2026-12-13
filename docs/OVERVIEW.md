@@ -64,10 +64,10 @@ flowchart TB
 
 ### DNS через 127.0.0.42
 
-При `start` core переключает dnsmasq на DNS engine, если не задан `settings.dont_touch_dhcp=1`.
+Клиенты по-прежнему обращаются к dnsmasq на порту 53. Когда движок ответит на тестовый запрос FakeIP по UDP и TCP, монитор переключит dnsmasq на локальный порт движка. При `settings.dont_touch_dhcp=1` движок сохраняет порт 53, а перенаправление настраивается вручную.
 
-1. **dnsmasq.** Текущие настройки сохраняются в `/etc/hybrid-failover/dnsmasq-dhcp.bak`, затем ставятся `noresolv=1` и `server=127.0.0.42`.
-2. **DNS engine.** Слушает `127.0.0.42:53`, раздаёт fakeip из `198.18.0.0/15` и учитывает community-списки. Остальные имена он резолвит обычным UDP-запросом к `settings.bootstrap_dns_server` (по умолчанию 77.88.8.8). Опции `dns_type` и `dns_server` native engine сейчас не использует.
+1. **dnsmasq.** Текущие настройки сохраняются в `/etc/hybrid-failover/dnsmasq-dhcp.bak`, затем ставятся `noresolv=1` и `server=127.0.0.42#16053`.
+2. **DNS engine.** Слушает `127.0.0.42:16053`, раздаёт fakeip из `198.18.0.0/15` и учитывает community-списки. Остальные имена он резолвит обычным UDP-запросом к `settings.bootstrap_dns_server` (по умолчанию 77.88.8.8). Опции `dns_type` и `dns_server` native engine сейчас не использует.
 3. **Проверка.** `hybrid-failover check-fakeip` спрашивает у `127.0.0.42` имя `fakeip.hybrid-failover` и ждёт адрес `198.18.x.x`.
 
 При `stop` dnsmasq восстанавливается из backup. При загрузке init-скрипт сначала возвращает dnsmasq к обычным upstream, если там остался `127.0.0.42`, чтобы LAN не сидел без DNS, пока engine не поднялся.
@@ -75,7 +75,7 @@ flowchart TB
 ```mermaid
 flowchart LR
   LAN[LAN clients] --> dnsmasq
-  dnsmasq -->|"127.0.0.42:53"| engineDNS[engine DNS]
+  dnsmasq -->|"127.0.0.42:16053"| engineDNS[engine DNS]
   engineDNS --> fakeip[fakeip 198.18.0.0/15]
   engineDNS --> upstream["bootstrap DNS, UDP 53"]
   router[Router itself] --> dnsmasq
@@ -318,12 +318,12 @@ cat /tmp/dhcp.leases
 
 ```sh
 hybrid-failover status
-uci -q get dhcp.@dnsmasq[0].server   # должен быть 127.0.0.42
+uci -q get dhcp.@dnsmasq[0].server   # должен быть 127.0.0.42#16053
 hybrid-failover check-fakeip
 logread -e hybrid-failover | tail -50
 ```
 
-Если `127.0.0.42:53` занят старым экземпляром dnsmasq, помогает `/etc/init.d/hybrid-failover restart`. Core при старте сам проверяет этот случай.
+В автоматическом режиме dnsmasq может слушать `127.0.0.42:53`. Движок использует `127.0.0.42:16053`. Оба порта можно проверить командой `netstat -tulpn | grep 127.0.0.42`.
 
 ### Двойной failover
 
