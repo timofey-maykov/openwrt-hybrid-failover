@@ -28,7 +28,7 @@ The "Default" column shows what the code uses when the option is absent. If the 
 | `disable_quic` | `0` / `1` | `0` | `1` rejects UDP/443 to FakeIP addresses with an nft rule and drops UDP/443 inside tproxy. Clients fall back to TCP |
 | `disable_lan_ipv6` | `0` / `1` | `1` | Turns off RA and DHCPv6 on LAN and sets `filter_aaaa` in dnsmasq. Tproxy is IPv4 only, and without this Meta and Telegram can bypass the proxy over IPv6. `0` restores the saved LAN settings |
 | `dont_touch_dhcp` | `0` / `1` | `0` | `1` leaves dnsmasq alone and does not point DNS at `127.0.0.42`. Without that redirect FakeIP does not work for LAN clients, so dnsmasq has to be configured by hand |
-| `source_network_interfaces` | string | `br-lan` | Ingress interfaces for tproxy and DNS interception, separated by spaces. For a `br-*` bridge its ports are added too. The option is not in the template or in LuCI |
+| `source_network_interfaces` | string | auto | Space-separated device or UCI network names such as `br-home eth1.20`. Selects LANs for tproxy, DNS interception and IPv6 management. Ports of `br-*` bridges are included too |
 | `source_docker` | `0` / `1` | `1` | Traffic from Docker bridges (`docker0` and `br-<hex>`) is intercepted like LAN client traffic, hotplug picks up new bridges by itself. `0` turns it off. The option is not in the template or in LuCI |
 | `main_section` | string | `glob` | The main section. `status` and `health` show it, `subscription-refresh` writes into it, and lists are downloaded through it when `download_lists_via_proxy_section` is empty |
 | `update_interval` | `1h` / `3h` / `12h` / `1d` / `3d` | `1d` | Cron period for `hybrid-failover list-update`. Other values are an error. The cron job is installed only if at least one section has lists |
@@ -45,6 +45,14 @@ The "Default" column shows what the code uses when the option is absent. If the 
 | `list include_source_ips` | list | - | Legacy, see `client_rule` |
 | `list exclude_source_ips` | list | - | Legacy, see `client_rule` |
 | `list routing_excluded_ips` | list | - | Legacy, see `client_rule` with `mode global_exclude` |
+
+### LAN selection and IPv6 recovery
+
+With no explicit list, the service looks for the `lan` network or the `br-lan` device, then falls back to networks in the `lan` firewall zone. If nothing matches, it skips IPv6 configuration and prints a warning. Set `source_network_interfaces` to the intended device and restart the service.
+
+DHCP sections can have different names or be anonymous. The service matches them by `option interface` and leaves missing sections and absent RA or DHCPv6 options alone. Stopping the service or setting `disable_lan_ipv6=0` restores the changed options from `/etc/hybrid-failover/lan-ipv6.bak`.
+
+For startup errors, check `logread -e hybrid-failover`. If the message mentions `pending edits`, inspect `uci changes network` and `uci changes dhcp`. Save the changes you need or discard unwanted edits before retrying.
 
 ### Options with no effect in the native engine
 

@@ -3,6 +3,7 @@ package netlink
 import (
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -23,7 +24,7 @@ const (
 
 var nftMu sync.Mutex
 
-// Setup applies nft tproxy rules for br-lan + fakeip traffic only (legacy alias).
+// Setup applies nft tproxy rules for LAN + fakeip traffic only (legacy alias).
 func Setup() error {
 	return ApplyFromUCI(nil)
 }
@@ -54,13 +55,38 @@ func ApplyFromUCI(pkg *uci.Package) error {
 	return fmt.Errorf("nft apply failed")
 }
 
-func applyStepsLocked(pkg *uci.Package) error {
-	ifaces := []string{"br-lan"}
-	if pkg != nil {
-		if settings := pkg.Section("settings"); settings != nil {
-			if raw := strings.TrimSpace(settings.Get("source_network_interfaces", "")); raw != "" {
-				ifaces = strings.Fields(raw)
+var ifaceName = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,15}$`)
+
+func sourceDevices(settings *uci.Section, networks []*uci.Section) []string {
+	sources := strings.Fields(settings.Get("source_network_interfaces", ""))
+	var devices []string
+	if len(sources) == 0 {
+		for _, n := range networks {
+			devices = append(devices, uci.Devices(n)...)
+		}
+	}
+	for _, src := range sources {
+		names := []string{src}
+		for _, n := range networks {
+			if n.Name == src && len(uci.Devices(n)) != 0 {
+				names = uci.Devices(n)
+				break
 			}
+		}
+		devices = append(devices, names...)
+	}
+	if len(devices) == 0 {
+		return []string{"br-lan"}
+	}
+	return devices
+}
+
+func applyStepsLocked(pkg *uci.Package) error {
+	settings := pkg.Section("settings")
+	ifaces := sourceDevices(settings, uci.LocalLAN(settings))
+	for _, name := range ifaces {
+		if !ifaceName.MatchString(name) {
+			return fmt.Errorf("invalid LAN device name %q", name)
 		}
 	}
 	ifaces = expandSourceIfaces(ifaces)
@@ -91,7 +117,7 @@ func applyStepsLocked(pkg *uci.Package) error {
 
 	for _, iface := range ifaces {
 		iface = strings.TrimSpace(iface)
-		if iface == "" {
+		if !ifaceName.MatchString(iface) {
 			continue
 		}
 		steps = append(steps, "nft add element inet "+NFTTable+" "+ifaceSetName+" '{ "+iface+" }'")

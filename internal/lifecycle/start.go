@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/lanipv6"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/lists"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/netlink"
@@ -31,6 +32,15 @@ func StartPipeline(opts StartOptions) (StartResult, error) {
 		return StartResult{}, fmt.Errorf("load uci: %w", err)
 	}
 
+	// A failed cold start must not redirect LAN traffic to a dead listener.
+	// Keep a running monitor's rules intact on a repeated start.
+	started := false
+	defer func() {
+		if !started && !engine.Alive() {
+			_ = netlink.Teardown()
+		}
+	}()
+
 	// nft first: LAN keeps tproxy even if plan compile / AWG2 is slow.
 	if err := netlink.ApplyFromUCI(pkg); err != nil {
 		return StartResult{}, fmt.Errorf("nft setup: %w", err)
@@ -40,10 +50,6 @@ func StartPipeline(opts StartOptions) (StartResult, error) {
 		return StartResult{}, fmt.Errorf("dns bind addr: %w", err)
 	}
 
-	if err := lanipv6.ApplyFromUCI(opts.UCIPath); err != nil {
-		return StartResult{}, fmt.Errorf("lan ipv6: %w", err)
-	}
-
 	applyOpts := Options{
 		UCIPath: opts.UCIPath,
 	}
@@ -51,6 +57,10 @@ func StartPipeline(opts StartOptions) (StartResult, error) {
 	if err != nil {
 		return StartResult{}, err
 	}
+	if err := lanipv6.ApplyFromUCI(opts.UCIPath); err != nil {
+		return StartResult{}, fmt.Errorf("lan ipv6: %w", err)
+	}
+	started = true
 
 	_ = lists.InstallCron(opts.UCIPath)
 	if err := subscription.InstallCron(opts.UCIPath); err != nil {

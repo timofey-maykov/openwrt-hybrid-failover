@@ -236,10 +236,19 @@ func runStop(args []string) int {
 	lists.RemoveCron()
 	subscription.RemoveCron()
 	lists.ClearPID()
-	_ = dnsmasq.Restore()
-	_ = lanipv6.Restore()
+	dnsErr := dnsmasq.Restore()
+	lanErr := lanipv6.Restore()
 	_ = netlink.Teardown()
 	lifecycle.StopNativeEngine()
+	if dnsErr != nil {
+		fmt.Fprintln(os.Stderr, "restore dnsmasq:", dnsErr)
+	}
+	if lanErr != nil {
+		fmt.Fprintln(os.Stderr, "restore lan ipv6:", lanErr)
+	}
+	if dnsErr != nil || lanErr != nil {
+		return 1
+	}
 	fmt.Println("stopped")
 	return 0
 }
@@ -256,7 +265,7 @@ func runReload(args []string) int {
 		return 1
 	}
 	if err := lanipv6.ApplyFromUCI(paths.UCIConfig); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "lan ipv6:", err)
 		return 1
 	}
 	fmt.Printf("reloaded changed=%v\n", res.Changed)

@@ -39,35 +39,69 @@ func StopService() error {
 
 // Configure redirects LAN DNS to the native engine via dnsmasq.
 func Configure() error {
-	if err := os.MkdirAll("/etc/hybrid-failover", 0o755); err != nil {
-		return err
-	}
-	if _, err := os.Stat(backupPath); os.IsNotExist(err) {
-		out, err := exec.Command("uci", "export", "dhcp").CombinedOutput()
+	return uci.WithConfigLock(func() error {
+		current, err := uci.Export("dhcp")
 		if err != nil {
-			return fmt.Errorf("uci export dhcp: %w", err)
-		}
-		if err := os.WriteFile(backupPath, out, 0o600); err != nil {
 			return err
 		}
+		server, err := firstDNSMasq(current)
+		if err != nil {
+			return err
+		}
+		var changes uci.Changes
+		changes.Set("dhcp", server, "server", uci.Value{List: []string{DNSUpstream}})
+		changes.Set("dhcp", server, "noresolv", uci.Value{Text: "1"})
+		changes.Set("dhcp", server, "notinterface", uci.Value{List: []string{"lo"}})
+		var filter uci.Value
+		if lanipv6.ShouldDisable(paths.UCIConfig) {
+			filter.Text = "1"
+		}
+		changes.Set("dhcp", server, "filter_aaaa", filter)
+		if err := uci.CheckPending("dhcp"); err != nil {
+			return err
+		}
+		if _, err := os.Stat(backupPath); os.IsNotExist(err) {
+			if err := os.MkdirAll("/etc/hybrid-failover", 0o755); err != nil {
+				return err
+			}
+			out, err := exec.Command("uci", "-N", "export", "dhcp").Output()
+			if err != nil {
+				return fmt.Errorf("uci export dhcp: %w", err)
+			}
+			tmp := RestoreApplyTempPath()
+			defer os.Remove(tmp)
+			if err := os.WriteFile(tmp, out, 0o600); err != nil {
+				return err
+			}
+			if err := os.Rename(tmp, backupPath); err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+		if err := changes.Apply(restartDNSMasq); err != nil {
+			return err
+		}
+		if err := EnsureRunning(); err != nil {
+			return err
+		}
+		return ensureLocalResolvPersist()
+	})
+}
+
+func firstDNSMasq(pkg *uci.Package) (*uci.Section, error) {
+	names := pkg.SectionNamesOrdered("dnsmasq")
+	if len(names) == 0 {
+		return nil, fmt.Errorf("no dnsmasq section in dhcp")
 	}
-	_ = exec.Command("uci", "-q", "delete", "dhcp.@dnsmasq[0].server").Run()
-	_ = exec.Command("uci", "set", "dhcp.@dnsmasq[0].noresolv=1").Run()
-	_ = exec.Command("uci", "-q", "delete", "dhcp.@dnsmasq[0].notinterface").Run()
-	_ = exec.Command("uci", "add_list", "dhcp.@dnsmasq[0].notinterface=lo").Run()
-	_ = exec.Command("uci", "add_list", "dhcp.@dnsmasq[0].server="+DNSUpstream).Run()
-	if lanipv6.ShouldDisable(paths.UCIConfig) {
-		_ = exec.Command("uci", "set", "dhcp.@dnsmasq[0].filter_aaaa=1").Run()
-	} else {
-		_ = exec.Command("uci", "-q", "delete", "dhcp.@dnsmasq[0].filter_aaaa").Run()
-	}
-	if err := exec.Command("uci", "commit", "dhcp").Run(); err != nil {
-		return err
-	}
+	return pkg.Section(names[0]), nil
+}
+
+func restartDNSMasq() error {
 	if err := exec.Command("/etc/init.d/dnsmasq", "restart").Run(); err != nil {
-		return err
+		return fmt.Errorf("dnsmasq restart: %w", err)
 	}
-	return ensureLocalResolvPersist()
+	return nil
 }
 
 // EnsureLocalResolv points router processes at dnsmasq on the LAN address.
@@ -146,26 +180,53 @@ func FakeIPPortBusy() bool {
 	return false
 }
 
-// Restore reverts dnsmasq UCI from backup.
+// Restore only the options we manage. Importing the whole dhcp backup would
+// also undo LAN IPv6 restores and overwrite unrelated DHCP edits.
 func Restore() error {
-	data, err := os.ReadFile(backupPath)
-	if err != nil {
+	if _, err := os.Stat(backupPath); os.IsNotExist(err) {
 		return nil
 	}
-	tmp := RestoreApplyTempPath()
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
+	return uci.WithConfigLock(func() error {
+		data, err := os.ReadFile(backupPath)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		saved, err := uci.Parse(string(data))
+		if err != nil {
+			return err
+		}
+		current, err := uci.Export("dhcp")
+		if err != nil {
+			return err
+		}
+		changes, err := restoreChanges(current, saved)
+		if err != nil {
+			return err
+		}
+		if err := changes.Apply(restartDNSMasq); err != nil {
+			return err
+		}
+		return os.Remove(backupPath)
+	})
+}
+
+func restoreChanges(current, saved *uci.Package) (uci.Changes, error) {
+	server, err := firstDNSMasq(current)
+	if err != nil {
+		return nil, err
 	}
-	defer os.Remove(tmp)
-	cmd := exec.Command("sh", "-c", fmt.Sprintf("uci import dhcp < %q && uci commit dhcp", tmp))
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("restore dnsmasq: %w: %s", err, string(out))
+	original, err := firstDNSMasq(saved)
+	if err != nil {
+		return nil, err
 	}
-	_ = os.Remove(backupPath)
-	if err := exec.Command("/etc/init.d/dnsmasq", "restart").Run(); err != nil {
-		return err
+	var changes uci.Changes
+	for _, key := range []string{"server", "notinterface", "noresolv", "filter_aaaa"} {
+		changes.Set("dhcp", server, key, original.Value(key))
 	}
-	return nil
+	return changes, nil
 }
 
 func ensureLocalResolvOnce() error {
@@ -210,16 +271,15 @@ func resolvNeedsFix() bool {
 }
 
 func lanIPAddress() string {
-	out, err := exec.Command("uci", "-q", "get", "network.lan.ipaddr").CombinedOutput()
-	if err == nil {
-		if ip := stripCIDR(string(out)); ip != "" && ip != "127.0.0.1" {
-			return ip
-		}
-	}
-	if pkg, err := uci.Load("/etc/config/network"); err == nil {
-		if sec := pkg.Section("lan"); sec != nil {
-			if ip := stripCIDR(sec.Get("ipaddr", "")); ip != "" && ip != "127.0.0.1" {
-				return ip
+	pkg, _ := uci.Load(paths.UCIConfig)
+	return lanAddress(uci.LocalLAN(pkg.Section("settings")))
+}
+
+func lanAddress(networks []*uci.Section) string {
+	for _, sec := range networks {
+		for _, addr := range append(sec.GetList("ipaddr"), strings.Fields(sec.Get("ipaddr", ""))...) {
+			if ip := net.ParseIP(stripCIDR(addr)); ip.To4() != nil && !ip.IsLoopback() && !ip.IsUnspecified() {
+				return ip.String()
 			}
 		}
 	}

@@ -1,6 +1,25 @@
 package netlink
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
+)
+
+func TestSourceDevices(t *testing.T) {
+	networks := []*uci.Section{{Name: "home", Options: map[string]string{"device": "br-home"}}}
+	for input, want := range map[string][]string{
+		"":             {"br-home"},
+		"home eth1.20": {"br-home", "eth1.20"},
+		"br-home":      {"br-home"},
+	} {
+		settings := &uci.Section{Options: map[string]string{"source_network_interfaces": input}}
+		if got := sourceDevices(settings, networks); !slices.Equal(got, want) {
+			t.Errorf("%q: got %v, want %v", input, got, want)
+		}
+	}
+}
 
 func TestExpandSourceIfacesDedupes(t *testing.T) {
 	got := expandSourceIfaces([]string{"br-lan", "br-lan", " phy0-ap0 "})

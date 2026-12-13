@@ -1,9 +1,15 @@
 package lanipv6
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
+	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
@@ -12,85 +18,269 @@ import (
 
 const BackupPath = "/etc/hybrid-failover/lan-ipv6.bak"
 
-// ShouldDisable reports whether LAN IPv6 must be turned off (tproxy is IPv4-only).
-func ShouldDisable(uciPath string) bool {
-	if uciPath == "" {
-		uciPath = paths.UCIConfig
+func settings(path string) *uci.Section {
+	if path == "" {
+		path = paths.UCIConfig
 	}
-	pkg, err := uci.Load(uciPath)
-	if err != nil {
-		return true
-	}
-	settings := pkg.Section("settings")
-	if settings == nil {
-		return true
-	}
-	return settings.GetBool("disable_lan_ipv6", true)
+	pkg, _ := uci.Load(path)
+	return pkg.Section("settings")
 }
 
-// ApplyFromUCI disables or restores LAN IPv6 according to settings.
-func ApplyFromUCI(uciPath string) error {
-	if ShouldDisable(uciPath) {
-		return Configure()
-	}
-	return Restore()
+func ShouldDisable(path string) bool {
+	return settings(path).GetBool("disable_lan_ipv6", true)
 }
 
-// Configure turns off IPv6 router advertisements and DHCPv6 on LAN.
-func Configure() error {
-	if err := os.MkdirAll("/etc/hybrid-failover", 0o755); err != nil {
-		return err
+func ApplyFromUCI(path string) error {
+	s := settings(path)
+	return apply(s, s.GetBool("disable_lan_ipv6", true))
+}
+
+func Configure() error { return apply(settings(""), true) }
+func Restore() error   { return apply(nil, false) }
+
+// Keep the logical network as well as the section name. Anonymous DHCP
+// indices change when a user adds, deletes or moves an unrelated pool.
+type target struct {
+	Network string
+	Pool    string
+	Values  map[string]uci.Value
+}
+
+var dhcpKeys = []string{"dhcpv6", "ra", "ra_slaac", "ra_flags"}
+
+func pools(dhcp *uci.Package, name string) []*uci.Section {
+	var result []*uci.Section
+	for _, id := range dhcp.SectionNamesOrdered("dhcp") {
+		s := dhcp.Section(id)
+		if s.Get("interface", id) == name {
+			result = append(result, s)
+		}
 	}
-	if _, err := os.Stat(BackupPath); os.IsNotExist(err) {
-		if err := writeBackup(); err != nil {
+	return result
+}
+
+func poolID(s *uci.Section) string {
+	if strings.HasPrefix(s.Name, "@") {
+		return "@dhcp"
+	}
+	return s.Name
+}
+
+// plan reconciles the saved targets with the current source list. Restore
+// networks removed from the list, retaining the first backup on reapply.
+func plan(network, dhcp *uci.Package, selected []*uci.Section, saved []target) (uci.Changes, []target, error) {
+	var changes uci.Changes
+	var next []target
+	for _, n := range selected {
+		saved = append(saved, target{Network: n.Name})
+		for _, pool := range pools(dhcp, n.Name) {
+			saved = append(saved, target{Network: n.Name, Pool: poolID(pool)})
+		}
+	}
+	seen := make(map[[2]string]bool)
+	for _, t := range saved {
+		id := [2]string{t.Network, t.Pool}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		section := network.Section(t.Network)
+		if section == nil || section.Type != "interface" {
+			continue
+		}
+		pkg, keys := "network", []string{"ipv6"}
+		if t.Pool != "" {
+			pkg, keys = "dhcp", dhcpKeys
+			section = nil
+			for _, p := range pools(dhcp, t.Network) {
+				if poolID(p) == t.Pool {
+					if section != nil {
+						return nil, nil, fmt.Errorf("multiple anonymous dhcp sections for %s, give each a name", t.Network)
+					}
+					section = p
+				}
+			}
+			if section == nil {
+				continue
+			}
+		}
+		disable := slices.ContainsFunc(selected, func(s *uci.Section) bool { return s.Name == t.Network })
+		if t.Values == nil {
+			t.Values = make(map[string]uci.Value)
+		}
+		for _, key := range keys {
+			current := section.Value(key)
+			want, backed := t.Values[key]
+			if disable {
+				switch key {
+				case "ipv6":
+					want = uci.Value{Text: "0"}
+				case "dhcpv6", "ra":
+					if current.Text == "" && len(current.List) == 0 {
+						continue
+					}
+					want = uci.Value{Text: "disabled"}
+				default:
+					want = uci.Value{}
+				}
+			} else if !backed {
+				continue
+			}
+			count := len(changes)
+			changes.Set(pkg, section, key, want)
+			if disable && !backed && len(changes) != count {
+				t.Values[key] = current
+			}
+		}
+		if disable && len(t.Values) != 0 {
+			next = append(next, t)
+		}
+	}
+	return changes, next, nil
+}
+
+func apply(s *uci.Section, disable bool) error {
+	return uci.WithConfigLock(func() error {
+		raw, err := os.ReadFile(BackupPath)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-	}
-	if err := setLANIPv6Off(); err != nil {
-		return err
-	}
-	_ = exec.Command("/etc/init.d/odhcpd", "restart").Run()
-	return nil
-}
-
-// Restore reverts network.lan and dhcp.lan IPv6 options from backup.
-func Restore() error {
-	data, err := os.ReadFile(BackupPath)
-	if err != nil {
-		if os.IsNotExist(err) {
+		if !disable && raw == nil {
 			return nil
 		}
+		var saved []target
+		if raw != nil {
+			saved, err = decodeBackup(raw)
+			if err != nil {
+				return fmt.Errorf("read %s: %w", BackupPath, err)
+			}
+		}
+		network, err := uci.Export("network")
+		if err != nil {
+			return err
+		}
+		var selected []*uci.Section
+		if disable {
+			fw, _ := uci.Load("/etc/config/firewall")
+			selected = uci.LANInterfaces(s, network, fw)
+			if len(selected) == 0 {
+				log.Print("lan ipv6: no matching LAN, check source_network_interfaces")
+			}
+		}
+		var dhcp *uci.Package
+		if _, err := os.Stat("/etc/config/dhcp"); !errors.Is(err, os.ErrNotExist) {
+			dhcp, err = uci.Export("dhcp")
+			if err != nil {
+				return err
+			}
+		}
+		pending := slices.Clone(saved)
+		for i := range pending {
+			pending[i].Values = maps.Clone(saved[i].Values)
+		}
+		changes, next, err := plan(network, dhcp, selected, pending)
+		if err != nil {
+			return err
+		}
+		var restart func() error
+		for _, c := range changes {
+			if strings.HasPrefix(c.Key, "dhcp.") {
+				restart = restartODHCPD
+				break
+			}
+		}
+		// Keep both old and new originals until every commit succeeds.
+		for _, t := range next {
+			if !slices.ContainsFunc(saved, func(old target) bool { return old.Network == t.Network && old.Pool == t.Pool }) {
+				pending = append(pending, t)
+			}
+		}
+		backup, err := save(pending, raw)
+		if err != nil {
+			return err
+		}
+		if err := changes.Apply(restart); err != nil {
+			var rollback *uci.RollbackError
+			if !errors.As(err, &rollback) && string(backup) != string(raw) {
+				_, saveErr := save(saved, backup)
+				return errors.Join(err, saveErr)
+			}
+			return err
+		}
+		_, err = save(next, backup)
 		return err
+	})
+}
+
+func restartODHCPD() error {
+	const service = "/etc/init.d/odhcpd"
+	if _, err := os.Stat(service); errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
-	vals, err := parseBackup(string(data))
-	if err != nil {
-		return err
+	if out, err := exec.Command(service, "restart").CombinedOutput(); err != nil {
+		return fmt.Errorf("odhcpd restart: %w: %s", err, strings.TrimSpace(string(out)))
 	}
-	if err := applyBackup(vals); err != nil {
-		return err
-	}
-	_ = os.Remove(BackupPath)
-	_ = exec.Command("/etc/init.d/odhcpd", "restart").Run()
 	return nil
 }
 
-func writeBackup() error {
-	vals := map[string]string{
-		"network.lan.ipv6": uciGet("network.lan.ipv6"),
-		"dhcp.lan.dhcpv6":  uciGet("dhcp.lan.dhcpv6"),
-		"dhcp.lan.ra":      uciGet("dhcp.lan.ra"),
+func save(targets []target, previous []byte) ([]byte, error) {
+	if len(targets) == 0 {
+		if previous != nil {
+			return nil, os.Remove(BackupPath)
+		}
+		return nil, nil
 	}
-	var b strings.Builder
-	for k, v := range vals {
-		fmt.Fprintf(&b, "%s=%s\n", k, v)
+	data, err := json.Marshal(targets)
+	if err != nil || string(data) == string(previous) {
+		return previous, err
 	}
-	for _, item := range uciGetList("dhcp.lan.ra_flags") {
-		fmt.Fprintf(&b, "list.dhcp.lan.ra_flags=%s\n", item)
+	dir := filepath.Dir(BackupPath)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
 	}
-	if v := uciGet("dhcp.lan.ra_slaac"); v != "" {
-		fmt.Fprintf(&b, "dhcp.lan.ra_slaac=%s\n", v)
+	f, err := os.CreateTemp(dir, ".lan-ipv6-")
+	if err != nil {
+		return nil, err
 	}
-	return os.WriteFile(BackupPath, []byte(b.String()), 0o600)
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return nil, err
+	}
+	return data, os.Rename(f.Name(), BackupPath)
+}
+
+func decodeBackup(raw []byte) ([]target, error) {
+	var saved []target
+	if strings.HasPrefix(strings.TrimSpace(string(raw)), "[") {
+		err := json.Unmarshal(raw, &saved)
+		return saved, err
+	}
+	// Releases up to 1.7.93 saved fixed keys and repeated list entries.
+	vals, err := parseBackup(string(raw))
+	if err != nil {
+		return nil, err
+	}
+	if v, ok := vals["network.lan.ipv6"]; ok {
+		saved = append(saved, target{"lan", "", map[string]uci.Value{"ipv6": {Text: v}}})
+	}
+	pool := target{"lan", "lan", make(map[string]uci.Value)}
+	for _, key := range dhcpKeys {
+		if v, ok := vals["dhcp.lan."+key]; ok {
+			if key == "ra_flags" {
+				pool.Values[key] = uci.Value{List: strings.Fields(v)}
+			} else {
+				pool.Values[key] = uci.Value{Text: v}
+			}
+		}
+	}
+	if len(pool.Values) > 0 {
+		saved = append(saved, pool)
+	}
+	if len(saved) == 0 {
+		return nil, fmt.Errorf("unrecognized IPv6 backup")
+	}
+	return saved, nil
 }
 
 func parseBackup(raw string) (map[string]string, error) {
@@ -120,79 +310,4 @@ func parseBackup(raw string) (map[string]string, error) {
 		vals[k] = strings.Join(items, "\t")
 	}
 	return vals, nil
-}
-
-func applyBackup(vals map[string]string) error {
-	if v, ok := vals["network.lan.ipv6"]; ok && v != "" {
-		if err := uciSet("network.lan.ipv6", v); err != nil {
-			return err
-		}
-	} else {
-		_ = exec.Command("uci", "-q", "delete", "network.lan.ipv6").Run()
-	}
-	for _, key := range []string{"dhcp.lan.dhcpv6", "dhcp.lan.ra", "dhcp.lan.ra_slaac"} {
-		if v, ok := vals[key]; ok && v != "" {
-			if err := uciSet(key, v); err != nil {
-				return err
-			}
-		} else {
-			_ = exec.Command("uci", "-q", "delete", key).Run()
-		}
-	}
-	_ = exec.Command("uci", "-q", "delete", "dhcp.lan.ra_flags").Run()
-	if raw, ok := vals["dhcp.lan.ra_flags"]; ok && raw != "" {
-		for _, item := range strings.Split(raw, "\t") {
-			item = strings.TrimSpace(item)
-			if item == "" {
-				continue
-			}
-			_ = exec.Command("uci", "add_list", "dhcp.lan.ra_flags="+item).Run()
-		}
-	}
-	if err := exec.Command("uci", "commit", "network").Run(); err != nil {
-		return err
-	}
-	return exec.Command("uci", "commit", "dhcp").Run()
-}
-
-func setLANIPv6Off() error {
-	if err := uciSet("network.lan.ipv6", "0"); err != nil {
-		return err
-	}
-	if err := uciSet("dhcp.lan.dhcpv6", "disabled"); err != nil {
-		return err
-	}
-	if err := uciSet("dhcp.lan.ra", "disabled"); err != nil {
-		return err
-	}
-	_ = exec.Command("uci", "-q", "delete", "dhcp.lan.ra_slaac").Run()
-	_ = exec.Command("uci", "-q", "delete", "dhcp.lan.ra_flags").Run()
-	if err := exec.Command("uci", "commit", "network").Run(); err != nil {
-		return err
-	}
-	return exec.Command("uci", "commit", "dhcp").Run()
-}
-
-func uciGet(key string) string {
-	out, err := exec.Command("uci", "-q", "get", key).CombinedOutput()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
-}
-
-func uciGetList(key string) []string {
-	out, err := exec.Command("uci", "-q", "get", key).CombinedOutput()
-	if err != nil {
-		return nil
-	}
-	raw := strings.TrimSpace(string(out))
-	if raw == "" {
-		return nil
-	}
-	return strings.Fields(raw)
-}
-
-func uciSet(key, value string) error {
-	return exec.Command("uci", "set", key+"="+value).Run()
 }

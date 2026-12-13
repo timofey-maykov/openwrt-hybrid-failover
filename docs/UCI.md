@@ -28,7 +28,7 @@
 | `disable_quic` | `0` / `1` | `0` | `1` отклоняет UDP/443 к FakeIP-адресам правилом nft и отбрасывает UDP/443 внутри tproxy. Клиенты откатываются на TCP |
 | `disable_lan_ipv6` | `0` / `1` | `1` | Выключает RA и DHCPv6 на LAN и ставит `filter_aaaa` в dnsmasq. Tproxy работает только с IPv4, без этого Meta и Telegram могут идти мимо прокси по IPv6. `0` возвращает сохранённые настройки LAN |
 | `dont_touch_dhcp` | `0` / `1` | `0` | `1` оставляет dnsmasq как есть, без перенаправления DNS на `127.0.0.42`. Без этого перенаправления FakeIP у клиентов LAN не работает, dnsmasq придётся настроить вручную |
-| `source_network_interfaces` | string | `br-lan` | Входящие интерфейсы для tproxy и перехвата DNS, через пробел. Для моста `br-*` добавляются и его порты. Опции нет в шаблоне и в LuCI |
+| `source_network_interfaces` | string | авто | Имена устройств или сетей UCI через пробел, например `br-home eth1.20`. Определяет LAN для tproxy, перехвата DNS и управления IPv6. Для моста `br-*` добавляются и его порты |
 | `source_docker` | `0` / `1` | `1` | Трафик Docker-мостов (`docker0` и `br-<hex>`) перехватывается как трафик LAN-клиентов, hotplug добавляет новые мосты сам. `0` выключает. Опции нет в шаблоне и в LuCI |
 | `main_section` | string | `glob` | Основная секция. Её показывают `status` и `health`, в неё пишет `subscription-refresh`, через неё качаются списки, если `download_lists_via_proxy_section` пуст |
 | `update_interval` | `1h` / `3h` / `12h` / `1d` / `3d` | `1d` | Период cron для `hybrid-failover list-update`. Другие значения дают ошибку. Cron ставится, только если хотя бы у одной секции есть списки |
@@ -45,6 +45,14 @@
 | `list include_source_ips` | list | - | Устаревшее, см. `client_rule` |
 | `list exclude_source_ips` | list | - | Устаревшее, см. `client_rule` |
 | `list routing_excluded_ips` | list | - | Устаревшее, см. `client_rule` с `mode global_exclude` |
+
+### Выбор LAN и восстановление IPv6
+
+Если список не задан, служба ищет сеть `lan` или устройство `br-lan`. Если их нет, она проверяет сети зоны межсетевого экрана `lan`. Если совпадений нет, служба пропускает настройку IPv6 и выводит предупреждение. В этом случае укажите устройство в `source_network_interfaces` и перезапустите службу.
+
+Секция DHCP может называться иначе или быть безымянной. Служба ищет её по `option interface`. Если секция или параметры RA и DHCPv6 отсутствуют, служба их не создаёт. При остановке или при `disable_lan_ipv6=0` она восстанавливает изменённые параметры из `/etc/hybrid-failover/lan-ipv6.bak`.
+
+При ошибке запуска проверьте `logread -e hybrid-failover`. Если видите `pending edits`, проверьте `uci changes network` и `uci changes dhcp`. Сохраните нужные изменения или отмените ненужные перед повторным запуском.
 
 ### Опции без эффекта в native engine
 

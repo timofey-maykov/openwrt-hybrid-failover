@@ -11,17 +11,17 @@ boot() {
 	# during the wait; start re-points after the engine listens.
 	hf_dns_boot_safe
 
-	# tproxy needs br-lan and a working nft backend; wait briefly after cold boot.
+	# The LAN bridge may be renamed or absent on routed devices.
 	local n=0
 	while [ "$n" -lt 45 ]; do
-		if [ -d /sys/class/net/br-lan ] && nft list tables >/dev/null 2>&1; then
+		if [ -s /etc/config/network ] && nft list tables >/dev/null 2>&1; then
 			break
 		fi
 		n=$((n + 1))
 		sleep 1
 	done
 	if [ "$n" -ge 45 ]; then
-		logger -t hybrid-failover "boot: br-lan or nft not ready after ${n}s; starting anyway"
+		logger -t hybrid-failover "boot: network config or nft not ready after ${n}s; starting anyway"
 	fi
 	# Must call start: overriding boot() replaces rc.common's boot→start.
 	start
@@ -41,13 +41,18 @@ hf_dns_boot_safe() {
 }
 
 hf_start_once() {
-	local n=0 max="${HF_START_RETRIES:-5}"
+	local n=0 max="${HF_START_RETRIES:-5}" output
 	while [ "$n" -lt "$max" ]; do
-		if /usr/sbin/hybrid-failover start; then
+		if output="$(/usr/sbin/hybrid-failover start 2>&1)"; then
+			printf '%s\n' "$output"
 			return 0
 		fi
+		printf '%s\n' "$output" >&2
 		n=$((n + 1))
-		logger -t hybrid-failover "start attempt ${n}/${max} failed"
+		case "$output" in
+			*"lan ipv6:"*) logger -t hybrid-failover "start attempt ${n}/${max} failed, lan ipv6:${output##*lan ipv6:}" ;;
+			*) logger -t hybrid-failover "start attempt ${n}/${max} failed" ;;
+		esac
 		[ "$n" -lt "$max" ] && sleep 2
 	done
 	return 1
@@ -59,11 +64,6 @@ start_service() {
 		# Avoid leaving LAN without DNS (dhcp.server=127.0.0.42 from a prior run).
 		/usr/sbin/hybrid-failover stop >/dev/null 2>&1 || true
 		return 1
-	fi
-
-	lan="$(uci -q get network.lan.ipaddr 2>/dev/null)"
-	if [ -n "$lan" ]; then
-		printf 'search lan\nnameserver %s\n' "$lan" > /tmp/resolv.conf
 	fi
 
 	procd_open_instance
