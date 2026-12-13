@@ -2186,36 +2186,6 @@ msgstr "Settings restored"
 msgid "Не удалось восстановить"
 msgstr "Could not restore"
 
-msgid "Привяжите списки сервисов к своим каналам, чтобы тяжелый трафик не шел через один туннель. Список без привязки идет через пул секции, как раньше: самый быстрый живой канал. Если выбранный канал упал, список временно уходит туда, что указано в колонке «Если канал упал»."
-msgstr "Bind service lists to your channels so heavy traffic does not all go through one tunnel. A list without a binding goes through the section pool as before: the fastest live channel. If the chosen channel is down, the list temporarily goes where the “If the channel is down” column says."
-
-msgid "Нет секций vpn или proxy с каналами. Добавьте секцию на вкладке «Маршрутизация»."
-msgstr "There are no vpn or proxy sections with channels. Add a section on the Routing tab."
-
-msgid "Привязка «%s» указывает на канал, которого больше нет. Ее списки сейчас идут через пул."
-msgstr "The binding “%s” points to a channel that no longer exists. Its lists now go through the pool."
-
-msgid "В секции один канал: привязки к каналу не разгрузят его. Добавьте ссылки в urltest или резервные каналы."
-msgstr "The section has only one channel, so bindings will not take load off it. Add links to the channel group or backup channels."
-
-msgid "Тяжелые сервисы раскладываются по разным живым каналам, быстрые каналы получают больше"
-msgstr "Heavy services are spread over different live channels, faster channels get more"
-
-msgid "В секции нет списков. Включите сервисы на вкладке «Маршрутизация» или добавьте свой список."
-msgstr "The section has no lists. Enable services on the Routing tab or add your own list."
-
-msgid "Название привязано к серверу и ключу, а не к позиции в списке, так что переживет перестановку ссылок."
-msgstr "The name is tied to the server and key, not to the position in the list, so it survives reordering."
-
-msgid "По одному на строку или через пробел. Поддомены входят: example.com покрывает www.example.com."
-msgstr "One per line or separated by spaces. Subdomains are included: example.com covers www.example.com."
-
-msgid "Выделите участок графика мышью, чтобы приблизить, двойной клик возвращает масштаб. Клик по каналу в легенде или по плитке оставляет только его, Ctrl/Cmd+клик скрывает или показывает."
-msgstr "Select a part of the chart with the mouse to zoom in, double-click resets the zoom. Click a channel in the legend or a tile to show only it, Ctrl/Cmd+click hides or shows it."
-
-msgid "Графики пишет нативный движок раз в 2 секунды для каналов секций vpn и proxy. Проверьте, что движок запущен (Обзор), и подождите несколько секунд."
-msgstr "The native engine records the charts every 2 seconds for channels of vpn and proxy sections. Check that the engine is running (Overview) and wait a few seconds."
-
 msgid "Установлена "
 msgstr "Installed "
 
@@ -2242,9 +2212,6 @@ msgstr "Versions"
 
 msgid "Пакеты берутся из релизов на GitHub. Ставятся только пакеты для этого роутера, каждый файл сверяется с контрольной суммой. Настройки сохраняются."
 msgstr "Packages come from GitHub releases. Only packages for this router are installed, and every file is checked against its checksum. Settings are kept."
-
-msgid "Установить Hybrid Failover %s? Службы будут перезапущены, связь с роутером может пропасть на несколько секунд."
-msgstr "Install Hybrid Failover %s? Services will restart and the connection to the router may drop for a few seconds."
 
 msgid "Обновление Hybrid Failover"
 msgstr "Hybrid Failover update"
@@ -2818,3 +2785,6 @@ msgstr "through the active channel only"
 
 msgid "Если провайдер временами режет UDP/53, сайты вне списков перестают открываться. Запрос через канал идёт по TCP и этого не боится."
 msgstr "When the provider drops UDP/53 now and then, sites outside the lists stop opening. The query through the channel travels over TCP and is not affected."
+
+msgid "Вручную настройте пересылку на 127.0.0.42#16053. Настройки dnsmasq, DHCP и IPv6 в LAN останутся как есть, в том числе при остановке службы."
+msgstr "Forward DNS to 127.0.0.42#16053 manually. The service leaves dnsmasq, DHCP and LAN IPv6 settings unchanged, even when stopped."

@@ -99,10 +99,11 @@ func (f *Fetcher) FetchContext(ctx context.Context, urls []string) (Result, erro
 			if !ok {
 				continue
 			}
-			if _, dup := seen[link.URI]; dup {
+			key := linkKey(link.URI)
+			if _, dup := seen[key]; dup {
 				continue
 			}
-			seen[link.URI] = struct{}{}
+			seen[key] = struct{}{}
 			res.Links = append(res.Links, link)
 			src.Servers++
 		}
@@ -114,9 +115,37 @@ func (f *Fetcher) FetchContext(ctx context.Context, urls []string) (Result, erro
 	return res, nil
 }
 
+// Labels and query order can vary across feeds. Retain all transport,
+// authentication and TLS parameters, including repeated query values.
+func linkKey(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return raw
+	}
+	switch u.Scheme {
+	case "vless", "trojan", "ss", "socks4", "socks4a", "socks5", "hy2", "hysteria2":
+	default:
+		return raw
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return raw
+	}
+	u.Fragment, u.RawFragment = "", ""
+	u.RawQuery = q.Encode()
+	u.ForceQuery = false
+	if u.Scheme == "hy2" {
+		u.Scheme = "hysteria2"
+	}
+	return u.String()
+}
+
 // usableLink converts an entry to what the router can use and keeps the
 // panel's name for it.
 func usableLink(raw string) (Link, bool) {
+	if providerNotice([]string{raw}) != "" {
+		return Link{}, false
+	}
 	name := entryName(raw)
 	if amnezia.IsConfURI(raw) {
 		conv, err := amnezia.ConfURIToAWG2(raw)

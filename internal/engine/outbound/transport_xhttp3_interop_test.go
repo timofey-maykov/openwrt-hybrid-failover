@@ -88,8 +88,9 @@ func runXHTTPXrayInterop(t *testing.T, proto, mode string, options ...string) {
 			stream := config["inbounds"].([]any)[0].(map[string]any)["streamSettings"].(map[string]any)
 			stream["security"] = "reality"
 			delete(stream, "tlsSettings")
-			stream["realitySettings"] = map[string]any{"target": ln.Addr().String(), "dest": ln.Addr().String(), "serverNames": []string{"localhost"}, "privateKey": base64.RawURLEncoding.EncodeToString(key.Bytes()), "shortIds": []string{"0123456789abcdef"}}
-			realityQuery = "&security=reality&fp=chrome&pbk=" + base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()) + "&sid=0123456789abcdef&alpn=h3"
+			stream["realitySettings"] = map[string]any{"target": ln.Addr().String(), "dest": ln.Addr().String(), "serverNames": []string{"reality.example"}, "privateKey": base64.RawURLEncoding.EncodeToString(key.Bytes()), "shortIds": []string{"0123456789abcdef"}}
+			// The fallback certificate is for localhost. Only an authenticated REALITY session may succeed with this SNI.
+			realityQuery = "&security=reality&sni=reality.example&pbk=" + base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()) + "&sid=0123456789abcdef&alpn=h3"
 		}
 	}
 	dir := t.TempDir()
@@ -177,6 +178,9 @@ func runXHTTPXrayInterop(t *testing.T, proto, mode string, options ...string) {
 			query[k] = vals
 		}
 	}
+	if realityQuery != "" {
+		query.Del("allowInsecure")
+	}
 	parsed.RawQuery = query.Encode()
 	h := newTestVLESSLink(t, parsed.String())
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -244,7 +248,9 @@ func TestXHTTPXrayTLSFragmentation(t *testing.T) {
 }
 
 func TestXHTTPXrayReality(t *testing.T) {
-	for _, mode := range []string{"auto", "stream-one", "stream-up", "packet-up"} {
-		t.Run(mode, func(t *testing.T) { runXHTTPXrayInterop(t, "h2", mode, "REALITY") })
+	for _, fp := range []string{"chrome", "firefox", "safari", "ios"} {
+		for _, mode := range []string{"auto", "stream-one", "stream-up", "packet-up"} {
+			t.Run(fp+"/"+mode, func(t *testing.T) { runXHTTPXrayInterop(t, "h2", mode, "REALITY", "&fp="+fp) })
+		}
 	}
 }

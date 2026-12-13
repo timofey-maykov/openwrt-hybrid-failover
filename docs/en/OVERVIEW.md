@@ -27,7 +27,7 @@ Installation is covered in [INSTALL.md](INSTALL.md), the web interface in [LUCI.
 
 ![Hybrid Failover diagram](../img/hybrid-failover-schema.en.png)
 
-The Go core `hybrid-failover` reads UCI and compiles it into a plan for the built-in engine. It then sets up nft tproxy (table `inet hybrid_failover`, mark `0x105`, port 1602) and runs the engine inside its own process. procd supervises `hybrid-failover monitor`. That process hosts the engine, the failover policy controller and the watchdog.
+The Go core `hybrid-failover` reads UCI and compiles it into a plan for the built-in engine. The monitor starts the engine and checks TPROXY and FakeIP over UDP and TCP before enabling nft tproxy (table `inet hybrid_failover`, mark `0x105`, port 1602). procd supervises `hybrid-failover monitor`. That process hosts the engine, the failover policy controller and the watchdog.
 
 There is no external sing-box anymore. The only mode is `settings.engine_mode=native`. The old `engine_mode=singbox` has been removed, and `hybrid-failover migrate` switches such configs to native. The `internal/singbox` package is still in the tree as a set of shared constants, tag naming and list parsing, and for migration. No traffic goes through it.
 
@@ -64,7 +64,7 @@ Every core command is listed in [CLI.md](CLI.md).
 
 ### DNS via 127.0.0.42
 
-Clients keep using dnsmasq on port 53. Once the engine answers the FakeIP test over both UDP and TCP, the monitor switches dnsmasq to the local engine port. With `settings.dont_touch_dhcp=1`, the engine keeps port 53 and you configure forwarding yourself.
+With `settings.dont_touch_dhcp=1` the service leaves dnsmasq, DHCP and LAN IPv6 settings unchanged even on stop. Configure forwarding to `127.0.0.42#16053` manually. The legacy listener on `127.0.0.42:53` also works if the port is free. The following steps describe managed mode.
 
 1. **dnsmasq.** The current settings are saved to `/etc/hybrid-failover/dnsmasq-dhcp.bak`, then `noresolv=1` and `server=127.0.0.42#16053` are applied.
 2. **Engine DNS.** Listens on `127.0.0.42:16053`, hands out fakeip addresses from `198.18.0.0/15` and honours the community lists. Other names are resolved with a plain UDP query to `settings.bootstrap_dns_server` (77.88.8.8 by default). The native engine does not use `dns_type` and `dns_server` at the moment.

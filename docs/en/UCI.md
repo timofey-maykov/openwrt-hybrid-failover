@@ -27,7 +27,7 @@ The "Default" column shows what the code uses when the option is absent. If the 
 | `dns_server` | string | `1.1.1.1` | Same as `dns_type`. Not used by the native engine at the moment |
 | `disable_quic` | `0` / `1` | `0` | `1` rejects UDP/443 to FakeIP addresses with an nft rule and drops UDP/443 inside tproxy. Clients fall back to TCP |
 | `disable_lan_ipv6` | `0` / `1` | `1` | Turns off RA and DHCPv6 on LAN and sets `filter_aaaa` in dnsmasq. Tproxy is IPv4 only, and without this Meta and Telegram can bypass the proxy over IPv6. `0` restores the saved LAN settings |
-| `dont_touch_dhcp` | `0` / `1` | `0` | With `0`, dnsmasq forwards to `127.0.0.42#16053`. With `1`, the engine keeps `127.0.0.42:53`. Leave that address and port free for the engine and configure forwarding manually |
+| `dont_touch_dhcp` | `0` / `1` | `0` | With `0` the monitor configures dnsmasq. With `1` it leaves dnsmasq, DHCP and LAN IPv6 unchanged even on stop. Forward to `127.0.0.42#16053` manually. The legacy listener on `127.0.0.42:53` also works if free |
 | `source_network_interfaces` | string | auto | Space-separated device or UCI network names such as `br-home eth1.20`. Selects LANs for tproxy, DNS interception and IPv6 management. Ports of `br-*` bridges are included too |
 | `source_docker` | `0` / `1` | `1` | Traffic from Docker bridges (`docker0` and `br-<hex>`) is intercepted like LAN client traffic, hotplug picks up new bridges by itself. `0` turns it off. The option is not in the template or in LuCI |
 | `main_section` | string | `glob` | The main section. `status` and `health` show it, `subscription-refresh` writes into it, and lists are downloaded through it when `download_lists_via_proxy_section` is empty |

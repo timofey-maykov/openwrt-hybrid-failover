@@ -31,6 +31,9 @@ boot() {
 # At boot the engine is not listening yet, so LAN would have no DNS until start.
 hf_dns_boot_safe() {
 	local server
+	case "$(uci -q get hybrid-failover.settings.dont_touch_dhcp)" in
+		1|true|yes) return 0 ;;
+	esac
 	server="$(uci -q get dhcp.@dnsmasq[0].server 2>/dev/null)"
 	case "$server" in
 	*127.0.0.42*)

@@ -54,3 +54,31 @@ func TestFetchURLs_NoSupportedLinksIsAnError(t *testing.T) {
 		t.Fatal("a subscription without usable links must be an error, not an empty list")
 	}
 }
+
+func TestFeedAliasesAndNotice(t *testing.T) {
+	const first = "vless://id@example.org:443?type=xhttp&path=%2Fa&security=tls&sni=a.example#First"
+	const alias = "vless://id@example.org:443?sni=a.example&security=tls&path=/a&type=xhttp#Another"
+	const notice = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1#Unsupported%20client"
+	variants := []string{
+		strings.Replace(first, "a.example", "b.example", 1),
+		strings.Replace(first, "2Fa", "2Fb", 1),
+		strings.Replace(first, "id@", "other@", 1),
+		strings.Replace(first, ":443", ":444", 1),
+		strings.Replace(first, "tls", "reality&pbk=test", 1),
+	}
+	urls := []string{serve(t, first+"\n"+notice), serve(t, alias+"\n"+strings.Join(variants, "\n"))}
+	res, err := NewFetcher().Fetch(urls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Links) != 1+len(variants) || res.Links[0].Name != "First" || res.Sources[0].Servers != 1 || res.Sources[1].Servers != len(variants) {
+		t.Fatalf("wrong unique server count: %+v", res)
+	}
+	all, owned := combineLinks([]string{alias}, res.URIs())
+	if len(all) != len(res.Links) || len(owned) != len(variants) || all[0] != alias {
+		t.Fatal("manual channel was replaced or claimed")
+	}
+	if got := dropOwned(all, owned); len(got) != 1 || got[0] != alias {
+		t.Fatal("refresh dropped a manual channel")
+	}
+}

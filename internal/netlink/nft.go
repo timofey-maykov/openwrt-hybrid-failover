@@ -49,6 +49,7 @@ func ApplyFromUCI(pkg *uci.Package) error {
 		}
 		return nil
 	}
+	_ = teardownLocked()
 	if last != nil {
 		return last
 	}
@@ -307,8 +308,13 @@ func ipRulesOK() bool {
 	if err != nil {
 		return false
 	}
-	body := string(out)
-	return strings.Contains(body, "fwmark "+FWMark) && strings.Contains(body, "lookup "+RouteTable)
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.Contains(line, "fwmark "+FWMark) && strings.Contains(line, "lookup "+RouteTable) {
+			routes, err := exec.Command("ip", "route", "show", "table", RouteTable).Output()
+			return err == nil && strings.Contains(string(routes), "local default dev lo")
+		}
+	}
+	return false
 }
 
 func Check() error {
@@ -342,22 +348,7 @@ func checkLocked() error {
 		return fmt.Errorf("nft fakeip mark missing")
 	}
 	if !ipRulesOK() {
-		if err := ensureIPRulesLocked(); err != nil {
-			return fmt.Errorf("tproxy ip rules missing: %w", err)
-		}
-		if !ipRulesOK() {
-			return fmt.Errorf("tproxy ip rules missing")
-		}
-	}
-	return nil
-}
-
-func ensureIPRulesLocked() error {
-	for _, line := range ensureIPRulesSteps() {
-		out, err := exec.Command("sh", "-c", line).CombinedOutput()
-		if err != nil && !strings.Contains(string(out), "File exists") && !strings.Contains(string(out), "No such file") {
-			return fmt.Errorf("%s: %w: %s", line, err, strings.TrimSpace(string(out)))
-		}
+		return fmt.Errorf("tproxy ip rules missing")
 	}
 	return nil
 }

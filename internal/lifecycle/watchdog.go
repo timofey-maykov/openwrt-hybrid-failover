@@ -10,7 +10,6 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/lists"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/netlink"
-	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 )
 
 type Watchdog struct {
@@ -63,21 +62,19 @@ func (w *Watchdog) ensureDefaultRoute() {
 	}
 }
 
-func (w *Watchdog) restoreNFT() {
-	if err := netlink.Check(); err == nil {
+func (w *Watchdog) restoreNFT(ctx context.Context) {
+	if !engine.Default().Ready() || !engine.DNSReady() {
+		routingMu.Lock()
+		if !engine.Default().Ready() || !engine.DNSReady() {
+			_ = netlink.Teardown()
+		}
+		routingMu.Unlock()
 		return
 	}
-	uciPath := w.UCIPath
-	if uciPath == "" {
-		return
-	}
-	pkg, err := uci.Load(uciPath)
-	if err != nil {
-		log.Printf("hybrid-failover watchdog: load uci: %v", err)
-		return
-	}
-	if err := netlink.ApplyFromUCI(pkg); err != nil {
-		log.Printf("hybrid-failover watchdog: nft restore: %v", err)
+	if err := netlink.Check(); err != nil {
+		if err := activateRouting(ctx, w.UCIPath); err != nil {
+			log.Printf("hybrid-failover watchdog: restore routing: %v", err)
+		}
 	}
 }
 
@@ -85,14 +82,15 @@ func (w *Watchdog) restoreNFT() {
 // Ignores short gaps during intentional engine Stop/restart (list sync).
 // When FakeIP returns after failsafe, re-Configure so LAN uses 127.0.0.42 again.
 func (w *Watchdog) restoreDNSFailsafe() {
-	if !shouldManageDNSMasq(w.UCIPath) {
+	p := engine.Default().Plan()
+	if !ManageDHCP(w.UCIPath) || (p != nil && p.DNS.Manual) {
 		return
 	}
 	if engine.Default().Ready() && engine.DNSReady() {
 		wasFailsafe := w.dnsFailsafeOn
 		w.dnsDownSince = time.Time{}
 		w.dnsFailsafeOn = false
-		if wasFailsafe && !dnsmasq.UsesEngineUpstream() {
+		if wasFailsafe && netlink.Check() == nil && !dnsmasq.UsesEngineUpstream() {
 			log.Printf("hybrid-failover watchdog: engine DNS recovered, re-configuring dnsmasq")
 			if err := dnsmasq.Configure(); err != nil {
 				log.Printf("hybrid-failover watchdog: dnsmasq re-configure: %v", err)
@@ -135,7 +133,7 @@ func (w *Watchdog) recoverEmptyLists() {
 		return
 	}
 	updater := lists.NewFromUCI(w.UCIPath)
-	if updater.ViaProxy && !engine.Default().Ready() {
+	if !engine.Default().Ready() {
 		return
 	}
 	if updater.HasValidCache() {
@@ -144,15 +142,15 @@ func (w *Watchdog) recoverEmptyLists() {
 	w.lastListRecover = time.Now()
 	go func() {
 		log.Printf("hybrid-failover watchdog: community lists empty, updating")
-		if _, err := updater.UpdateOnce(); err != nil {
+		result, err := updater.UpdateOnce()
+		if err != nil {
 			log.Printf("hybrid-failover watchdog: list update: %v", err)
-			if !updater.HasValidCache() {
+			if !result.Changed && !updater.HasValidCache() {
 				return
 			}
 		}
-		if err := RefreshListsWithMonitor(w.UCIPath); err != nil {
+		if err := RequestEngineSync(); err != nil {
 			log.Printf("hybrid-failover watchdog: refresh after list update: %v", err)
-			_ = RequestEngineSync()
 		}
 	}()
 }
@@ -173,9 +171,8 @@ func (w *Watchdog) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			_ = netlink.EnsureIPRules()
 			w.ensureDefaultRoute()
-			w.restoreNFT()
+			w.restoreNFT(ctx)
 			w.restoreDNSFailsafe()
 			w.recoverEmptyLists()
 			w.recoverStaleTunnels()
@@ -248,5 +245,6 @@ func (w *Watchdog) handleFDExhaustion(err error, startedAt time.Time, streak *in
 		return
 	}
 	log.Printf("hybrid-failover watchdog: descriptor table exhausted, exiting for procd to respawn")
+	deactivateRouting()
 	os.Exit(1)
 }

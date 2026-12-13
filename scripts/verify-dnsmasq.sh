@@ -8,7 +8,7 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -tags with_utls \
     -o "$dir/hybrid-failover" ./core/cmd/hybrid-failover
-docker run --rm -i --network none --platform linux/amd64 -v "$dir:/test:ro" \
+docker run --rm -i --network none --cap-add NET_ADMIN --platform linux/amd64 -v "$dir:/test:ro" \
     openwrt/rootfs:x86-64-25.12.5 sh -eu <<'OPENWRT'
 mkdir -p /var/run /etc/hybrid-failover
 cat >/etc/config/hybrid-failover <<'CONFIG'
@@ -67,4 +67,79 @@ test "$(uci get dhcp.@dnsmasq[0].server)" = 9.9.9.9
 test "$(uci get dhcp.@dnsmasq[0].notinterface)" = guest
 test ! -e /etc/hybrid-failover/dnsmasq-dhcp.bak
 echo "DNS upgrade, forwarding, restart and restore passed"
+
+# A failed monitor must leave LAN routing alone, including after watchdog
+# and reload. Occupy the mandatory port, not the optional legacy listener.
+assert_no_rules() {
+    if nft list table inet hybrid_failover >/dev/null 2>&1 ||
+       ip rule list | grep -q 'fwmark 0x105'; then
+        echo 'stale forwarding rules' >&2
+        exit 1
+    fi
+}
+uci set hybrid-failover.settings.dont_touch_dhcp=1
+uci set hybrid-failover.settings.disable_lan_ipv6=1
+uci commit hybrid-failover
+uci set dhcp.mgmt=dhcp
+uci set dhcp.mgmt.interface=mgmt
+uci set dhcp.mgmt.ra=server
+uci set dhcp.mgmt.dhcpv6=server
+uci commit dhcp
+# Stale backups must not cause a restore over manual configuration.
+uci -N export dhcp | sed s/9.9.9.9/8.8.8.8/ >/etc/hybrid-failover/dnsmasq-dhcp.bak
+sha256sum /etc/config/network /etc/config/dhcp /etc/hybrid-failover/dnsmasq-dhcp.bak /tmp/actions >/tmp/original
+dnsmasq --no-resolv --no-hosts --bind-interfaces --listen-address=127.0.0.42 \
+    --conf-file=/dev/null --user=root --group=root --port=16053 --pid-file=/tmp/held.pid
+# Cold starts must not wait for the WAN or a missing community list.
+uci add_list hybrid-failover.glob.community_lists=twitter
+uci commit hybrid-failover
+started="$(date +%s)"
+/test/hybrid-failover start
+test "$(( $(date +%s) - started ))" -lt 5
+assert_no_rules
+uci delete hybrid-failover.glob.community_lists
+uci commit hybrid-failover
+/test/hybrid-failover monitor &
+pid=$!
+sleep 6
+/test/hybrid-failover reload
+sleep 6
+assert_no_rules
+sha256sum -c /tmp/original
+kill "$(cat /tmp/held.pid)"
+# Same monitor must recover when the port is released.
+n=0
+until /test/hybrid-failover check-nft 2>/dev/null; do
+    n=$((n+1))
+    test "$n" -lt 25
+    sleep 1
+done
+/test/hybrid-failover check-fakeip
+# A read-only diagnostic must not reinstall routes. The running monitor
+# repairs lost policy routing on its next healthy watchdog tick.
+ip route flush table hybrid_failover
+if /test/hybrid-failover check-nft 2>/dev/null; then exit 1; fi
+test -z "$(ip route show table hybrid_failover 2>/dev/null || true)"
+sleep 12
+/test/hybrid-failover check-nft
+netstat -tulpn | grep -F 127.0.0.42:53 | grep dnsmasq
+kill "$pid"
+wait "$pid"
+assert_no_rules
+/test/hybrid-failover stop
+sha256sum -c /tmp/original
+# When the port is free, legacy manual clients keep working too.
+kill "$(cat /var/run/dnsmasq.pid)"
+sleep 1
+/test/hybrid-failover monitor &
+pid=$!
+sleep 4
+/test/hybrid-failover check-nft
+/test/hybrid-failover check-fakeip
+nslookup fakeip.hybrid-failover 127.0.0.42 | grep -F 198.18.
+kill "$pid"
+wait "$pid"
+assert_no_rules
+sha256sum -c /tmp/original
+echo "Manual DNS, failed startup, watchdog, recovery and legacy port passed"
 OPENWRT

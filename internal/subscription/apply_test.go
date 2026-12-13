@@ -30,7 +30,7 @@ func TestRefreshReplacesOnlySubscriptionLinks(t *testing.T) {
 	owned := []string{"awg2://old-server", "awg2://kept"}
 	incoming := []string{"awg2://kept", "awg2://new-server"}
 
-	got := mergeLinks(dropOwned(existing, owned), incoming)
+	got, _ := combineLinks(dropOwned(existing, owned), incoming)
 	want := []string{"hy2://manual", "awg2://kept", "awg2://new-server"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)

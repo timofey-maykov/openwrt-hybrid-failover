@@ -78,12 +78,12 @@ func (b *Builder) addCommunityRuleset(section, service, routeRuleTag string, rr 
 }
 
 func (b *Builder) addCommunitySubnetRuleset(section, service, routeRuleTag string, rr *routeRules) {
-	url, ok := SubnetListURLs[service]
+	_, ok := SubnetListURLs[service]
 	if !ok {
 		return
 	}
 	lstPath := filepath.Join(RulesetDir, service+".lst")
-	_ = subnets.EnsureFile(url, lstPath)
+	// The monitor downloads missing community lists after startup.
 	cidrs, err := subnets.ParseFile(lstPath)
 	if err != nil || len(cidrs) == 0 {
 		return

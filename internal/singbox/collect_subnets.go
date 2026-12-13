@@ -60,9 +60,9 @@ func CollectProxySubnets(pkg *uci.Package) []string {
 		}
 		for _, svc := range sec.GetList("community_lists") {
 			svc = strings.TrimSpace(svc)
-			if url, ok := SubnetListURLs[svc]; ok {
+			if _, ok := SubnetListURLs[svc]; ok {
 				path := filepath.Join(RulesetDir, svc+".lst")
-				_ = subnets.EnsureFile(url, path)
+				// nft setup must not wait for a community list download.
 				if cidrs, err := subnets.ParseFile(path); err == nil {
 					add(cidrs...)
 				}

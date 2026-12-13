@@ -73,7 +73,7 @@ func (u *Updater) httpClient(viaProxy bool) *http.Client {
 
 func (u *Updater) resolverDNS(viaProxy bool) string {
 	if viaProxy {
-		return plan.DNSAddress(u.UCIPath)
+		return plan.DNSAddress()
 	}
 	pkg, err := uci.Load(u.UCIPath)
 	if err != nil {

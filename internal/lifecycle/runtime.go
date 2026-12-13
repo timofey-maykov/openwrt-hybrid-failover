@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"runtime/debug"
+	"sync"
 	"syscall"
 	"time"
 
@@ -14,23 +15,28 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/lanipv6"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/netlink"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 )
 
 var bgCancel context.CancelFunc
+var supervisor sync.WaitGroup
 
 // StartBackground runs native engine (when enabled), failover controller, and watchdog until CancelBackground.
 func StartBackground(uciPath string) {
 	CancelBackground()
 	ctx, cancel := context.WithCancel(context.Background())
 	bgCancel = cancel
+	deactivateRouting()
+	_ = os.Remove(routingRequestPath)
 	initEnginePlanHashFromDisk()
 	if uciPath == "" {
 		uciPath = paths.UCIConfig
 	}
 	if pkg, err := uci.Load(uciPath); err == nil && engine.NativeEnabled(pkg) {
-		go runNativeEngineSupervisor(ctx, uciPath)
+		supervisor.Add(1)
+		go func() { defer supervisor.Done(); runNativeEngineSupervisor(ctx, uciPath) }()
 		go runEnginePlanSyncLoop(ctx, uciPath)
 	} else if err != nil {
 		fmt.Fprintf(os.Stderr, "hybrid-failover engine: uci load: %v\n", err)
@@ -106,17 +112,6 @@ func runNativeEngineLoop(ctx context.Context, uciPath string) {
 
 		eng := engine.Default()
 		eng.Stop()
-		// On a managed-to-manual reload release only a previous HF
-		// override, never an independently configured manual forwarder.
-		if p.DNS.ListenPort == plan.ManualDNSPort && dnsmasq.LANForwardingOK() {
-			if err := dnsmasq.Restore(); err != nil {
-				log.Printf("hybrid-failover engine: restore dnsmasq: %v", err)
-				if !sleepOrDone(ctx, 5*time.Second) {
-					return
-				}
-				continue
-			}
-		}
 		if err := eng.ApplyPlan(p); err != nil {
 			fmt.Fprintf(os.Stderr, "hybrid-failover engine: apply plan: %v\n", err)
 			if !sleepOrDone(ctx, 5*time.Second) {
@@ -127,13 +122,8 @@ func runNativeEngineLoop(ctx context.Context, uciPath string) {
 		NoteEnginePlanHash(hash)
 		_ = os.WriteFile(enginePlanHashPath, []byte(hash+"\n"), 0o644)
 
-		cfgCtx, cfgCancel := context.WithCancel(ctx)
-		if p.DNS.ListenPort == plan.DNSListenPort {
-			go configureDNSMasqWhenReady(cfgCtx, uciPath)
-		}
 		runStart := time.Now()
-		runErr := eng.Run(ctx)
-		cfgCancel()
+		runErr := runWithRouting(ctx, uciPath)
 		if runErr != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "hybrid-failover engine: run: %v\n", runErr)
 		}
@@ -165,45 +155,103 @@ func runNativeEngineLoop(ctx context.Context, uciPath string) {
 	}
 }
 
-func shouldManageDNSMasq(uciPath string) bool {
-	pkg, err := uci.Load(uciPath)
-	if err != nil {
-		return true
-	}
-	settings := pkg.Section("settings")
-	return settings == nil || !settings.GetBool("dont_touch_dhcp", false)
+// ManageDHCP fails closed when the user's configuration cannot be read.
+func ManageDHCP(path string) bool {
+	pkg, err := uci.Load(path)
+	return err == nil && !pkg.Section("settings").GetBool("dont_touch_dhcp", false)
 }
 
-func configureDNSMasqWhenReady(ctx context.Context, uciPath string) {
-	if !shouldManageDNSMasq(uciPath) {
-		return
-	}
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if !engine.Default().Ready() || !engine.DNSReady() || ctx.Err() != nil {
-				continue
-			}
-			if err := lanipv6.ApplyFromUCI(uciPath); err != nil {
-				fmt.Fprintf(os.Stderr, "hybrid-failover engine: lan ipv6: %v\n", err)
-			}
-			if ctx.Err() != nil || !shouldManageDNSMasq(uciPath) {
+// The monitor is the sole writer of live forwarding rules. Join activation
+// before cleanup so a slow nft invocation cannot outlive its engine.
+var routingMu sync.Mutex
+
+func deactivateRouting() {
+	routingMu.Lock()
+	defer routingMu.Unlock()
+	_ = netlink.Teardown()
+}
+
+func runWithRouting(ctx context.Context, path string) error {
+	activation, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			if activation.Err() != nil {
 				return
 			}
-			if err := dnsmasq.Configure(); err != nil {
-				fmt.Fprintf(os.Stderr, "hybrid-failover engine: dnsmasq configure: %v\n", err)
-				if !sleepOrDone(ctx, 10*time.Second) {
+			if engine.Default().Ready() {
+				err := activateRouting(activation, path)
+				if err == nil || activation.Err() != nil {
+					return
+				}
+				log.Printf("hybrid-failover: activate routing: %v", err)
+				if !sleepOrDone(activation, 5*time.Second) {
 					return
 				}
 				continue
 			}
-			return
+			if !sleepOrDone(activation, time.Second) {
+				return
+			}
 		}
+	}()
+	defer func() {
+		cancel()
+		<-done
+		deactivateRouting()
+	}()
+	return engine.Default().Run(ctx)
+}
+
+func activateRouting(ctx context.Context, path string) (err error) {
+	routingMu.Lock()
+	defer routingMu.Unlock()
+	eng := engine.Default()
+	pkg, err := uci.Load(path)
+	if err != nil {
+		return err
 	}
+	p := eng.Plan()
+	if ctx.Err() != nil || !eng.Ready() || p == nil {
+		return context.Canceled
+	}
+	if !engine.DNSReady() {
+		return fmt.Errorf("FakeIP is not ready on TCP and UDP")
+	}
+	if p.DNS.Manual != pkg.Section("settings").GetBool("dont_touch_dhcp", false) {
+		return fmt.Errorf("DNS mode changed, waiting for engine reload")
+	}
+	if err := netlink.ApplyFromUCI(pkg); err != nil {
+		return fmt.Errorf("nft setup: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = netlink.Teardown()
+		}
+	}()
+	if ctx.Err() != nil || !eng.Ready() {
+		return context.Canceled
+	}
+	if p.DNS.Manual {
+		return nil
+	}
+	if !ManageDHCP(path) {
+		return context.Canceled
+	}
+	if err := lanipv6.ApplyFromUCI(path); err != nil {
+		return fmt.Errorf("lan ipv6: %w", err)
+	}
+	if ctx.Err() != nil || !eng.Ready() || !ManageDHCP(path) {
+		return context.Canceled
+	}
+	if err := dnsmasq.Configure(); err != nil {
+		if !ManageDHCP(path) {
+			return err
+		}
+		return errors.Join(fmt.Errorf("dnsmasq configure: %w", err), dnsmasq.Restore(), lanipv6.Restore())
+	}
+	return nil
 }
 
 func runEnginePlanSyncLoop(ctx context.Context, uciPath string) {
@@ -211,6 +259,11 @@ func runEnginePlanSyncLoop(ctx context.Context, uciPath string) {
 	defer ticker.Stop()
 	for {
 		SyncNativeEnginePlan(ctx, uciPath)
+		if os.Remove(routingRequestPath) == nil && engine.Default().Ready() {
+			if err := activateRouting(ctx, uciPath); err != nil {
+				log.Printf("hybrid-failover: refresh routing: %v", err)
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -250,6 +303,7 @@ func CancelBackground() {
 		bgCancel = nil
 	}
 	stopNativeEngine()
+	supervisor.Wait()
 }
 
 func nativeModeFromUCI(uciPath string) bool {

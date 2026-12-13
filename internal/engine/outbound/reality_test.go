@@ -62,3 +62,41 @@ func TestRealityECDHEFallsBackToMlkemEcdhe(t *testing.T) {
 		t.Fatal("fall back to MlkemEcdhe")
 	}
 }
+
+func TestRealityRejectsUnverifiedCertificate(t *testing.T) {
+	cert := selfSigned(t)
+	verifier := realityVerifier{serverName: "different.example"}
+	if err := verifier.VerifyPeerCertificate(cert.Certificate, nil); err == nil || verifier.verified {
+		t.Fatal("accepted a non-REALITY certificate")
+	}
+}
+func TestRealityShortIDLength(t *testing.T) {
+	fields := map[string]any{"tls": map[string]any{"enabled": true, "reality": map[string]any{"enabled": true, "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "short_id": "001122334455667788"}}}
+	if _, err := tlsFromFields(fields, "example.org"); err == nil {
+		t.Fatal("accepted oversized short id")
+	}
+}
+func TestRealityPresetsOfferHybridShare(t *testing.T) {
+	for _, id := range []utls.ClientHelloID{utls.HelloFirefox_Auto, utls.HelloSafari_Auto, utls.HelloIOS_Auto, utls.HelloChrome_Auto} {
+		c, err := realityHello(nil, &utls.Config{ServerName: "example.org"}, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = c.BuildHandshakeState(); err != nil {
+			t.Fatal(err)
+		}
+		count := 0
+		for _, ext := range c.Extensions {
+			if ks, ok := ext.(*utls.KeyShareExtension); ok {
+				for _, share := range ks.KeyShares {
+					if share.Group == utls.X25519MLKEM768 && len(share.Data) > 0 {
+						count++
+					}
+				}
+			}
+		}
+		if count != 1 {
+			t.Errorf("%v: %d hybrid shares", id, count)
+		}
+	}
+}

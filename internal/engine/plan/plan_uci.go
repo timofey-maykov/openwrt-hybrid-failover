@@ -95,7 +95,8 @@ func (c *compiler) compileSettings() error {
 		}
 	}
 	c.plan.DNS = DNSPlan{
-		ListenPort:    DNSPort(c.pkg),
+		Manual:        settings.GetBool("dont_touch_dhcp", false),
+		ListenPort:    DNSListenPort,
 		Type:          dnsType,
 		Server:        dnsServer,
 		Bootstrap:     bootstrap,
@@ -526,9 +527,9 @@ func (c *compiler) compileListRuleSets(section string, sec *uci.Section) error {
 			FileStamp: rulesetFileStamp(domainsPath),
 		})
 		add(svc, RulesetTag(section, svc, "community"))
-		if url, ok := singbox.SubnetListURLs[svc]; ok {
+		if _, ok := singbox.SubnetListURLs[svc]; ok {
 			lstPath := filepath.Join(singbox.RulesetDir, svc+".lst")
-			_ = subnets.EnsureFile(url, lstPath)
+			// The monitor downloads missing community lists after startup.
 			cidrs, err := subnets.ParseFile(lstPath)
 			if err == nil && len(cidrs) > 0 {
 				tag := RulesetTag(section, svc, "community-subnets")

@@ -34,7 +34,7 @@ func probesHealthy() bool {
 // DNSReady verifies both transports with the engine's local test domain.
 // A TCP connection alone can be a different resolver, especially at boot.
 func DNSReady() bool {
-	return dnsReadyAt(plan.DNSAddress(""))
+	return dnsReadyAt(plan.DNSAddress())
 }
 
 func dnsReadyAt(addr string) bool {

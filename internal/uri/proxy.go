@@ -241,7 +241,7 @@ func addTLSAndTransport(ob map[string]any, q url.Values) {
 	if _, present := q["fm"]; present {
 		ob["finalmask"] = strings.Join(q["fm"], "\n")
 	}
-	sec := q.Get("security")
+	sec := strings.ToLower(q.Get("security"))
 	if sec == "" {
 		sec = "none"
 	}
@@ -252,15 +252,15 @@ func addTLSAndTransport(ob map[string]any, q url.Values) {
 	if sec == "reality" {
 		ob["tls"] = map[string]any{
 			"enabled":     true,
-			"server_name": q.Get("sni"),
+			"server_name": firstNonEmpty(q.Get("sni"), q.Get("serverName")),
 			"utls": map[string]any{
 				"enabled":     true,
 				"fingerprint": firstNonEmpty(q.Get("fp"), "chrome"),
 			},
 			"reality": map[string]any{
 				"enabled":    true,
-				"public_key": q.Get("pbk"),
-				"short_id":   q.Get("sid"),
+				"public_key": firstNonEmpty(q.Get("pbk"), q.Get("publicKey"), q.Get("password")),
+				"short_id":   firstNonEmpty(q.Get("sid"), q.Get("shortId")),
 			},
 		}
 		if alpn := q.Get("alpn"); alpn != "" {

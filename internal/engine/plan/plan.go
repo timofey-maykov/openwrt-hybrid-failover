@@ -77,6 +77,7 @@ type BindingPlan struct {
 }
 
 type DNSPlan struct {
+	Manual     bool
 	ListenPort int
 	Type       string
 	Server     string

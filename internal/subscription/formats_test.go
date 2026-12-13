@@ -131,3 +131,20 @@ func TestStructuredXHTTP3(t *testing.T) {
 		}
 	}
 }
+
+func TestXrayRealityXHTTPAliases(t *testing.T) {
+	body := `{"protocol":"vless","settings":{"address":"192.0.2.20","port":443,"id":"11111111-1111-4111-8111-111111111111","encryption":"none"},"streamSettings":{"network":"xhttp","security":"reality","realitySettings":{"serverName":"reality.example","password":"test-key","shortId":"01ab","fingerprint":"firefox"},"splithttpSettings":{"host":"http.example","path":"/test","mode":"stream-one","extra":{}}}}`
+	entries, err := parseSubscription([]byte(body))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("import: %v, %d entries", err, len(entries))
+	}
+	parsed, err := url.Parse(entries[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{"security": "reality", "type": "xhttp", "fp": "firefox", "pbk": "test-key", "sid": "01ab", "sni": "reality.example", "host": "http.example", "mode": "stream-one", "path": "/test"} {
+		if parsed.Query().Get(k) != v {
+			t.Errorf("lost %s", k)
+		}
+	}
+}

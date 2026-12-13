@@ -152,7 +152,7 @@ func CheckFakeIP() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), fakeipLookupTimeout+fakeipRetryDelay*time.Duration(fakeipRetryAttempts))
 	defer cancel()
-	addr := plan.DNSAddress("")
+	addr := plan.DNSAddress()
 	result, err := lookupFakeIPWithRetry(ctx, addr, singbox.FAKEIPTestDomain)
 	if err != nil {
 		return fmt.Errorf("dns @%s: %w", addr, err)

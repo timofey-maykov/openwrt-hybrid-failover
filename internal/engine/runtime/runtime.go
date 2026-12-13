@@ -23,6 +23,7 @@ type Runtime struct {
 	router               *router.Router
 	tproxy               *tproxy.Server
 	dnsServer            *dns.Server
+	legacyDNS            *dns.Server
 	listDownload         *listdownload.Server
 	subscriptionDownload *listdownload.Server
 }
@@ -56,6 +57,12 @@ func New(ctx context.Context, p *plan.Plan, ctrl *control.Control, cache *router
 	}
 	rt.tproxy.DisableQUIC = p.DisableQUIC
 	rt.dnsServer.SetUpstreamDialer(rtr)
+	if p.DNS.Manual {
+		// A manually configured forwarder from an older install may still use :53.
+		dnsPlan.ListenPort = plan.ManualDNSPort
+		rt.legacyDNS = dns.NewServer(dnsPlan, rtr)
+		rt.legacyDNS.SetUpstreamDialer(rtr)
+	}
 	if p.ListDownload.Enabled && p.ListDownload.Section != "" {
 		rt.listDownload = listdownload.New(p.ListDownload.Section, p.ListDownload.Port, reg, ctrl)
 	}
@@ -84,6 +91,12 @@ func (r *Runtime) Start(ctx context.Context) error {
 		_ = r.dnsServer.Stop()
 		return fmt.Errorf("urltest: %w", err)
 	}
+	if r.legacyDNS != nil {
+		if err := r.legacyDNS.Start(ctx); err != nil {
+			_ = r.legacyDNS.Stop()
+			log.Printf("hybrid-failover: manual DNS: legacy port 53 unavailable (%v), forward to %s#%d", err, plan.DNSListenAddr, plan.DNSListenPort)
+		}
+	}
 	if err := r.subscriptionDownload.Start(ctx); err != nil {
 		// This optional download helper must not take down LAN routing.
 		log.Printf("hybrid-failover: subscription tunnel fallback unavailable: %v", err)
@@ -100,6 +113,9 @@ func (r *Runtime) Stop() {
 	}
 	if r.tproxy != nil {
 		_ = r.tproxy.Stop()
+	}
+	if r.legacyDNS != nil {
+		_ = r.legacyDNS.Stop()
 	}
 	if r.dnsServer != nil {
 		_ = r.dnsServer.Stop()

@@ -8,8 +8,8 @@ The core binary is `/usr/sbin/hybrid-failover`. LuCI and the bot do the same thi
 
 | Command | What it does |
 |---------|--------------|
-| `start` | Installs nft rules and cron jobs and prepares the plan. Use `/etc/init.d/hybrid-failover start` to start the monitor too. The monitor points dnsmasq at `127.0.0.42#16053` once DNS checks pass |
-| `stop` | Stops the engine, removes nft and cron, restores dnsmasq from backup |
+| `start` | Prepares the plan and cron jobs. Use `/etc/init.d/hybrid-failover start` to launch the service. The monitor installs nft rules once TPROXY is listening and FakeIP passes UDP and TCP checks |
+| `stop` | Removes nft rules and cron jobs. In managed mode restores dnsmasq and LAN IPv6 from backup |
 | `restart` | `stop`, then `start` |
 | `reload` | Re-reads UCI and updates the engine |
 | `monitor` | The procd process: engine, failover controller and watchdog. Not run by hand |
@@ -22,7 +22,7 @@ Normally the service is managed with `/etc/init.d/hybrid-failover start|stop|res
 |---------|--------------|
 | `migrate [--dry-run]` | Brings UCI up to the current schema, see [OVERVIEW.md](OVERVIEW.md#schema-migration). Prints `migration: no changes` when there is nothing to do |
 | `validate [--dry-run] [--uci PATH]` | Checks URIs, `urltest_check_interval` / `urltest_idle_timeout` pairs, `list_route` bindings and builds the engine plan |
-| `apply [--dry-run] [--uci PATH]` | Applies the engine plan and nft, reloads on changes |
+| `apply [--dry-run] [--uci PATH]` | Prepares the plan and asks the monitor to update routing |
 | `pending capture` | Appends `uci changes hybrid-failover` to the snapshot in `/etc/hybrid-failover/pending` |
 | `pending validate` | Checks the snapshot |
 | `pending apply` | Commits staged changes (or replays the snapshot) and applies them |

@@ -750,6 +750,7 @@ return view.extend({
 		o.description = _('Выключает RA и DHCPv6 и убирает AAAA-ответы в dnsmasq. Без этого Instagram и другие сервисы могут уходить мимо туннеля по IPv6. «Частный DNS» на телефоне всё равно нужно выключить вручную.');
 
 		o = st.taboption('main', form.Flag, 'dont_touch_dhcp', _('Не менять настройки dnsmasq и DHCP'));
+		o.description = _('Вручную настройте пересылку на 127.0.0.42#16053. Настройки dnsmasq, DHCP и IPv6 в LAN останутся как есть, в том числе при остановке службы.');
 
 		o = st.taboption('main', form.DynamicList, 'routing_excluded_ips', _('Устройства в обход'));
 		o.description = _('Трафик этих адресов никогда не идёт в туннель. Отдельные правила для устройств на вкладке «Клиенты».');

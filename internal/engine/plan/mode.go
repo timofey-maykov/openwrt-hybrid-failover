@@ -12,21 +12,9 @@ import (
 const ModeNative = "native"
 const ModeSingbox = "singbox"
 
-// Manual installations already forward to port 53. Managed installs use
-// a separate port even when dnsmasq listens on all loopback addresses.
-func DNSPort(pkg *uci.Package) int {
-	if pkg.Section("settings").GetBool("dont_touch_dhcp", false) {
-		return ManualDNSPort
-	}
-	return DNSListenPort
-}
-
-func DNSAddress(path string) string {
-	if path == "" {
-		path = paths.UCIConfig
-	}
-	pkg, _ := uci.Load(path)
-	return net.JoinHostPort(DNSListenAddr, strconv.Itoa(DNSPort(pkg)))
+// DNSAddress is stable even when dnsmasq owns the legacy manual port.
+func DNSAddress() string {
+	return net.JoinHostPort(DNSListenAddr, strconv.Itoa(DNSListenPort))
 }
 
 func EngineMode(pkg *uci.Package) string {

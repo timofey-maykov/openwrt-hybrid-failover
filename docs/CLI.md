@@ -8,8 +8,8 @@
 
 | Команда | Что делает |
 |---------|------------|
-| `start` | Устанавливает правила nft и задания cron, готовит план. Для запуска вместе с монитором используйте `/etc/init.d/hybrid-failover start`. Монитор переключит dnsmasq на `127.0.0.42#16053` после проверки DNS |
-| `stop` | Останавливает engine, снимает nft и cron, возвращает dnsmasq из backup |
+| `start` | Готовит план и задания cron. Запускайте службу через `/etc/init.d/hybrid-failover start`. Монитор ставит правила nft после запуска TPROXY и проверки FakeIP по UDP и TCP |
+| `stop` | Снимает nft и задания cron. В автоматическом режиме возвращает настройки dnsmasq и IPv6 LAN из резервной копии |
 | `restart` | `stop`, затем `start` |
 | `reload` | Перечитывает UCI и обновляет engine |
 | `monitor` | Процесс под procd: engine, контроллер failover и watchdog. Вручную не запускается |
@@ -22,7 +22,7 @@
 |---------|------------|
 | `migrate [--dry-run]` | Доводит UCI до текущей схемы, см. [OVERVIEW.md](OVERVIEW.md#миграция-схемы). Без изменений пишет `migration: no changes` |
 | `validate [--dry-run] [--uci PATH]` | Проверяет URI, пары `urltest_check_interval` / `urltest_idle_timeout`, привязки `list_route` и собирает план engine |
-| `apply [--dry-run] [--uci PATH]` | Применяет план engine и nft, при изменениях делает reload |
+| `apply [--dry-run] [--uci PATH]` | Готовит план и запрашивает обновление правил у монитора |
 | `pending capture` | Дописывает `uci changes hybrid-failover` в снимок `/etc/hybrid-failover/pending` |
 | `pending validate` | Проверяет снимок |
 | `pending apply` | Коммитит staged-изменения (или проигрывает снимок) и применяет |

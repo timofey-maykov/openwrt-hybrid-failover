@@ -59,7 +59,12 @@ func (s *Server) Start(ctx context.Context) error {
 		return nil
 	}
 	addr := net.JoinHostPort(s.plan.ListenAddr, fmt.Sprintf("%d", s.plan.ListenPort))
-	udpConn, tcpLn, err := listenWithRetry(addr)
+	window := bindRetryWindow
+	if s.plan.ListenPort == plan.ManualDNSPort {
+		// Optional compatibility listener. Never wait on the system resolver.
+		window = 0
+	}
+	udpConn, tcpLn, err := listenFor(addr, window)
 	if err != nil {
 		return err
 	}
@@ -92,7 +97,11 @@ var bindRetryWindow = 5 * time.Second
 // A different owner (dnsmasq holding the FakeIP address) still fails, just
 // after the retry window rather than immediately.
 func listenWithRetry(addr string) (net.PacketConn, net.Listener, error) {
-	deadline := time.Now().Add(bindRetryWindow)
+	return listenFor(addr, bindRetryWindow)
+}
+
+func listenFor(addr string, window time.Duration) (net.PacketConn, net.Listener, error) {
+	deadline := time.Now().Add(window)
 	for {
 		udpConn, err := net.ListenPacket("udp", addr)
 		if err == nil {

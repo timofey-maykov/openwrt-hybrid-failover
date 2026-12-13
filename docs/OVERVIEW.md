@@ -27,7 +27,7 @@
 
 ![Схема Hybrid Failover](img/hybrid-failover-schema.png)
 
-Go core `hybrid-failover` читает UCI и компилирует из него план для встроенного engine. Затем он настраивает nft tproxy (таблица `inet hybrid_failover`, mark `0x105`, порт 1602) и запускает engine внутри своего процесса. Под procd работает `hybrid-failover monitor`. В этом процессе живут engine, контроллер политики failover и watchdog.
+Go core `hybrid-failover` читает UCI и компилирует из него план для встроенного engine. Монитор запускает движок и проверяет TPROXY и FakeIP по UDP и TCP. Только после этого он включает nft tproxy (таблица `inet hybrid_failover`, mark `0x105`, порт 1602). Под procd работает `hybrid-failover monitor`. В этом процессе живут engine, контроллер политики failover и watchdog.
 
 Внешнего sing-box больше нет. Единственный режим `settings.engine_mode=native`. Старый `engine_mode=singbox` удалён, и `hybrid-failover migrate` переводит такие конфиги на native. Пакет `internal/singbox` остался в коде как набор общих констант, имён тегов и разбора списков, а также ради миграции. Трафик через него не идёт.
 
@@ -64,7 +64,7 @@ flowchart TB
 
 ### DNS через 127.0.0.42
 
-Клиенты по-прежнему обращаются к dnsmasq на порту 53. Когда движок ответит на тестовый запрос FakeIP по UDP и TCP, монитор переключит dnsmasq на локальный порт движка. При `settings.dont_touch_dhcp=1` движок сохраняет порт 53, а перенаправление настраивается вручную.
+При `settings.dont_touch_dhcp=1` служба оставляет настройки dnsmasq, DHCP и IPv6 LAN как есть, в том числе при остановке. Настройте пересылку на `127.0.0.42#16053` вручную. Старый адрес `127.0.0.42:53` дополнительно работает, если порт свободен. Следующие шаги относятся к автоматическому режиму.
 
 1. **dnsmasq.** Текущие настройки сохраняются в `/etc/hybrid-failover/dnsmasq-dhcp.bak`, затем ставятся `noresolv=1` и `server=127.0.0.42#16053`.
 2. **DNS engine.** Слушает `127.0.0.42:16053`, раздаёт fakeip из `198.18.0.0/15` и учитывает community-списки. Остальные имена он резолвит обычным UDP-запросом к `settings.bootstrap_dns_server` (по умолчанию 77.88.8.8). Опции `dns_type` и `dns_server` native engine сейчас не использует.

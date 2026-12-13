@@ -209,7 +209,7 @@ func runApply(args []string) int {
 		return 1
 	}
 	if !*dryRun {
-		if err := lifecycle.RefreshPerClient(*uciPath); err != nil {
+		if err := lifecycle.RequestRoutingRefresh(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -225,19 +225,22 @@ func runStart(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	fmt.Printf("started (config hash %s)\n", res.ConfigHash)
+	fmt.Printf("prepared (config hash %s)\n", res.ConfigHash)
 	return 0
 }
 
 func runStop(args []string) int {
 	_ = args
 	lifecycle.CancelBackground()
+	_ = netlink.Teardown()
 	lists.RemoveCron()
 	subscription.RemoveCron()
 	lists.ClearPID()
-	dnsErr := dnsmasq.Restore()
-	lanErr := lanipv6.Restore()
-	_ = netlink.Teardown()
+	var dnsErr, lanErr error
+	if lifecycle.ManageDHCP(paths.UCIConfig) {
+		dnsErr = dnsmasq.Restore()
+		lanErr = lanipv6.Restore()
+	}
 	lifecycle.StopNativeEngine()
 	if dnsErr != nil {
 		fmt.Fprintln(os.Stderr, "restore dnsmasq:", dnsErr)
@@ -259,12 +262,8 @@ func runReload(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if err := lifecycle.RefreshPerClient(""); err != nil {
+	if err := lifecycle.RequestRoutingRefresh(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	if err := lanipv6.ApplyFromUCI(paths.UCIConfig); err != nil {
-		fmt.Fprintln(os.Stderr, "lan ipv6:", err)
 		return 1
 	}
 	fmt.Printf("reloaded changed=%v\n", res.Changed)
@@ -472,8 +471,14 @@ func runListUpdate(args []string) int {
 	u := lists.NewFromUCI(paths.UCIConfig)
 	update, err := u.UpdateOnce()
 	if err != nil {
+		if update.Changed && engine.Alive() {
+			if syncErr := lifecycle.RequestEngineSync(); syncErr != nil {
+				fmt.Fprintln(os.Stderr, syncErr)
+				return 1
+			}
+		}
 		if u.HasValidCache() {
-			fmt.Println("list-update: ok changed=false (cached)")
+			fmt.Printf("list-update: ok changed=%v (cached)\n", update.Changed)
 			return 0
 		}
 		fmt.Fprintln(os.Stderr, err)
@@ -487,7 +492,7 @@ func runListUpdate(args []string) int {
 		return 0
 	}
 	if engine.Alive() {
-		if err := lifecycle.RefreshListsWithMonitor(paths.UCIConfig); err != nil {
+		if err := lifecycle.RequestEngineSync(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -499,7 +504,7 @@ func runListUpdate(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if err := lifecycle.RefreshPerClient(""); err != nil {
+	if err := lifecycle.RequestRoutingRefresh(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}

@@ -85,12 +85,12 @@ func tlsFromFields(fields map[string]any, serverHost string) (tlsOptions, error)
 			}
 			opt.publicKey = key
 			sid, _ := reality["short_id"].(string)
-			n, err := hex.Decode(opt.shortID[:], []byte(sid))
+			if len(sid) > hex.EncodedLen(len(opt.shortID)) {
+				return opt, fmt.Errorf("reality short_id: too long")
+			}
+			_, err = hex.Decode(opt.shortID[:], []byte(sid))
 			if err != nil {
 				return opt, fmt.Errorf("reality short_id: %w", err)
-			}
-			if n > 8 {
-				return opt, fmt.Errorf("reality short_id: too long")
 			}
 		}
 	}

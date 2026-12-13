@@ -60,11 +60,11 @@ func ApplyToUCI(uciPath, mainSection string, links []string, merge bool) (listKe
 	}
 
 	uciKey := paths.UCIPackage + "." + mainSection + "." + listKey
-	finalLinks := links
+	var manual []string
 	if merge {
-		kept := dropOwned(sec.GetList(listKey), loadOwned(mainSection))
-		finalLinks = mergeLinks(kept, links)
+		manual = dropOwned(sec.GetList(listKey), loadOwned(mainSection))
 	}
+	finalLinks, owned := combineLinks(manual, links)
 
 	if _, err := uci.Exec("delete", uciKey); err != nil && !strings.Contains(strings.ToLower(err.Error()), "not found") {
 		return "", fmt.Errorf("uci delete %s: %w", uciKey, err)
@@ -77,9 +77,7 @@ func ApplyToUCI(uciPath, mainSection string, links []string, merge bool) (listKe
 	if _, err := uci.Exec("commit", paths.UCIPackage); err != nil {
 		return "", fmt.Errorf("uci commit: %w", err)
 	}
-	if merge {
-		saveOwned(mainSection, links)
-	}
+	saveOwned(mainSection, owned)
 	return listKey, nil
 }
 
@@ -139,32 +137,29 @@ func dropOwned(existing, owned []string) []string {
 	return out
 }
 
-func mergeLinks(existing, incoming []string) []string {
+func combineLinks(existing, incoming []string) ([]string, []string) {
 	seen := make(map[string]struct{}, len(existing)+len(incoming))
 	out := make([]string, 0, len(existing)+len(incoming))
 	for _, link := range existing {
-		link = strings.TrimSpace(link)
-		if link == "" {
-			continue
+		if link = strings.TrimSpace(link); link != "" {
+			out = append(out, link)
+			seen[linkKey(link)] = struct{}{}
 		}
-		if _, ok := seen[link]; ok {
-			continue
-		}
-		seen[link] = struct{}{}
-		out = append(out, link)
 	}
+	manual := len(out)
 	for _, link := range incoming {
 		link = strings.TrimSpace(link)
 		if link == "" {
 			continue
 		}
-		if _, ok := seen[link]; ok {
+		key := linkKey(link)
+		if _, ok := seen[key]; ok {
 			continue
 		}
-		seen[link] = struct{}{}
+		seen[key] = struct{}{}
 		out = append(out, link)
 	}
-	return out
+	return out, out[manual:]
 }
 
 // ApplyLinks writes the links like ApplyToUCI and names their channels after
@@ -178,6 +173,19 @@ func ApplyLinks(uciPath, mainSection string, links []Link, merge bool) (listKey 
 	listKey, err = ApplyToUCI(uciPath, mainSection, uris, merge)
 	if err != nil {
 		return "", err
+	}
+	if merge {
+		managed := map[string]bool{}
+		for _, raw := range loadOwned(mainSection) {
+			managed[raw] = true
+		}
+		var imported []Link
+		for _, link := range links {
+			if managed[link.URI] {
+				imported = append(imported, link)
+			}
+		}
+		links = imported
 	}
 	if err := applyNames(uciPath, mainSection, links); err != nil {
 		return listKey, err

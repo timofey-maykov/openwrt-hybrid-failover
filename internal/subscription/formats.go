@@ -311,6 +311,7 @@ func transportQuery(q url.Values, tr map[string]any) bool {
 				return false
 			}
 			put(q, "mode", mode)
+			put(q, "host", textValue(tr, "host"))
 		}
 		q.Set("type", kind)
 		put(q, "path", textValue(tr, "path"))

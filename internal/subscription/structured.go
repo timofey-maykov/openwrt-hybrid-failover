@@ -42,7 +42,14 @@ func xrayURIs(out map[string]any, name string) []string {
 			tls["utls"] = map[string]any{"enabled": true, "fingerprint": fp}
 		}
 		if security == "reality" {
-			tls["reality"] = map[string]any{"enabled": true, "public_key": source["publicKey"], "short_id": source["shortId"]}
+			key := textValue(source, "password")
+			if key == "" {
+				key = textValue(source, "publicKey")
+			}
+			if key == "" {
+				return nil
+			}
+			tls["reality"] = map[string]any{"enabled": true, "public_key": key, "short_id": source["shortId"]}
 		}
 	default:
 		return nil
@@ -56,6 +63,12 @@ func xrayURIs(out map[string]any, name string) []string {
 		}
 	case "ws", "httpupgrade", "xhttp", "splithttp":
 		source := object(stream[network+"Settings"])
+		if source == nil && (network == "xhttp" || network == "splithttp") {
+			source = object(stream["xhttpSettings"])
+			if source == nil {
+				source = object(stream["splithttpSettings"])
+			}
+		}
 		tr = map[string]any{"type": network, "path": source["path"], "headers": source["headers"], "mode": source["mode"]}
 		if textValue(source, "host") != "" {
 			for key := range object(source["headers"]) {
@@ -65,7 +78,7 @@ func xrayURIs(out map[string]any, name string) []string {
 			}
 			tr["headers"] = map[string]any{"Host": source["host"]}
 		}
-		if source["extra"] != nil || number(source["maxEarlyData"]) > 0 || textValue(source, "earlyDataHeaderName") != "" {
+		if specified(source["extra"]) || number(source["maxEarlyData"]) > 0 || textValue(source, "earlyDataHeaderName") != "" {
 			return nil
 		}
 	case "grpc":
@@ -89,6 +102,10 @@ func xrayURIs(out map[string]any, name string) []string {
 		}
 	}
 	if protocol == "vless" {
+		if textValue(settings, "address") != "" {
+			add(settings["address"], settings["port"], settings)
+			return result
+		}
 		servers, _ := settings["vnext"].([]any)
 		for _, value := range servers {
 			server := object(value)

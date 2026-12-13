@@ -10,7 +10,6 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/lists"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
-	"github.com/tmaykov/openwrt-hybrid-failover/internal/perclient"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/subscription"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 )
@@ -99,16 +98,15 @@ func ApplyAndReloadIfChanged(opts Options) (Result, error) {
 	return res, nil
 }
 
-// RefreshPerClient reloads per-client nft rules from UCI.
-func RefreshPerClient(uciPath string) error {
-	if uciPath == "" {
-		uciPath = paths.UCIConfig
+const routingRequestPath = "/var/run/hybrid-failover/routing.request"
+
+// A CLI process must never install redirects. If the engine is down the
+// next successful start will pick up the complete current configuration.
+func RequestRoutingRefresh() error {
+	if !engine.Alive() {
+		return nil
 	}
-	pkg, err := uci.Load(uciPath)
-	if err != nil {
-		return fmt.Errorf("load uci: %w", err)
-	}
-	return perclient.RefreshFromUCI(pkg)
+	return os.WriteFile(routingRequestPath, []byte("1\n"), 0o644)
 }
 
 func syncCron(uciPath string) {

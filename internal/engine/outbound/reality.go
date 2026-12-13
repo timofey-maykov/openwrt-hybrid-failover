@@ -1,7 +1,6 @@
 package outbound
 
 import (
-	"bytes"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -15,9 +14,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
-	"reflect"
+	"slices"
 	"time"
-	"unsafe"
 
 	utls "github.com/metacubex/utls"
 	aTLS "github.com/sagernet/sing/common/tls"
@@ -43,6 +41,41 @@ func realityECDHE(keys *utls.KeySharePrivateKeys) *ecdh.PrivateKey {
 	return keys.MlkemEcdhe
 }
 
+// Some TLS 1.3 presets only offer classical X25519. Recent Xray servers
+// also require the hybrid group. Build a fresh spec for each connection:
+// ApplyPreset populates the key shares in place.
+func realityHello(conn net.Conn, cfg *utls.Config, id utls.ClientHelloID) (*utls.UConn, error) {
+	spec, err := utls.UTLSIdToSpec(id)
+	if err != nil { // uTLS generates randomized profiles internally.
+		return utls.UClient(conn, cfg, id), nil
+	}
+	var curves *utls.SupportedCurvesExtension
+	var shares *utls.KeyShareExtension
+	for _, ext := range spec.Extensions {
+		switch x := ext.(type) {
+		case *utls.SupportedCurvesExtension:
+			curves = x
+		case *utls.KeyShareExtension:
+			shares = x
+		}
+	}
+	if curves != nil && shares != nil {
+		i := slices.IndexFunc(shares.KeyShares, func(s utls.KeyShare) bool { return s.Group == utls.X25519 })
+		j := slices.Index(curves.Curves, utls.X25519)
+		if i >= 0 && j >= 0 && !slices.ContainsFunc(shares.KeyShares, func(s utls.KeyShare) bool { return s.Group == utls.X25519MLKEM768 }) {
+			if !slices.Contains(curves.Curves, utls.X25519MLKEM768) {
+				curves.Curves = slices.Insert(curves.Curves, j, utls.X25519MLKEM768)
+			}
+			shares.KeyShares = slices.Insert(shares.KeyShares, i, utls.KeyShare{Group: utls.X25519MLKEM768})
+		}
+	}
+	c := utls.UClient(conn, cfg, utls.HelloCustom)
+	if err := c.ApplyPreset(&spec); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
 func newRealityConfig(opt tlsOptions) (aTLS.Config, error) {
 	u, err := newUTLSConfig(opt)
 	if err != nil {
@@ -51,7 +84,10 @@ func newRealityConfig(opt tlsOptions) (aTLS.Config, error) {
 	// Legacy TLS 1.2-only browser profiles cannot carry REALITY's TLS 1.3
 	// authentication. Reject that channel at construction, not on every dial.
 	client := u.(*utlsConfig)
-	hello := utls.UClient(nil, client.cfg.Clone(), client.id)
+	hello, err := realityHello(nil, client.cfg.Clone(), client.id)
+	if err != nil {
+		return nil, err
+	}
 	if err := hello.BuildHandshakeState(); err != nil {
 		return nil, fmt.Errorf("reality fingerprint %q: %w", opt.fingerprint, err)
 	}
@@ -91,8 +127,10 @@ func (e *realityConfig) ClientHandshake(ctx context.Context, conn net.Conn) (aTL
 	uConfig.InsecureSkipVerify = true
 	uConfig.SessionTicketsDisabled = true
 	uConfig.VerifyPeerCertificate = verifier.VerifyPeerCertificate
-	uConn := utls.UClient(wrapFragment(conn, e.uClient.fragment), uConfig, e.uClient.id)
-	verifier.UConn = uConn
+	uConn, err := realityHello(wrapFragment(conn, e.uClient.fragment), uConfig, e.uClient.id)
+	if err != nil {
+		return nil, err
+	}
 	if err := uConn.BuildHandshakeState(); err != nil {
 		return nil, err
 	}
@@ -148,22 +186,27 @@ func (e *realityConfig) ClientHandshake(ctx context.Context, conn net.Conn) (aTL
 }
 
 type realityVerifier struct {
-	*utls.UConn
 	serverName string
 	authKey    []byte
 	verified   bool
 }
 
 func (c *realityVerifier) VerifyPeerCertificate(rawCerts [][]byte, verifiedChains [][]*x509.Certificate) error {
-	p, _ := reflect.TypeOf(c.Conn).Elem().FieldByName("peerCertificates")
-	certs := *(*[]*x509.Certificate)(unsafe.Pointer(uintptr(unsafe.Pointer(c.Conn)) + p.Offset))
+	certs := make([]*x509.Certificate, 0, len(rawCerts))
+	for _, raw := range rawCerts {
+		cert, err := x509.ParseCertificate(raw)
+		if err != nil {
+			return fmt.Errorf("reality: parse peer certificate: %w", err)
+		}
+		certs = append(certs, cert)
+	}
 	if len(certs) == 0 {
 		return fmt.Errorf("reality: no peer certificate")
 	}
 	if pub, ok := certs[0].PublicKey.(ed25519.PublicKey); ok {
 		h := hmac.New(sha512.New, c.authKey)
 		h.Write(pub)
-		if bytes.Equal(h.Sum(nil), certs[0].Signature) {
+		if hmac.Equal(h.Sum(nil), certs[0].Signature) {
 			c.verified = true
 			return nil
 		}
@@ -173,7 +216,7 @@ func (c *realityVerifier) VerifyPeerCertificate(rawCerts [][]byte, verifiedChain
 		opts.Intermediates.AddCert(cert)
 	}
 	if _, err := certs[0].Verify(opts); err != nil {
-		return err
+		return fmt.Errorf("REALITY authentication failed, fallback certificate: %w", err)
 	}
 	return nil
 }
