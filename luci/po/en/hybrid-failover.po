@@ -1,7 +1,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: hybrid-failover 1.7.75\n"
+"Project-Id-Version: hybrid-failover\n"
 "Language: en\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -70,9 +70,6 @@ msgstr "Download backup"
 msgid "Скачать бэкап"
 msgstr "Download backup"
 
-msgid "Восстановить UCI из "
-msgstr "Restore UCI from"
-
 msgid "Restore"
 msgstr "Restore"
 
@@ -89,7 +86,7 @@ msgid "Файлы из настроек секции"
 msgstr "Files from section settings"
 
 msgid "Свой список"
-msgstr "Your list"
+msgstr "Custom list"
 
 msgid "Примерная доля трафика сервиса"
 msgstr "Approximate share of service traffic"
@@ -115,22 +112,14 @@ msgstr ""
 "There are no VPN or proxy sections with channels. Add a section in the "
 "\"Routing\" tab."
 
-msgid ""
-"Привязка «%s» указывает на канал, которого больше нет. Ее списки сейчас идут"
-" через пул."
-msgstr ""
-"The \"%s\" binding points to a channel that no longer exists. Its lists are "
-"now being shared through a pool."
+msgid "Привязка «%s» указывает на канал, которого больше нет. Ее списки сейчас идут через пул."
+msgstr "The “%s” assignment refers to a deleted channel. Its lists now use the section pool."
 
 msgid "В привязке «%s» есть список «%s», которого нет в секции."
-msgstr "The binding \"%s\" contains a list \"%s\" that is not in the section."
+msgstr "The “%s” assignment includes “%s”, a list missing from this section."
 
-msgid ""
-"В секции один канал: привязки к каналу не разгрузят его. Добавьте ссылки в "
-"urltest или резервные каналы."
-msgstr ""
-"There's only one channel in this section: linking to the channel won't "
-"reduce the load. Add links to urltest or backup channels."
+msgid "В секции один канал: привязки к каналу не разгрузят его. Добавьте ссылки в urltest или резервные каналы."
+msgstr "This section has only one channel. Add more links or backup channels to distribute traffic."
 
 msgid "Есть несохраненные изменения"
 msgstr "There are unsaved changes"
@@ -138,12 +127,8 @@ msgstr "There are unsaved changes"
 msgid "Секция"
 msgstr "Section"
 
-msgid ""
-"Тяжелые сервисы раскладываются по разным живым каналам, быстрые каналы "
-"получают больше"
-msgstr ""
-"Heavy services are distributed across different live channels, fast channels"
-" receive more"
+msgid "Тяжелые сервисы раскладываются по разным живым каналам, быстрые каналы получают больше"
+msgstr "Distribute high-traffic services across available channels. Faster channels get more traffic."
 
 msgid "Нужно хотя бы два живых канала."
 msgstr "At least two live channels are needed."
@@ -152,10 +137,10 @@ msgid "Распределить автоматически"
 msgstr "Distribute automatically"
 
 msgid "Все через пул"
-msgstr "Everything is through a pool"
+msgstr "Use the pool for all lists"
 
 msgid "+ Свой список"
-msgstr "+ Your list"
+msgstr "+ Custom list"
 
 msgid "Сохранить и применить"
 msgstr "Save and apply"
@@ -176,7 +161,7 @@ msgid "недоступен"
 msgstr "unavailable"
 
 msgid "нет проверки"
-msgstr "no verification"
+msgstr "not checked"
 
 msgid "соед."
 msgstr "conn."
@@ -185,10 +170,10 @@ msgid "Закреплено %d%% ожидаемой нагрузки"
 msgstr "%d%% of the expected load is pinned"
 
 msgid "Списки не закреплены, работает в пуле"
-msgstr "The lists are not fixed, they work in a pool."
+msgstr "No lists assigned. This channel is part of the pool."
 
 msgid "Свои домены и подсети"
-msgstr "Your domains and subnets"
+msgstr "Custom domains and subnets"
 
 msgid "Локальные списки"
 msgstr "Local lists"
@@ -200,13 +185,13 @@ msgid "пул: канала нет"
 msgstr "pool: no channel"
 
 msgid "канал упал, идет через пул"
-msgstr "The channel is down and is going through the pool."
+msgstr "channel down, using the pool"
 
 msgid "напрямую"
 msgstr "directly"
 
 msgid "канал упал, идет напрямую"
-msgstr "the channel is down, it goes directly"
+msgstr "channel down, using a direct connection"
 
 msgid "по всем каналам"
 msgstr "on all channels"
@@ -215,7 +200,7 @@ msgid "заблокировано"
 msgstr "blocked"
 
 msgid "после применения"
-msgstr "after use"
+msgstr "after applying changes"
 
 msgid "Список"
 msgstr "List"
@@ -240,7 +225,7 @@ msgstr ""
 "or add your own list."
 
 msgid "Пул (самый быстрый)"
-msgstr "Pool (the fastest)"
+msgstr "Pool (fastest channel)"
 
 msgid "(недоступен)"
 msgstr "(not available)"
@@ -249,25 +234,25 @@ msgid "Балансировка по всем"
 msgstr "Balancing across all"
 
 msgid "Напрямую, без туннеля"
-msgstr "Directly, without a tunnel"
+msgstr "Direct connection without a tunnel"
 
 msgid "Блокировать"
 msgstr "Block"
 
 msgid "Удаленный канал %s"
-msgstr "Remote channel %s"
+msgstr "Deleted channel %s"
 
 msgid "В пул секции"
-msgstr "In the section pool"
+msgstr "Use the section pool"
 
 msgid "Напрямую"
-msgstr "Directly"
+msgstr "Connect directly"
 
 msgid "Не пускать"
-msgstr "Don't let in"
+msgstr "Block"
 
 msgid "Изменить"
-msgstr "Change"
+msgstr "Edit"
 
 msgid "Удалить"
 msgstr "Delete"
@@ -278,12 +263,8 @@ msgstr "Channel name"
 msgid "Как показывать канал в интерфейсе и в боте"
 msgstr "How to display a channel in the interface and in the bot"
 
-msgid ""
-"Название привязано к серверу и ключу, а не к позиции в списке, так что "
-"переживет перестановку ссылок."
-msgstr ""
-"The name is tied to the server and key, not to the position in the list, so "
-"it will survive link reshuffling."
+msgid "Название привязано к серверу и ключу, а не к позиции в списке, так что переживет перестановку ссылок."
+msgstr "The name is linked to the server and key, so it stays the same if you reorder the links."
 
 msgid "Например: Работа"
 msgstr "For example: Work"
@@ -297,15 +278,11 @@ msgstr "Name"
 msgid "Домены"
 msgstr "Domains"
 
-msgid ""
-"По одному на строку или через пробел. Поддомены входят: example.com "
-"покрывает www.example.com."
-msgstr ""
-"One per line or separated by spaces. Subdomains include: example.com covers "
-"www.example.com."
+msgid "По одному на строку или через пробел. Поддомены входят: example.com покрывает www.example.com."
+msgstr "Enter one domain per line or separate them with spaces. Subdomains are included, so example.com also covers www.example.com."
 
 msgid "Подсети и IP"
-msgstr "Subnets and IP"
+msgstr "Subnets and IP addresses"
 
 msgid "CIDR или отдельные адреса IPv4."
 msgstr "CIDR or individual IPv4 addresses."
@@ -314,7 +291,7 @@ msgid "Нужны название и хотя бы один домен или �
 msgstr "A name and at least one domain or subnet are required."
 
 msgid "Не похоже на IPv4 или CIDR: %s"
-msgstr "Doesn't look like IPv4 or CIDR: %s"
+msgstr "Invalid IPv4 address or CIDR block: %s"
 
 msgid "Удалить список"
 msgstr "Delete list"
@@ -353,13 +330,13 @@ msgid "Выкл."
 msgstr "Off"
 
 msgid "Пул"
-msgstr "Pool"
+msgstr "Channel pool"
 
 msgid "Сбросить масштаб ✕"
 msgstr "Reset zoom ✕"
 
 msgid "Продолжить"
-msgstr "Continue"
+msgstr "Resume"
 
 msgid "Пауза"
 msgstr "Pause"
@@ -383,7 +360,7 @@ msgid "от клиентов в туннель"
 msgstr "from clients into the tunnel"
 
 msgid "Открытые соединения"
-msgstr "Open connections"
+msgstr "Active connections"
 
 msgid "Новые соединения"
 msgstr "New connections"
@@ -392,10 +369,10 @@ msgid "в секунду"
 msgstr "per second"
 
 msgid "Задержка проверки"
-msgstr "Delay in verification"
+msgstr "Probe latency"
 
 msgid "URL-тест канала, красным отмечены отказы"
-msgstr "Channel URL test, failures are marked in red"
+msgstr "Channel URL checks. Failed checks are marked in red."
 
 msgid ""
 "Выделите участок графика мышью, чтобы приблизить, двойной клик возвращает "
@@ -410,15 +387,10 @@ msgid "Онлайн"
 msgstr "Online"
 
 msgid "Данных пока нет."
-msgstr "There is no data yet."
+msgstr "No data yet."
 
-msgid ""
-"Графики пишет нативный движок раз в 2 секунды для каналов секций vpn и "
-"proxy. Проверьте, что движок запущен (Обзор), и подождите несколько секунд."
-msgstr ""
-"The native engine generates graphs every 2 seconds for the VPN and proxy "
-"section channels. Make sure the engine is running (Overview) and wait a few "
-"seconds."
+msgid "Графики пишет нативный движок раз в 2 секунды для каналов секций vpn и proxy. Проверьте, что движок запущен (Обзор), и подождите несколько секунд."
+msgstr "The native engine records VPN and proxy channel metrics every 2 seconds. Check that the engine is running on the Overview tab and wait a few seconds."
 
 msgid "нет ответа"
 msgstr "no answer"
@@ -430,22 +402,22 @@ msgid "Распределение трафика за период"
 msgstr "Traffic distribution for the period"
 
 msgid "Работает"
-msgstr "Works"
+msgstr "Online"
 
 msgid "Недоступен"
 msgstr "Unavailable"
 
 msgid "Нет проверки"
-msgstr "No verification"
+msgstr "Not checked"
 
 msgid "Клик: показать только этот канал. Ctrl/Cmd+клик: скрыть или показать"
 msgstr "Click: Show only this channel. Ctrl/Cmd+click: Hide or show"
 
 msgid "Вход"
-msgstr "Entrance"
+msgstr "Inbound"
 
 msgid "Выход"
-msgstr "Exit"
+msgstr "Outbound"
 
 msgid "Задержка"
 msgstr "Latency"
@@ -457,34 +429,31 @@ msgid "всего соединений"
 msgstr "total connections"
 
 msgid "запуск"
-msgstr "launch"
+msgstr "Starting"
 
 msgid "поиск релиза"
-msgstr "search for release"
+msgstr "Looking up the release"
 
 msgid "чтение списка пакетов"
-msgstr "reading the package list"
+msgstr "Reading the package list"
 
 msgid "скачивание"
-msgstr "download"
+msgstr "Downloading packages"
 
 msgid "установка пакетов"
-msgstr "installing packages"
+msgstr "Installing packages"
 
 msgid "перезапуск служб"
-msgstr "restart services"
+msgstr "Restarting services"
 
 msgid "готово"
-msgstr "ready"
+msgstr "Done"
 
 msgid "Установлена"
 msgstr "Installed"
 
 msgid "ещё не проверялось"
-msgstr "not yet tested"
-
-msgid "ошибка проверки: "
-msgstr "verification error:"
+msgstr "not checked yet"
 
 msgid "есть обновление"
 msgstr "there is an update"
@@ -496,13 +465,7 @@ msgid "Последняя на GitHub"
 msgstr "Latest on GitHub"
 
 msgid "Проверено"
-msgstr "Verified"
-
-msgid "Что нового в "
-msgstr "What's new in"
-
-msgid "Идёт обновление: "
-msgstr "Update in progress:"
+msgstr "Last checked"
 
 msgid "Обновление до %s установлено"
 msgstr "Update to %s installed"
@@ -511,7 +474,7 @@ msgid "Обновление не удалось"
 msgstr "Update failed"
 
 msgid "Журнал"
-msgstr "Magazine"
+msgstr "Log"
 
 msgid "Обновить до %s"
 msgstr "Update to %s"
@@ -522,18 +485,12 @@ msgstr "Refresh"
 msgid "Hybrid Failover обновлён до %s. Страница перезагрузится."
 msgstr "Hybrid Failover has been updated to %s. The page will reload."
 
-msgid "Не удалось проверить: "
-msgstr "Failed to verify:"
-
 msgid ""
 "Установить Hybrid Failover %s? Службы будут перезапущены, связь с роутером "
 "может пропасть на несколько секунд."
 msgstr ""
 "Install Hybrid Failover %s? Services will restart and the router may be "
 "unreachable for a few seconds."
-
-msgid "Обновление не запущено: "
-msgstr "Update not running:"
 
 msgid "Hybrid Failover: обновление"
 msgstr "Hybrid Failover: Update"
@@ -553,9 +510,6 @@ msgstr "Check for updates"
 msgid "Готово"
 msgstr "Done"
 
-msgid "Ошибка: "
-msgstr "Error:"
-
 msgid "running"
 msgstr "running"
 
@@ -564,9 +518,6 @@ msgstr "stopped"
 
 msgid "Сохранено в pending-конфиг. Нажмите «Проверить» или «Применить»."
 msgstr "Saved in pending config. Click \"Check\" or \"Apply.\""
-
-msgid "Ошибка сохранения: "
-msgstr "Saving error:"
 
 msgid "Hybrid Failover Bot: JSON-конфиг"
 msgstr "Hybrid Failover Bot: JSON config"
@@ -676,9 +627,6 @@ msgstr "Manual switching is not available with the fastest policy."
 msgid "Подтверждение"
 msgstr "Confirm"
 
-msgid "Переключить selector "
-msgstr "Switch selector"
-
 msgid "Переключено"
 msgstr "Switched"
 
@@ -698,7 +646,7 @@ msgid "Экспорт журнала"
 msgstr "Export history"
 
 msgid "Графики задержек сброшены"
-msgstr "Delay charts have been reset"
+msgstr "Latency charts have been reset"
 
 msgid "Сбросить графики"
 msgstr "Reset charts"
@@ -728,7 +676,7 @@ msgid "следующее через"
 msgstr "next in"
 
 msgid "не удалось получить статус"
-msgstr "failed to fetch status"
+msgstr "Could not retrieve status"
 
 msgid "Hybrid Failover"
 msgstr "Hybrid Failover"
@@ -871,28 +819,28 @@ msgstr "OK"
 msgid "Проверка"
 msgstr "Validation"
 
-msgid "Russia inside"
-msgstr "Russia inside"
+msgid "В России"
+msgstr "Inside Russia"
 
-msgid "Russia outside"
-msgstr "Russia outside"
+msgid "За пределами России"
+msgstr "Outside Russia"
 
-msgid "Ukraine inside"
-msgstr "Ukraine inside"
+msgid "В Украине"
+msgstr "Inside Ukraine"
 
-msgid "Geoblock"
-msgstr "Geoblock"
+msgid "Геоблокировка"
+msgstr "Geo-blocking"
 
-msgid "Block"
-msgstr "Block"
+msgid "Блокировки"
+msgstr "Blocked sites"
 
-msgid "Porn"
-msgstr "Porn"
+msgid "Для взрослых"
+msgstr "Adult content"
 
-msgid "News"
+msgid "Новости"
 msgstr "News"
 
-msgid "Anime"
+msgid "Аниме"
 msgstr "Anime"
 
 msgid "YouTube"
@@ -925,8 +873,8 @@ msgstr "Twitter"
 msgid "Cloudflare"
 msgstr "Cloudflare"
 
-msgid "Cloudfront"
-msgstr "Cloudfront"
+msgid "CloudFront"
+msgstr "CloudFront"
 
 msgid "DigitalOcean"
 msgstr "DigitalOcean"
@@ -1365,10 +1313,10 @@ msgid "ТБ"
 msgstr "TB"
 
 msgid "с"
-msgstr "With"
+msgstr "s"
 
 msgid "Складывать каналы друг на друга"
-msgstr "Stack channels on top of each other"
+msgstr "Stack channel values on the chart"
 
 msgid "Стек"
 msgstr "Stack"
@@ -1521,10 +1469,10 @@ msgid "Маршрутизация неактивна"
 msgstr "Routing is inactive"
 
 msgid "Engine, nft или control API недоступны."
-msgstr "Engine, nft, or control APIs are not available."
+msgstr "The engine, nftables or the control API is unavailable."
 
 msgid "sing-box, nft или Clash API недоступны."
-msgstr "sing-box, nft, or Clash APIs are not available."
+msgstr "sing-box, nftables or the Clash API is unavailable."
 
 msgid "Настройки"
 msgstr "Settings"
@@ -1682,9 +1630,6 @@ msgstr "Link details"
 msgid "Вставьте ссылку. Несколько ссылок можно вставить сразу, каждую с новой строки."
 msgstr "Paste a link. You can paste several at once, one per line."
 
-msgid "Не похоже на ссылку канала: "
-msgstr "This does not look like a channel link: "
-
 msgid "Конфигурация Amnezia"
 msgstr "Amnezia config"
 
@@ -1712,15 +1657,6 @@ msgstr "Copy"
 msgid "Каналов пока нет. Вставьте ссылку ниже."
 msgstr "No channels yet. Paste a link below."
 
-msgid "Каналов: "
-msgstr "Channels: "
-
-msgid "на связи: "
-msgstr "up: "
-
-msgid "Выбрано: "
-msgstr "Selected: "
-
 msgid "Ничего не выбрано"
 msgstr "Nothing selected"
 
@@ -1732,9 +1668,6 @@ msgstr "Engine running"
 
 msgid "Движок остановлен"
 msgstr "Engine stopped"
-
-msgid "Сейчас через: "
-msgstr "Now via: "
 
 msgid "Ещё ▾"
 msgstr "More ▾"
@@ -1839,7 +1772,7 @@ msgid "Обычный DNS (UDP)"
 msgstr "Plain DNS (UDP)"
 
 msgid "Время жизни DNS-ответов, сек"
-msgstr "DNS answer TTL, s"
+msgstr "DNS response TTL (seconds)"
 
 msgid "Ссылки на подписки"
 msgstr "Subscription links"
@@ -1851,7 +1784,7 @@ msgid "вручную"
 msgstr "manually"
 
 msgid "Заменяются только каналы из подписки. Добавленные вручную остаются."
-msgstr "Only channels from the subscription are replaced. Channels added by hand stay."
+msgstr "Only subscription channels are replaced. Manually added channels are kept."
 
 msgid "Как часто обновлять списки сервисов"
 msgstr "Service list update interval"
@@ -1944,7 +1877,7 @@ msgid "Как заданы каналы"
 msgstr "Channel setup"
 
 msgid "Несколько ссылок, работает самая быстрая"
-msgstr "Several links, the fastest one is used"
+msgstr "Multiple links, use the fastest"
 
 msgid "Одна ссылка"
 msgstr "Single link"
@@ -2010,7 +1943,7 @@ msgid "Порог переключения, мс"
 msgstr "Switch threshold, ms"
 
 msgid "Канал меняется, только если другой быстрее хотя бы на столько. Так трафик не прыгает между почти равными каналами."
-msgstr "The channel changes only if another one is faster by at least this much, so traffic does not jump between nearly equal channels."
+msgstr "Switch only if another channel is faster by at least this many milliseconds. This avoids frequent switches between similar channels."
 
 msgid "Адрес для проверки"
 msgstr "Check URL"
@@ -2025,7 +1958,7 @@ msgid "Рвать соединения при смене канала"
 msgstr "Drop connections on channel switch"
 
 msgid "Открытые соединения сразу переходят на новый канал. Иначе они доживают на старом."
-msgstr "Open connections move to the new channel right away. Otherwise they finish on the old one."
+msgstr "Existing connections switch to the new channel immediately. Otherwise, they stay on the previous channel."
 
 msgid "Готовые списки сервисов"
 msgstr "Service lists"
@@ -2034,7 +1967,7 @@ msgid "Домены и адреса из выбранных списков по�
 msgstr "Domains and addresses from the selected lists go through this section."
 
 msgid "Свои домены"
-msgstr "Own domains"
+msgstr "Custom domains"
 
 msgid "Нет"
 msgstr "None"
@@ -2046,7 +1979,7 @@ msgid "Текстом"
 msgstr "As text"
 
 msgid "Свои IP и подсети"
-msgstr "Own IPs and subnets"
+msgstr "Custom IP addresses and subnets"
 
 msgid "IP и подсети"
 msgstr "IPs and subnets"
@@ -2070,10 +2003,10 @@ msgid "Файлы подсетей на роутере"
 msgstr "Subnet files on the router"
 
 msgid "Свой DNS для серверов секции"
-msgstr "Own DNS for section servers"
+msgstr "Custom DNS for servers in this section"
 
 msgid "Адреса серверов VPN будут определяться через указанный DNS."
-msgstr "VPN server addresses will be resolved through this DNS."
+msgstr "Use this DNS server to resolve VPN server addresses."
 
 msgid "Проверяю конфигурацию…"
 msgstr "Checking the config…"
@@ -2124,7 +2057,7 @@ msgid "Полная проверка"
 msgstr "Full check"
 
 msgid "Полная проверка смотрит движок, перехват трафика, DNS и конфигурацию сразу. Занимает до минуты."
-msgstr "The full check looks at the engine, traffic interception, DNS and the config at once. It takes up to a minute."
+msgstr "The full check tests the engine, traffic interception, DNS and configuration. It may take up to a minute."
 
 msgid "Отдельные проверки"
 msgstr "Individual checks"
@@ -2133,10 +2066,10 @@ msgid "Если полная проверка нашла проблему, зд�
 msgstr "If the full check found a problem, recheck one part here."
 
 msgid "Конфигурация"
-msgstr "Config"
+msgstr "Configuration"
 
 msgid "Собирает конфигурацию из настроек и проверяет, что движок её примет."
-msgstr "Builds the config from the settings and checks that the engine accepts it."
+msgstr "Builds the configuration from your settings and checks whether the engine accepts it."
 
 msgid "Перехват трафика"
 msgstr "Traffic interception"
@@ -2145,7 +2078,7 @@ msgid "Проверяет, что правила nftables, которые зав
 msgstr "Checks that the nftables rules that send traffic to the engine are in place."
 
 msgid "Проверяет, что домены из списков получают служебные адреса и пойдут в туннель."
-msgstr "Checks that domains from the lists get service addresses and will go through the tunnel."
+msgstr "Checks that domains on the lists receive FakeIP addresses and are routed through the tunnel."
 
 msgid "Резервная копия настроек"
 msgstr "Settings backup"
@@ -2186,9 +2119,6 @@ msgstr "Settings restored"
 msgid "Не удалось восстановить"
 msgstr "Could not restore"
 
-msgid "Установлена "
-msgstr "Installed "
-
 msgid "Идёт обновление"
 msgstr "Updating"
 
@@ -2197,9 +2127,6 @@ msgstr "Updates not checked yet"
 
 msgid "Не удалось проверить"
 msgstr "Check failed"
-
-msgid "Есть обновление до "
-msgstr "Update available: "
 
 msgid "Последняя версия"
 msgstr "Latest version"
@@ -2226,7 +2153,7 @@ msgid "Имя роутера"
 msgstr "Router name"
 
 msgid "Так роутер называется в уведомлениях и в панели бота. Пусто: имя хоста."
-msgstr "How the router is named in notifications and in the bot panel. Empty: the hostname."
+msgstr "Name shown in notifications and the bot panel. Leave blank to use the hostname."
 
 msgid "например, Дом"
 msgstr "for example, Home"
@@ -2247,7 +2174,7 @@ msgid "Скрипт службы Hybrid Failover"
 msgstr "Hybrid Failover service script"
 
 msgid "Таймаут проверок, сек"
-msgstr "Check timeout, s"
+msgstr "Check timeout (seconds)"
 
 msgid "Журнал бота"
 msgstr "Bot log"
@@ -2276,9 +2203,6 @@ msgstr "Saving bot settings…"
 msgid "Настройки бота сохранены, бот перезапущен."
 msgstr "Bot settings saved, bot restarted."
 
-msgid "Не сохранено: "
-msgstr "Not saved: "
-
 msgid "Скрыть"
 msgstr "Hide"
 
@@ -2295,7 +2219,7 @@ msgid "Сохранить настройки бота"
 msgstr "Save bot settings"
 
 msgid "Бот присылает уведомления о переключениях и позволяет управлять роутером из Telegram. Настройки бота сохраняются кнопкой вверху, автозапуск службы ниже кнопкой «Применить»."
-msgstr "The bot sends switch notifications and lets you manage the router from Telegram. Bot settings are saved with the button at the top, the service autostart below with “Apply”."
+msgstr "The bot sends channel switch notifications and lets you manage the router from Telegram. Use the button at the top to save bot settings. Click “Apply” below to change whether the service starts automatically."
 
 msgid "Бот"
 msgstr "Bot"
@@ -2307,7 +2231,7 @@ msgid "Уведомления"
 msgstr "Notifications"
 
 msgid "Что бот присылает администраторам сам."
-msgstr "What the bot sends to administrators on its own."
+msgstr "Choose which notifications administrators receive."
 
 msgid "Сообщать о переключениях каналов"
 msgstr "Report channel switches"
@@ -2316,10 +2240,10 @@ msgid "Например, когда основной VPN упал и трафи�
 msgstr "For example, when the main VPN went down and traffic moved to a backup."
 
 msgid "Не чаще чем раз в, сек"
-msgstr "At most once every, s"
+msgstr "Minimum notification interval (seconds)"
 
 msgid "Защита от потока сообщений, если канал часто моргает. Не меньше 10."
-msgstr "Prevents a flood of messages when a channel flaps. At least 10."
+msgstr "Limits notifications when a channel repeatedly goes down and comes back up. Minimum 10 seconds."
 
 msgid "Служба"
 msgstr "Service"
@@ -2346,7 +2270,7 @@ msgid "В режиме «Самый быстрый канал» канал вы�
 msgstr "In “Fastest channel” mode the channel is chosen automatically and cannot be switched by hand."
 
 msgid "Направить трафик секции «%s» через:"
-msgstr "Route traffic of section “%s” through:"
+msgstr "Route traffic for section “%s” through:"
 
 msgid "Проверки и данные"
 msgstr "Checks and data"
@@ -2369,9 +2293,6 @@ msgstr "Check now"
 msgid "Последние переключения"
 msgstr "Recent switches"
 
-msgid "Обновлено в "
-msgstr "Updated at "
-
 msgid "Страница обновляется каждые 5 секунд"
 msgstr "The page refreshes every 5 seconds"
 
@@ -2379,10 +2300,10 @@ msgid "Весь трафик через туннель"
 msgstr "All traffic through the tunnel"
 
 msgid "Весь трафик через Hybrid Failover, дальше по спискам"
-msgstr "All traffic through Hybrid Failover, then by lists"
+msgstr "Route all traffic through Hybrid Failover and apply service lists"
 
 msgid "Не трогать (DNS и трафик мимо)"
-msgstr "Leave alone (DNS and traffic bypass)"
+msgstr "Bypass Hybrid Failover for DNS and traffic"
 
 msgid "Всегда напрямую"
 msgstr "Always direct"
@@ -2391,10 +2312,10 @@ msgid "весь трафик через туннель"
 msgstr "all traffic through the tunnel"
 
 msgid "по спискам, включая обращения по IP"
-msgstr "by lists, including direct IP access"
+msgstr "apply service lists, including for direct IP connections"
 
 msgid "не трогать"
-msgstr "leave alone"
+msgstr "bypass Hybrid Failover"
 
 msgid "всегда напрямую"
 msgstr "always direct"
@@ -2412,13 +2333,13 @@ msgid "Что делаем"
 msgstr "Action"
 
 msgid "Часть правил взята из старых настроек секций («Устройства в обход», «Устройства целиком через туннель»). Как только здесь появится хоть одно правило, старые перестанут учитываться."
-msgstr "Some rules come from the old section settings (“Bypass devices”, “Devices fully through the tunnel”). As soon as one rule is added here, the old ones stop counting."
+msgstr "Some rules come from the legacy section settings (“Bypass devices” and “Devices fully through the tunnel”). Adding a rule here disables the legacy rules."
 
 msgid "Нет подключённых устройств без правила. Можно добавить строку вручную в таблице ниже."
-msgstr "No connected devices without a rule. You can add a row by hand in the table below."
+msgstr "All connected devices already have rules. You can add one manually below."
 
 msgid "Через какую секцию"
-msgstr "Through which section"
+msgstr "Routing section"
 
 msgid "Правило для %s добавлено. Нажмите «Применить» внизу страницы."
 msgstr "Rule for %s added. Click “Apply” at the bottom of the page."
@@ -2444,9 +2365,6 @@ msgstr "Name"
 msgid "Что делать"
 msgstr "Action"
 
-msgid "Правил: "
-msgstr "Rules: "
-
 msgid "Отдельные правила для устройств домашней сети. Например, приставку можно целиком пустить через туннель, а рабочий ноутбук оставить напрямую. После изменений нажмите «Применить» внизу страницы."
 msgstr "Separate rules for devices on your home network. For example, send a game console fully through the tunnel and keep a work laptop direct. After changes, click “Apply” at the bottom of the page."
 
@@ -2466,16 +2384,16 @@ msgid "Что действует сейчас"
 msgstr "In effect now"
 
 msgid "Так правила видит работающий движок. Несохранённые изменения здесь появятся после применения."
-msgstr "How the running engine sees the rules. Unsaved changes show up here after applying."
+msgstr "Rules currently used by the engine. Apply changes to update this list."
 
 msgid "Проверить сохранённую конфигурацию"
-msgstr "Check the saved config"
+msgstr "Check saved configuration"
 
 msgid "Изменения вступают в силу после «Сохранить и применить». Если после применения связь с роутером пропадёт, LuCI сам вернёт прошлые настройки."
 msgstr "Changes take effect after “Save and apply”. If the connection to the router drops after applying, LuCI restores the previous settings itself."
 
 msgid "Сохранённая конфигурация в порядке."
-msgstr "The saved config is OK."
+msgstr "The saved configuration is valid."
 
 msgid "Записываю изменения…"
 msgstr "Writing changes…"
@@ -2502,7 +2420,7 @@ msgid "Самый быстрый канал"
 msgstr "Fastest channel"
 
 msgid "выбор самого быстрого"
-msgstr "picking the fastest"
+msgstr "fastest channel"
 
 msgid "на основном VPN"
 msgstr "on the main VPN"
@@ -2543,9 +2461,6 @@ msgstr "connected"
 msgid "Каналов нет. Добавьте ссылки на странице «Маршрутизация»."
 msgstr "No channels. Add links on the Routing page."
 
-msgid "режим: "
-msgstr "mode: "
-
 msgid "Задержки по последней фоновой проверке. «Проверить сейчас» проверит все каналы заново."
 msgstr "Latency from the last background check. “Check now” checks all channels again."
 
@@ -2559,7 +2474,7 @@ msgid "Трафик всегда идёт через самый быстрый �
 msgstr "Traffic always goes through the fastest live channel."
 
 msgid "Всё работает"
-msgstr "All good"
+msgstr "All systems operational"
 
 msgid "Есть предупреждения"
 msgstr "Warnings"
@@ -2598,7 +2513,7 @@ msgid "Правила nftables, которые заворачивают траф
 msgstr "nftables rules that send traffic to the engine"
 
 msgid "Сейчас через"
-msgstr "Now via"
+msgstr "Active channel"
 
 msgid "Каналы на связи"
 msgstr "Channels up"
@@ -2633,9 +2548,6 @@ msgstr "VPN latency"
 msgid "Проверен"
 msgstr "Checked"
 
-msgid "каждые "
-msgstr "every "
-
 msgid "Порог переключения"
 msgstr "Switch threshold"
 
@@ -2652,7 +2564,7 @@ msgid "Динамика"
 msgstr "Trend"
 
 msgid "возврат на резерв после перезапуска"
-msgstr "back to backup after restart"
+msgstr "switched back to a backup after restart"
 
 msgid "основной VPN перестал отвечать"
 msgstr "main VPN stopped responding"
@@ -2697,58 +2609,52 @@ msgid "Правила перехвата трафика (nftables) не найд
 msgstr "Traffic interception rules (nftables) not found"
 
 msgid "DNS отдаёт fake-IP, домены из списков пойдут в туннель"
-msgstr "DNS returns fake-IP, domains from the lists will go through the tunnel"
+msgstr "DNS returns FakeIP addresses. Domains on the lists will use the tunnel."
 
 msgid "DNS не отдаёт fake-IP, домены из списков могут идти мимо туннеля"
-msgstr "DNS does not return fake-IP, domains from the lists may bypass the tunnel"
-
-msgid "Активный канал: "
-msgstr "Active channel: "
+msgstr "DNS is not returning FakeIP addresses. Domains on the lists may bypass the tunnel."
 
 msgid "по быстрым каналам"
-msgstr "over the fast channels"
+msgstr "distributed across fast channels"
 
 msgid "Делить по каналам"
-msgstr "Share by channels"
+msgstr "Distribute across channels"
 
 msgid "Привяжите списки сервисов к своим каналам, чтобы тяжелый трафик не шел через один туннель. Список без привязки идет через пул секции, как раньше: самый быстрый живой канал. «Делить по каналам» закрепляет каждый сайт за одним из живых каналов: быстрые получают больше сайтов, а канал намного медленнее лучшего новых сайтов не получает. Видео YouTube, Instagram и Telegram делится по серверам, один ролик целиком идет через один канал. Если выбранный канал упал, список временно уходит туда, что указано в колонке «Если канал упал»."
-msgstr "Bind service lists to your channels so heavy traffic does not all go through one tunnel. A list without a binding goes through the section pool as before: the fastest live channel. “Share by channels” pins each site to one of the live channels: faster channels get more sites, and a channel much slower than the best one gets no new sites. YouTube, Instagram and Telegram video is split by server, one video goes through one channel. If the chosen channel is down, the list temporarily goes where the “If the channel is down” column says."
+msgstr "Assign service lists to channels to spread traffic across tunnels. Unassigned lists use the fastest available channel in the section pool. “Distribute across channels” keeps each site on one channel. Faster channels get more sites. Channels much slower than the fastest get no new sites. YouTube, Instagram and Telegram traffic is distributed by server so that each video stays on one channel. If a channel fails, the “If the channel is down” setting determines where traffic goes."
 
 msgid "Статус подписок недоступен: обновите core."
-msgstr "Subscription status is unavailable: update the core."
+msgstr "Subscription status is unavailable. Update the core package."
 
 msgid "Подписок нет."
 msgstr "No subscriptions."
 
-msgid "Нет своего сервера? "
-msgstr "No server of your own? "
-
 msgid "PulseVPN выдаёт ссылку подписки"
-msgstr "PulseVPN hands out a subscription link"
+msgstr "PulseVPN provides a subscription link"
 
 msgid "роутер читает её как есть."
-msgstr "the router reads it as it is."
+msgstr "which the router can use directly."
 
 msgid "Ещё не обновлялись: нажмите «Обновить подписки»."
-msgstr "Not refreshed yet: press \"Refresh subscriptions\"."
+msgstr "Click “Update subscriptions” to fetch your servers."
 
 msgid "серверов: %d"
 msgstr "servers: %d"
 
 msgid "закончилась %s"
-msgstr "ended on %s"
+msgstr "expired on %s"
 
 msgid "до %s (%d дн.)"
-msgstr "until %s (%d days)"
+msgstr "expires on %s (%d days left)"
 
 msgid "Продлить или спросить"
-msgstr "Renew or ask"
+msgstr "Renew or contact support"
 
 msgid "Последнее обновление не удалось: %s"
-msgstr "The last refresh failed: %s"
+msgstr "Last update failed: %s"
 
 msgid "Обновлено: %s"
-msgstr "Refreshed: %s"
+msgstr "Last updated: %s"
 
 msgid "Каналы из подписки появляются в списке каналов основной секции, с названиями серверов из подписки."
 msgstr "Channels from the subscription appear in the main section's channel list, named after the subscription's servers."
@@ -2769,13 +2675,13 @@ msgid "подключается одной ссылкой на вкладке «
 msgstr "connects with one link on the Subscriptions tab."
 
 msgid "Сюда уходят все запросы, которые не попали в списки и не получили fakeip-адрес."
-msgstr "Every query that matched no list and got no fakeip address goes here."
+msgstr "Handles requests for domains outside the lists that were not assigned a FakeIP address."
 
 msgid "Как спрашивать upstream"
-msgstr "How to reach the upstream"
+msgstr "Upstream DNS route"
 
 msgid "через WAN и через активный канал сразу, берётся первый ответ"
-msgstr "over the WAN and through the active channel at once, first answer wins"
+msgstr "WAN and active channel in parallel, use the first reply"
 
 msgid "только напрямую через WAN"
 msgstr "over the WAN only"
@@ -2784,7 +2690,178 @@ msgid "только через активный канал"
 msgstr "through the active channel only"
 
 msgid "Если провайдер временами режет UDP/53, сайты вне списков перестают открываться. Запрос через канал идёт по TCP и этого не боится."
-msgstr "When the provider drops UDP/53 now and then, sites outside the lists stop opening. The query through the channel travels over TCP and is not affected."
+msgstr "If your ISP occasionally drops DNS requests on UDP port 53, sites outside the lists may fail to load. Queries through the channel use TCP instead."
 
 msgid "Вручную настройте пересылку на 127.0.0.42#16053. Настройки dnsmasq, DHCP и IPv6 в LAN останутся как есть, в том числе при остановке службы."
 msgstr "Forward DNS to 127.0.0.42#16053 manually. The service leaves dnsmasq, DHCP and LAN IPv6 settings unchanged, even when stopped."
+
+msgid "Не сохранено: %s"
+msgstr "Could not save changes: %s"
+
+msgid "Правил: %d"
+msgstr "Rules: %d"
+
+msgid "Секция выключена. Включите её перед переключением каналов."
+msgstr "Enable this section before switching channels."
+
+msgid "Каналы выключенной секции не проверяются и не учитываются как недоступные."
+msgstr "Channels in a disabled section are not checked or counted as unavailable."
+
+msgid "Сейчас через: %s"
+msgstr "Active channel: %s"
+
+msgid "Обновлено в %s"
+msgstr "Updated at %s"
+
+msgid "DNS (fake-IP)"
+msgstr "DNS (FakeIP)"
+
+msgid "Добавлено каналов: %d; исключено по словам: %d"
+msgstr "Channels added: %d. Excluded by keyword: %d."
+
+msgid "Не похоже на ссылку канала: %s"
+msgstr "Invalid channel link: %s"
+
+msgid "Каналов: %d"
+msgstr "Channels: %d"
+
+msgid "на связи: %d"
+msgstr "online: %d"
+
+msgid "Выбрано: %d"
+msgstr "Selected: %d"
+
+msgid "Каналы (%d) перенесены в режим «%s»."
+msgstr "Moved %d channels to “%s” mode."
+
+msgid "Укажите полный адрес подписки с http:// или https://"
+msgstr "Enter the full subscription URL starting with http:// or https://"
+
+msgid "Каналы из подписки добавляются в основную секцию. Для VPN включите резервные каналы. Для работы только через подписку выберите «Через прокси-каналы» и «Несколько ссылок, работает самая быстрая»."
+msgstr "Subscription channels are added to the main section. For a VPN, enable backup channels. To use only subscription channels, select “Proxy channels” and “Multiple links, use the fastest”."
+
+msgid "Исключить серверы по словам"
+msgstr "Exclude servers by keyword"
+
+msgid "Например: Россия"
+msgstr "For example, Russia"
+
+msgid "Сервер не добавляется, если его название содержит хотя бы одно из этих слов или фраз. Регистр не учитывается. Фильтр применяется при обновлении подписки; каналы, добавленные вручную, остаются. Если исключены все серверы, текущие каналы сохраняются и появляется ошибка."
+msgstr "Servers whose names contain any of these words or phrases are skipped. Matching ignores case. The filter runs when subscriptions are updated and leaves manually added channels unchanged. If all servers are excluded, you’ll see an error and your current channels will be kept."
+
+msgid "Клиент подписки (User-Agent)"
+msgstr "Subscription client (User-Agent)"
+
+msgid "Автоматический подбор"
+msgstr "Select automatically"
+
+msgid "ID устройства (HWID)"
+msgstr "Device ID (HWID)"
+
+msgid "Автоматически, постоянный ID роутера"
+msgstr "Use the router’s persistent ID"
+
+msgid "Операционная система клиента"
+msgstr "Client operating system"
+
+msgid "Версия ОС клиента"
+msgstr "Client OS version"
+
+msgid "Версия ядра роутера"
+msgstr "Router kernel version"
+
+msgid "Модель устройства клиента"
+msgstr "Client device model"
+
+msgid "Модель роутера"
+msgstr "Router model"
+
+msgid "Значение должно занимать одну строку"
+msgstr "Enter a single line of text"
+
+msgid "Для всех ссылок подписок. Свой User-Agent отключает автоматический подбор."
+msgstr "Applies to all subscription URLs. A custom User-Agent disables automatic selection."
+
+msgid "Если подписка привязана к приложению, укажите его ID и параметры клиента. Пустые поля заполняются данными роутера."
+msgstr "If the subscription is tied to an app, enter its ID and client details. Blank fields use the router’s details."
+
+msgid "Если все каналы недоступны, пускать напрямую"
+msgstr "Use a direct connection if all channels are down"
+
+msgid "Пока ни один канал не проходит проверку, трафик из списков этой секции идёт через провайдера, а не обрывается. Как только канал оживает, трафик возвращается в туннель. Списки с привязкой «Не пускать» остаются заблокированными."
+msgstr "If all channels fail their checks, traffic matching this section’s lists goes directly through your ISP until a channel recovers. Lists set to “Block” remain blocked."
+
+msgid "Установлена %s"
+msgstr "Installed version: %s"
+
+msgid "Есть обновление до %s"
+msgstr "Update available: %s"
+
+msgid "Что нового в %s"
+msgstr "What’s new in %s"
+
+msgid "Не удалось проверить: %s"
+msgstr "Update check failed: %s"
+
+msgid "Обновление не запущено: %s"
+msgstr "Could not start the update: %s"
+
+msgid "режим: %s"
+msgstr "mode: %s"
+
+msgid "Секция выключена"
+msgstr "Section disabled"
+
+msgid "Правила и каналы этой секции не применяются. Включите её в разделе «Маршрутизация»."
+msgstr "This section’s rules and channels are inactive. Enable the section on the Routing tab."
+
+msgid "Движок и маршрутизация работают"
+msgstr "Engine and routing are working"
+
+msgid "Перехват трафика и DNS работают. Маршрут зависит от правил секции и выбранного канала."
+msgstr "Traffic interception and DNS are working. The section rules and the selected channel determine the route."
+
+msgid "Сервис запущен, но есть проблемы. Подробности ниже."
+msgstr "The service is running with some issues. See the details below."
+
+msgid "Правила и каналы этой секции не применяются."
+msgstr "This section’s rules and channels are inactive."
+
+msgid "каждые %s"
+msgstr "every %s"
+
+msgid "Активный канал: %s"
+msgstr "Active channel: %s"
+
+msgid "Комментарий"
+msgstr "Comment"
+
+msgid "Нет данных о задержке. Запустите проверку каналов."
+msgstr "No latency data. Run a channel check."
+
+msgid "Нет интерфейса AWG"
+msgstr "AWG interface not found"
+
+msgid "Рукопожатие AWG не выполнено"
+msgstr "No AWG handshake"
+
+msgid "Рукопожатие AWG выполнено, но проверка HTTP не прошла"
+msgstr "AWG handshake succeeded, but the HTTP check failed"
+
+msgid "Устаревшее рукопожатие AWG (%s)"
+msgstr "Last AWG handshake is stale (%s)"
+
+msgid "Интервал обновления"
+msgstr "Refresh interval"
+
+msgid "Проверка DNS пройдена"
+msgstr "DNS check passed"
+
+msgid "Подписки обновлены"
+msgstr "Subscriptions updated"
+
+msgid "Списки сервисов обновлены"
+msgstr "Service lists updated"
+
+msgid "Настройки восстановлены из %s"
+msgstr "Settings restored from %s"

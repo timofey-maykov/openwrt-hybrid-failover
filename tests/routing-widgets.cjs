@@ -20,10 +20,12 @@ const context = {
  }
 };
 vm.createContext(context);
+vm.runInContext("String.prototype.format = function(n) { return this.replace('%d', n); };", context);
 vm.runInContext(source.slice(source.indexOf('var ChipsWidget ='), source.indexOf('var CBIChips =')), context);
 const stored = ['youtube'];
 const widget = new context.ChipsWidget(stored, { youtube: 'YouTube', telegram: 'Telegram' }, {});
 widget.render();
+assert.equal(widget.countEl.textContent, 'Выбрано: 1');
 const click = key => widget.chips[key].attrs.click({ preventDefault() {} });
 click('telegram');
 assert.deepEqual(stored, ['youtube'], 'click must not mutate LuCI cfgvalue or saving skips the write');

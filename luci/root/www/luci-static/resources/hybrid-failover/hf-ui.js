@@ -106,7 +106,6 @@ var HF_CSS = [
 	'.hf-mon-switch { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 16px; }',
 	'.hf-mon-switch label { font-size: 12px; display: block; margin-bottom: 4px; }',
 	'.hf-mon-switch select { min-width: 200px; }',
-	'.hf-mon-flow { font-size: 12px; opacity: .85; padding: 8px 12px; background: rgba(127,127,127,.08); border-radius: 6px; margin-bottom: 12px; font-family: ui-monospace, monospace; }',
 	'.hf-mon-stepper { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }',
 	'.hf-mon-stepper .hf-step-result { flex: 1 1 100%; font-size: 12px; padding: 10px; border-radius: 6px; background: var(--cbi-section-background-color, rgba(127,127,127,.06)); max-height: 160px; overflow: auto; white-space: pre-wrap; }',
 	'.hf-mon-modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; }',
@@ -635,27 +634,42 @@ function activeOutboundTag(data, section) {
 }
 
 function activeOutboundDisplay(data, section) {
-	var tag = activeOutboundTag(data, section);
-	if (!tag)
-		return '';
-	if (data && data.channels) {
-		for (var i = 0; i < data.channels.length; i++) {
-			if (data.channels[i].name === tag && data.channels[i].display)
-				return data.channels[i].display;
-		}
+	return tagTitle(activeOutboundTag(data, section), data);
+}
+
+// Only translate known status messages. Preserve raw diagnostics and user names.
+function statusMessage(detail) {
+	switch (detail) {
+	case 'fakeip: ok': return _('Проверка DNS пройдена');
+	case 'nft: ok': return _('Правила перехвата трафика (nftables) на месте');
+	case 'subscription-refresh completed': return _('Подписки обновлены');
+	case 'list-update completed': return _('Списки сервисов обновлены');
+	case 'native engine not running':
+	case 'engine not running': return _('Движок остановлен');
+	case 'no delay data (run channel probe)': return _('Нет данных о задержке. Запустите проверку каналов.');
+	case 'unavailable': return _('недоступен');
+	case 'probe failed': return _('Проверка не пройдена');
+	case 'нет интерфейса AWG': return _('Нет интерфейса AWG');
+	case 'нет handshake': return _('Рукопожатие AWG не выполнено');
+	case 'handshake есть, HTTP urltest не проходит': return _('Рукопожатие AWG выполнено, но проверка HTTP не прошла');
 	}
-	return tag;
+	if (typeof detail !== 'string')
+		return detail;
+	if (detail.indexOf('restored from ') === 0)
+		return _('Настройки восстановлены из %s').format(detail.slice('restored from '.length));
+	var stale = /^handshake устарел \(([^()]+)\)$/.exec(detail);
+	return stale ? _('Устаревшее рукопожатие AWG (%s)').format(stale[1]) : detail;
 }
 
 function visibleErrors(data) {
 	if (!data || !Array.isArray(data.errors))
 		return [];
 	if (!isNativeEngine(data))
-		return data.errors;
+		return data.errors.map(statusMessage);
 	return data.errors.filter(function(e) {
 		var s = String(e);
 		return s.indexOf('clash') === -1 && s.indexOf('9090') === -1 && s.indexOf('channels:') === -1;
-	});
+	}).map(statusMessage);
 }
 
 function sectionDisabled(data, section) {
@@ -817,9 +831,9 @@ function buildChannelOverviewCard(ch, probed, ctrl, data) {
 		E('div', { 'class': 'hf-ent-channel-card__meta' }, metaParts.join(' · ') || '-')
 	];
 	if (kind === 'primary' && ctrl && ctrl.last_error && ctrl.primary_ok === false)
-		body.push(E('div', { 'class': 'hf-ent-channel-card__err' }, ctrl.last_error));
+		body.push(E('div', { 'class': 'hf-ent-channel-card__err' }, statusMessage(ctrl.last_error)));
 	else if (ch.detail && alive !== 'up')
-		body.push(E('div', { 'class': 'hf-ent-channel-card__err', 'style': alive === 'unknown' ? 'color:var(--hf-warn);' : '' }, ch.detail));
+		body.push(E('div', { 'class': 'hf-ent-channel-card__err', 'style': alive === 'unknown' ? 'color:var(--hf-warn);' : '' }, statusMessage(ch.detail)));
 	return E('div', { 'class': cardCls }, body);
 }
 
@@ -857,7 +871,7 @@ function buildChannelsOverview(channels, data, probed, opts) {
 	if (reserveSummary)
 		summaryParts.push(reserveSummary);
 	if (ctrl && ctrl.mode)
-		summaryParts.push(_('режим: ') + modeName(ctrl.mode));
+		summaryParts.push(_('режим: %s').format(modeName(ctrl.mode)));
 
 	var grid = E('div', { 'class': 'hf-ent-channel-grid' });
 	for (var p = 0; p < primary.length; p++)
@@ -1117,7 +1131,7 @@ function buildStatusHero(data, opts) {
 		main.appendChild(E('div', { 'class': 'hf-ent-hero__sub', 'style': 'margin-top:8px;color:var(--hf-bad);' }, errs.join(' · ')));
 	if (opts.primaryError)
 		main.appendChild(E('div', { 'class': 'hf-ent-hero__sub', 'style': 'margin-top:6px;color:var(--hf-bad);' },
-			_('Основной VPN') + ': ' + opts.primaryError));
+			_('Основной VPN') + ': ' + statusMessage(opts.primaryError)));
 	return E('div', { 'class': heroCls }, [main]);
 }
 
@@ -1199,7 +1213,7 @@ function buildSummaryBanner(data, opts) {
 		children.push(E('div', { 'style': 'margin-top:8px;color:#c0392b;' }, visibleErrors(data).join(' · ')));
 	var ctrlErr = opts.primaryError;
 	if (ctrlErr)
-		children.push(E('div', { 'style': 'margin-top:6px;color:#c0392b;' }, _('Primary') + ': ' + ctrlErr));
+		children.push(E('div', { 'style': 'margin-top:6px;color:#c0392b;' }, _('Основной VPN') + ': ' + statusMessage(ctrlErr)));
 	var links = E('div', { 'class': 'hf-mon-banner__links' }, [
 		E('a', { 'href': L.url('admin/services/hybrid-failover/diagnostics') }, _('Диагностика')),
 		E('a', { 'href': L.url('admin/services/hybrid-failover/routing') }, _('Настройки')),
@@ -1249,15 +1263,6 @@ function buildMetricCards(data, section) {
 	return E('div', { 'class': 'hf-stats' }, stats);
 }
 
-function buildOutageFlowDiagram(mode) {
-	if (mode !== 'primary' && mode !== 'backup')
-		return '';
-	var activeOnPrimary = mode === 'primary';
-	return E('div', { 'class': 'hf-mon-flow' },
-		'[Primary VPN] ──fail──► [URLTest резервы] ──recover──► [Primary VPN]\n' +
-		(activeOnPrimary ? '     ▲ active (primary)' : '                    ▲ active (backup)'));
-}
-
 function buildControllerTable(controllers, sectionFilter, dryRun) {
 	if (!controllers || !controllers.length)
 		return '';
@@ -1279,14 +1284,14 @@ function buildControllerTable(controllers, sectionFilter, dryRun) {
 		if (c.last_probe_at)
 			probeInfo.push(formatRelativeTime(c.last_probe_at));
 		if (c.last_error)
-			probeInfo.push(c.last_error);
+			probeInfo.push(statusMessage(c.last_error));
 		tbody.appendChild(E('tr', {}, [
 			E('td', {}, c.section || '-'),
 			E('td', {}, c.policy || '-'),
 			E('td', {}, c.mode || '-'),
 			E('td', {}, E('span', { 'class': 'hf-mon-tag' }, c.active || '-')),
 			E('td', {}, primaryProbeBadge(c)),
-			E('td', { 'title': c.last_error || '' }, probeInfo.join(' · ') || '-'),
+			E('td', { 'title': statusMessage(c.last_error) || '' }, probeInfo.join(' · ') || '-'),
 			E('td', {}, streakChip(c.fail_streak, 2, _('сбоев')) + ' · ' + streakChip(c.recover_streak, 2, _('успехов')))
 		]));
 	}
@@ -1339,11 +1344,11 @@ function buildFailoverPanels(data, sectionFilter) {
 		if (ctrl.last_probe_at)
 			checkRows.push([_('Проверен'), formatRelativeTime(ctrl.last_probe_at)]);
 		if (ctrl.last_error)
-			checkRows.push([_('Ошибка'), E('span', { 'style': 'color:var(--hf-bad);' }, ctrl.last_error)]);
+			checkRows.push([_('Ошибка'), E('span', { 'style': 'color:var(--hf-bad);' }, statusMessage(ctrl.last_error))]);
 	}
 	if (fo) {
 		if (fo.check_interval)
-			checkRows.push([_('Проверка каналов'), _('каждые ') + fo.check_interval]);
+			checkRows.push([_('Проверка каналов'), _('каждые %s').format(fo.check_interval)]);
 		if (fo.tolerance)
 			checkRows.push([_('Порог переключения'), fo.tolerance + ' ' + _('мс')]);
 		if (fo.idle_timeout)
@@ -1390,7 +1395,7 @@ function buildChannelsTable(channels, probed, serverDelayData, nativeEngine, dat
 		var ch = channels[i];
 		var statusCell = channelStatusBadge(ch, probed, ctrl, data);
 		if (ch.detail && channelAliveState(ch, probed, ctrl, data) !== 'up')
-			statusCell = E('div', {}, [ statusCell, E('div', { 'style': 'font-size:11px;opacity:.75;margin-top:2px;' }, ch.detail) ]);
+			statusCell = E('div', {}, [ statusCell, E('div', { 'style': 'font-size:11px;opacity:.75;margin-top:2px;' }, statusMessage(ch.detail)) ]);
 		tbody.appendChild(E('tr', { 'class': ch.selected ? 'hf-mon-row--active' : '' }, [
 			E('td', {}, statusCell),
 			E('td', {}, channelLabelNode(ch)),
@@ -1556,7 +1561,7 @@ function parseChecklist(data) {
 		});
 	}
 	if (d.ok === true || d.ok === false)
-		items.push({ ok: !!d.ok, text: d.message || (d.ok ? _('Проверка пройдена') : _('Проверка не пройдена')) });
+		items.push({ ok: !!d.ok, text: statusMessage(d.message) || (d.ok ? _('Проверка пройдена') : _('Проверка не пройдена')) });
 	if (d.engine_running != null || d.singbox_running != null) {
 		var run = d.engine_running != null ? d.engine_running : d.singbox_running;
 		items.push({ ok: !!run, text: run ? _('Движок работает') : _('Движок остановлен') });
@@ -1568,9 +1573,9 @@ function parseChecklist(data) {
 	if (!isNativeEngine(d) && d.clash_ok != null)
 		items.push({ ok: !!d.clash_ok, text: 'Clash API: ' + (d.clash_ok ? _('в порядке') : _('недоступен')) });
 	if (d.active_outbound)
-		items.push({ ok: true, text: _('Активный канал: ') + tagTitle(d.active_outbound, d) });
+		items.push({ ok: true, text: _('Активный канал: %s').format(tagTitle(d.active_outbound, d)) });
 	if (d.errors && Array.isArray(d.errors))
-		d.errors.forEach(function(e) { items.push({ ok: false, text: String(e) }); });
+		d.errors.forEach(function(e) { items.push({ ok: false, text: statusMessage(String(e)) }); });
 	return items;
 }
 
@@ -1586,7 +1591,9 @@ function renderChecklist(items) {
 }
 
 function notifyRpcResult(title, res) {
-	var text = (res && res.output) ? res.output :
+	var message = res && res.ok && res.data && res.data.ok && res.data.message;
+	var text = message ? statusMessage(message) :
+		(res && res.output) ? res.output :
 		(res && res.ok === false) ? _('Ошибка') :
 		(res && res.data) ? JSON.stringify(res.data, null, 2) :
 		_('Готово');
@@ -1659,6 +1666,7 @@ return baseclass.extend({
 	buildControllerTable: buildControllerTable,
 	sectionOptions: sectionOptions,
 	showModal: showModal,
+	statusMessage: statusMessage,
 	parseChecklist: parseChecklist,
 	renderChecklist: renderChecklist,
 	notifyRpcResult: notifyRpcResult,

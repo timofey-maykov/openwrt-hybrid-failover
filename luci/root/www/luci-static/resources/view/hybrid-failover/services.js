@@ -10,10 +10,10 @@ var PKG = 'hybrid-failover';
 var callListRoutes = rpc.declare({ object: 'hybrid-failover', method: 'list_routes' });
 
 var LIST_TITLES = {
-	russia_inside: 'Russia inside', russia_outside: 'Russia outside', ukraine_inside: 'Ukraine inside',
-	geoblock: 'Geoblock', block: 'Block', porn: 'Porn', news: 'News', anime: 'Anime', youtube: 'YouTube',
+	russia_inside: _('В России'), russia_outside: _('За пределами России'), ukraine_inside: _('В Украине'),
+	geoblock: _('Геоблокировка'), block: _('Блокировки'), porn: _('Для взрослых'), news: _('Новости'), anime: _('Аниме'), youtube: 'YouTube',
 	hdrezka: 'HDRezka', tiktok: 'TikTok', google_ai: 'Google AI', google_play: 'Google Play', hodca: 'Hodca',
-	discord: 'Discord', meta: 'Meta', twitter: 'Twitter', cloudflare: 'Cloudflare', cloudfront: 'Cloudfront',
+	discord: 'Discord', meta: 'Meta', twitter: 'Twitter', cloudflare: 'Cloudflare', cloudfront: _('CloudFront'),
 	digitalocean: 'DigitalOcean', hetzner: 'Hetzner', ovh: 'OVH', telegram: 'Telegram', roblox: 'Roblox',
 	netflix: 'Netflix', rocketleague: 'Rocket League'
 };
@@ -77,7 +77,7 @@ function weightDots(w) {
 }
 
 function fmtBytes(v) {
-	var u = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'], i = 0;
+	var u = [_('Б'), _('КБ'), _('МБ'), _('ГБ'), _('ТБ')], i = 0;
 	while (v >= 1024 && i < u.length - 1) {
 		v /= 1024;
 		i++;

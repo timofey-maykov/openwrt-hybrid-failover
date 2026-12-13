@@ -56,7 +56,7 @@ function subscriptionStatusNode(st) {
 		box.appendChild(E('div', {}, _('Подписок нет.')));
 		if (st.partner_url)
 			box.appendChild(E('div', { 'style': 'margin-top:6px' }, [
-				_('Нет своего сервера? '),
+				_('Нет своего сервера?'), ' ',
 				E('a', { 'href': st.partner_url, 'target': '_blank', 'rel': 'noopener' }, _('PulseVPN выдаёт ссылку подписки')),
 				', ', _('роутер читает её как есть.')
 			]));
@@ -272,7 +272,7 @@ var ChannelListWidget = ui.AbstractElement.extend({
 			if (!l || self.values.indexOf(l) >= 0)
 				return;
 			if (!/^[a-z0-9+.-]+:\/\//i.test(l)) {
-				ui.addNotification(null, E('p', {}, _('Не похоже на ссылку канала: ') + l.slice(0, 60)), 'warning');
+				ui.addNotification(null, E('p', {}, _('Не похоже на ссылку канала: %s').format(l.slice(0, 60))), 'warning');
 				return;
 			}
 			self.values.push(l);
@@ -427,9 +427,9 @@ var ChannelListWidget = ui.AbstractElement.extend({
 			if (ch && ch.available !== false && ch.delay_ms > 0)
 				up++;
 		});
-		var text = n ? (_('Каналов: ') + n) : '';
+		var text = n ? _('Каналов: %d').format(n) : '';
 		if (n && this.options.live && this.options.live.length)
-			text += ', ' + _('на связи: ') + up;
+			text += ', ' + _('на связи: %d').format(up);
 		if (n > 1 && this.options.orderHint)
 			text += '. ' + this.options.orderHint;
 		this.summaryEl.textContent = text;
@@ -489,7 +489,7 @@ var ChipsWidget = ui.AbstractElement.extend({
 	},
 
 	updateCount: function() {
-		this.countEl.textContent = this.values.length ? (_('Выбрано: ') + this.values.length) : _('Ничего не выбрано');
+		this.countEl.textContent = this.values.length ? _('Выбрано: %d').format(this.values.length) : _('Ничего не выбрано');
 	},
 
 	getValue: function() {
@@ -579,14 +579,14 @@ function formatStepOutput(res) {
 }
 
 var COMMUNITY_LISTS = {
-	russia_inside: _('Russia inside'),
-	russia_outside: _('Russia outside'),
-	ukraine_inside: _('Ukraine inside'),
-	geoblock: _('Geoblock'),
-	block: _('Block'),
-	porn: _('Porn'),
-	news: _('News'),
-	anime: _('Anime'),
+	russia_inside: _('В России'),
+	russia_outside: _('За пределами России'),
+	ukraine_inside: _('В Украине'),
+	geoblock: _('Геоблокировка'),
+	block: _('Блокировки'),
+	porn: _('Для взрослых'),
+	news: _('Новости'),
+	anime: _('Аниме'),
 	youtube: _('YouTube'),
 	hdrezka: _('HDRezka'),
 	tiktok: _('TikTok'),
@@ -597,7 +597,7 @@ var COMMUNITY_LISTS = {
 	meta: _('Meta'),
 	twitter: _('Twitter'),
 	cloudflare: _('Cloudflare'),
-	cloudfront: _('Cloudfront'),
+	cloudfront: _('CloudFront'),
 	digitalocean: _('DigitalOcean'),
 	hetzner: _('Hetzner'),
 	ovh: _('OVH'),
@@ -644,7 +644,7 @@ return view.extend({
 			if (tag) {
 				var active = null;
 				(data.channels || []).forEach(function(c) { if (c.name === tag) active = c; });
-				pills.push(hfui.pill(_('Сейчас через: ') + hfui.tagTitle(tag, data, names) +
+				pills.push(hfui.pill(_('Сейчас через: %s').format(hfui.tagTitle(tag, data, names)) +
 					(active && active.delay_ms > 0 ? ' · ' + Math.round(active.delay_ms) + ' ' + _('мс') : ''), 'plain'));
 			}
 			if (data.meta && data.meta.core_version)
@@ -1061,7 +1061,7 @@ return view.extend({
 
 		o = s.taboption('what', form.TextValue, 'user_subnets_text', _('IP и подсети'));
 		o.rows = 10;
-		o.placeholder = '103.21.244.0/22\n8.8.8.8\n// комментарии через //';
+		o.placeholder = '103.21.244.0/22\n8.8.8.8\n// ' + _('Комментарий');
 		o.depends('user_subnet_list_type', 'text');
 
 		o = s.taboption('what', form.DynamicList, 'fully_routed_ips', _('Устройства целиком через туннель'));

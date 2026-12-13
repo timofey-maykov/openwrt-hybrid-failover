@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Compile luci/po/*.po → luci/i18n/*.lmo (requires po2lmo from OpenWrt luci-base).
+# Compile Hybrid Failover and Curfew LuCI catalogs (requires po2lmo from OpenWrt luci-base).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PO2LMO="${PO2LMO:-}"
 CACHE="$ROOT_DIR/.cache/luci-po2lmo"
-OUT_DIR="$ROOT_DIR/luci/i18n"
 
 if [[ -z "$PO2LMO" ]]; then
 	if command -v po2lmo >/dev/null 2>&1; then
@@ -25,22 +24,22 @@ if [[ -z "$PO2LMO" ]]; then
 	fi
 fi
 
-mkdir -p "$OUT_DIR"
 compile_one() {
-	local lang="$1"
-	local po="$ROOT_DIR/luci/po/$lang/hybrid-failover.po"
-	local lmo="$OUT_DIR/hybrid-failover.$lang.lmo"
-	[[ -f "$po" ]] || { echo "missing $po" >&2; return 1; }
+	local project="$1" name="$2" lang="$3"
+	local po="$ROOT_DIR/$project/po/$lang/$name.po"
+	local lmo="$ROOT_DIR/$project/i18n/$name.$lang.lmo"
+	mkdir -p "$ROOT_DIR/$project/i18n"
 	"$PO2LMO" "$po" "$lmo"
 	if [[ -s "$lmo" ]]; then
 		echo "wrote $lmo"
-		return 0
+	elif [[ "$lang" != ru ]]; then
+		echo "Empty catalog: $po" >&2
+		exit 1
 	fi
-	rm -f "$lmo"
-	echo "skip $lang: no differing translations (source strings used)" >&2
-	return 0
 }
 
-compile_one en
-compile_one ru || true
-compile_one zh-cn
+for lang in en zh-cn; do
+	compile_one luci hybrid-failover "$lang"
+	compile_one luci-curfew curfew "$lang"
+done
+compile_one luci hybrid-failover ru

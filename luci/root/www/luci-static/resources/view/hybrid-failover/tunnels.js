@@ -197,7 +197,7 @@ return view.extend({
 			this.zoomBtn,
 			E('label', { 'class': 'hft-ctl' }, [_('Секция'), this.sectionSel]),
 			rangeSeg,
-			E('label', { 'class': 'hft-ctl' }, [_('Обновление'), refreshSel]),
+			E('label', { 'class': 'hft-ctl' }, [_('Интервал обновления'), refreshSel]),
 			this.pauseBtn
 		]));
 

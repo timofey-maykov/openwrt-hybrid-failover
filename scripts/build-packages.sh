@@ -210,6 +210,8 @@ build_luci_curfew_pkg() {
 
 	local luci_root="$ROOT_DIR/luci-curfew/root"
 	mkdir -p "$pkg_root/www/luci-static/resources/view/curfew"
+	mkdir -p "$pkg_root/usr/lib/lua/luci/i18n"
+	cp "$ROOT_DIR/luci-curfew/i18n/"curfew.{en,zh-cn}.lmo "$pkg_root/usr/lib/lua/luci/i18n/"
 	mkdir -p "$pkg_root/usr/share/luci/menu.d"
 	mkdir -p "$pkg_root/usr/share/rpcd/acl.d"
 	mkdir -p "$pkg_root/usr/share/rpcd/ucode"
@@ -262,16 +264,10 @@ build_luci_i18n_pkg() {
 	rm -rf "$pkg_root"
 	mkdir -p "$pkg_root/CONTROL" "$pkg_root/usr/lib/lua/luci/i18n"
 
-	if [[ ! -f "$ROOT_DIR/luci/i18n/hybrid-failover.en.lmo" || ! -f "$ROOT_DIR/luci/i18n/hybrid-failover.zh-cn.lmo" ]]; then
-		chmod +x "$ROOT_DIR/scripts/compile-luci-i18n.sh"
-		"$ROOT_DIR/scripts/compile-luci-i18n.sh"
+	cp "$ROOT_DIR/luci/i18n/"hybrid-failover.{en,zh-cn}.lmo "$pkg_root/usr/lib/lua/luci/i18n/"
+	if [[ -s "$ROOT_DIR/luci/i18n/hybrid-failover.ru.lmo" ]]; then
+		cp "$ROOT_DIR/luci/i18n/hybrid-failover.ru.lmo" "$pkg_root/usr/lib/lua/luci/i18n/"
 	fi
-	[[ -f "$ROOT_DIR/luci/i18n/hybrid-failover.en.lmo" && -f "$ROOT_DIR/luci/i18n/hybrid-failover.zh-cn.lmo" ]] || {
-		echo "Missing compiled LuCI translations: run scripts/compile-luci-i18n.sh" >&2
-		exit 1
-	}
-	cp "$ROOT_DIR/luci/i18n/"*.lmo "$pkg_root/usr/lib/lua/luci/i18n/" 2>/dev/null || true
-	cp "$ROOT_DIR/luci/i18n/hybrid-failover.en.lmo" "$pkg_root/usr/lib/lua/luci/i18n/"
 
 	cp "$ROOT_DIR/packages/luci-i18n-hybrid-failover/CONTROL/postinst" "$pkg_root/CONTROL/"
 
@@ -282,6 +278,19 @@ build_luci_i18n_pkg() {
 
 	pack_pkg "$pkg_root"
 }
+
+# Reuse committed catalogs for offline builds. Check their actual contents,
+# since checkout timestamps cannot tell us which translations were compiled.
+if hf_build_luci || [[ -d "$ROOT_DIR/luci-curfew/root" ]]; then
+	if command -v node >/dev/null 2>&1; then
+		if ! node "$ROOT_DIR/tests/luci-i18n.cjs"; then
+			bash "$ROOT_DIR/scripts/compile-luci-i18n.sh"
+			node "$ROOT_DIR/tests/luci-i18n.cjs"
+		fi
+	else
+		bash "$ROOT_DIR/scripts/compile-luci-i18n.sh"
+	fi
+fi
 
 for arch in "${HF_BUILD_ARCHS[@]}"; do
 	go_build_binary "$arch" "$CORE_BIN" "$CORE_SRC" "core/cmd/hybrid-failover"

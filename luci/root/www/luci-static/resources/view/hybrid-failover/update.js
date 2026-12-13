@@ -101,7 +101,7 @@ return view.extend({
 
 	renderPills: function() {
 		var x = this.state();
-		var pills = [ hfui.pill(_('Установлена ') + (x.s.installed || '?'), 'plain') ];
+		var pills = [ hfui.pill(_('Установлена %s').format(x.s.installed || '?'), 'plain') ];
 		if (x.st.state === 'running')
 			pills.push(hfui.pill(_('Идёт обновление'), 'warn'));
 		else if (!x.chk)
@@ -109,7 +109,7 @@ return view.extend({
 		else if (x.chk.error)
 			pills.push(hfui.pill(_('Не удалось проверить'), 'bad'));
 		else if (x.available)
-			pills.push(hfui.pill(_('Есть обновление до ') + x.chk.latest, 'warn'));
+			pills.push(hfui.pill(_('Есть обновление до %s').format(x.chk.latest), 'warn'));
 		else
 			pills.push(hfui.pill(_('Последняя версия'), 'ok'));
 		return pills;
@@ -157,7 +157,13 @@ return view.extend({
 			var title = st.state === 'running' ? _('Идёт обновление') :
 				st.state === 'done' ? _('Обновление до %s установлено').format(st.to || '') :
 				_('Обновление не удалось');
-			panels.push(hfui.panel(title, st.message || '', [
+			// Keep package names and errors, but use translated labels for progress.
+			var message = st.message || '';
+			if (st.state === 'done')
+				message = '';
+			else if (st.state === 'running' && st.step !== 'download' && st.step !== 'install')
+				message = stepNames[st.step] || message;
+			panels.push(hfui.panel(title, message, [
 				steps,
 				(st.log && st.log.length) ? E('details', { 'class': 'hf-details' }, [
 					E('summary', {}, _('Журнал')),
@@ -167,7 +173,7 @@ return view.extend({
 		}
 
 		if (x.available && chk.notes)
-			panels.push(hfui.panel(_('Что нового в ') + chk.latest, '', [
+			panels.push(hfui.panel(_('Что нового в %s').format(chk.latest), '', [
 				E('pre', { 'class': 'hf-notes' }, chk.notes)
 			], { wide: true }));
 
@@ -227,7 +233,7 @@ return view.extend({
 			self.refresh();
 			var chk = s.check || {};
 			if (chk.error)
-				ui.addNotification(null, E('p', {}, _('Не удалось проверить: ') + chk.error), 'danger');
+				ui.addNotification(null, E('p', {}, _('Не удалось проверить: %s').format(chk.error)), 'danger');
 		}).catch(function(err) {
 			ui.addNotification(null, E('p', {}, String(err.message || err)), 'danger');
 		});
@@ -241,7 +247,7 @@ return view.extend({
 			return Promise.resolve();
 		return callApply().then(dataOf).then(function(r) {
 			if (r && r.started === false) {
-				ui.addNotification(null, E('p', {}, _('Обновление не запущено: ') + (r.error || '')), 'danger');
+				ui.addNotification(null, E('p', {}, _('Обновление не запущено: %s').format(r.error || '')), 'danger');
 				return;
 			}
 			self._status.state = { state: 'running', step: 'start' };

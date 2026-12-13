@@ -1,0 +1,145 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: curfew\n"
+"Language: zh-cn\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "активен"
+msgstr "已生效"
+
+msgid "неактивен"
+msgstr "未生效"
+
+msgid "в окне расписания"
+msgstr "在计划时段内"
+
+msgid "вне окна расписания"
+msgstr "不在计划时段内"
+
+msgid "Лимит"
+msgstr "速率限制"
+
+msgid "По умолчанию"
+msgstr "默认值"
+
+msgid "Расписание"
+msgstr "时间表"
+
+msgid "Устройства"
+msgstr "设备"
+
+msgid "в сети"
+msgstr "在线"
+
+msgid "не в сети"
+msgstr "离线"
+
+msgid "Список устройств пуст."
+msgstr "未配置设备。"
+
+msgid "Обновлено"
+msgstr "更新"
+
+msgid "DHCP-аренды не найдены"
+msgstr "未找到 DHCP 租约"
+
+msgid "Выбрать"
+msgstr "选择"
+
+msgid "DHCP-клиенты"
+msgstr "DHCP 客户端"
+
+msgid "Не найдена форма устройства"
+msgstr "未找到设备表单"
+
+msgid "Curfew"
+msgstr "夜间限速"
+
+msgid "Ночной лимит скорости для выбранных LAN-устройств (tc на br-lan)."
+msgstr "使用 br-lan 上的 tc 在夜间限制指定局域网设备的带宽。"
+
+msgid "Включено"
+msgstr "启用"
+
+msgid "Начало лимита"
+msgstr "开始时间"
+
+msgid "Конец лимита"
+msgstr "结束时间"
+
+msgid "Скорость по умолчанию"
+msgstr "默认限速"
+
+msgid "Используется, если у устройства не задана своя скорость. Формат tc: 64kbit, 128kbit, 1mbit"
+msgstr "适用于未单独设置速率的设备。请使用 tc 单位，如 64kbit、128kbit 或 1mbit。"
+
+msgid "Burst по умолчанию"
+msgstr "默认突发大小"
+
+msgid "Burst по умолчанию для устройств без своего значения"
+msgstr "未单独设置时使用的突发大小"
+
+msgid "Интерфейс LAN"
+msgstr "局域网接口"
+
+msgid "Имя DHCP"
+msgstr "DHCP 主机名"
+
+msgid "Hostname из DHCP (поле name в аренде)"
+msgstr "DHCP 租约中 name 字段指定的主机名"
+
+msgid "IP"
+msgstr "IP"
+
+msgid "Скорость"
+msgstr "限速"
+
+msgid "Пусто: использовать значение по умолчанию из настроек"
+msgstr "留空以使用默认限速。"
+
+msgid "Burst"
+msgstr "突发大小"
+
+msgid "Пусто: использовать burst по умолчанию"
+msgstr "留空以使用默认突发大小。"
+
+msgid "Статус"
+msgstr "状态"
+
+msgid "Текущее состояние tc и привязка IP."
+msgstr "当前 tc 状态和 IP 分配情况。"
+
+msgid "Синхронизация выполнена"
+msgstr "同步完成"
+
+msgid "Синхронизировать tc"
+msgstr "同步 tc"
+
+msgid "DHCP"
+msgstr "DHCP"
+
+msgid "Подставить имя и IP из активных DHCP-аренд в новую строку устройства."
+msgstr "使用有效 DHCP 租约中的主机名和 IP 地址添加设备。"
+
+msgid "Выбрать из DHCP"
+msgstr "从 DHCP 租约中选择"
+
+msgid "Не удалось применить настройки"
+msgstr "无法应用设置"
+
+msgid "Настройки применены (cron, dnsmasq, tc)"
+msgstr "设置已应用于 cron、dnsmasq 和 tc"
+
+msgid "Нет данных"
+msgstr "无数据"
+
+msgid "Закрыть"
+msgstr "关闭"
+
+msgid "Настройки"
+msgstr "设置"
+
+msgid "Обновить"
+msgstr "刷新"

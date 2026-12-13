@@ -1,0 +1,145 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: curfew\n"
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "активен"
+msgstr "active"
+
+msgid "неактивен"
+msgstr "inactive"
+
+msgid "в окне расписания"
+msgstr "within scheduled hours"
+
+msgid "вне окна расписания"
+msgstr "outside scheduled hours"
+
+msgid "Лимит"
+msgstr "Rate limit"
+
+msgid "По умолчанию"
+msgstr "Default"
+
+msgid "Расписание"
+msgstr "Schedule"
+
+msgid "Устройства"
+msgstr "Devices"
+
+msgid "в сети"
+msgstr "online"
+
+msgid "не в сети"
+msgstr "offline"
+
+msgid "Список устройств пуст."
+msgstr "No devices configured."
+
+msgid "Обновлено"
+msgstr "Updated"
+
+msgid "DHCP-аренды не найдены"
+msgstr "No DHCP leases found"
+
+msgid "Выбрать"
+msgstr "Choose"
+
+msgid "DHCP-клиенты"
+msgstr "DHCP clients"
+
+msgid "Не найдена форма устройства"
+msgstr "Device form not found"
+
+msgid "Curfew"
+msgstr "Curfew"
+
+msgid "Ночной лимит скорости для выбранных LAN-устройств (tc на br-lan)."
+msgstr "Limit bandwidth at night for selected LAN devices using tc on br-lan."
+
+msgid "Включено"
+msgstr "Enabled"
+
+msgid "Начало лимита"
+msgstr "Start time"
+
+msgid "Конец лимита"
+msgstr "End time"
+
+msgid "Скорость по умолчанию"
+msgstr "Default rate limit"
+
+msgid "Используется, если у устройства не задана своя скорость. Формат tc: 64kbit, 128kbit, 1mbit"
+msgstr "Applies to devices without a custom rate. Use tc units such as 64kbit, 128kbit or 1mbit."
+
+msgid "Burst по умолчанию"
+msgstr "Default burst size"
+
+msgid "Burst по умолчанию для устройств без своего значения"
+msgstr "Burst size for devices without a custom value"
+
+msgid "Интерфейс LAN"
+msgstr "LAN interface"
+
+msgid "Имя DHCP"
+msgstr "DHCP hostname"
+
+msgid "Hostname из DHCP (поле name в аренде)"
+msgstr "Hostname from the name field of the DHCP lease"
+
+msgid "IP"
+msgstr "IP"
+
+msgid "Скорость"
+msgstr "Rate limit"
+
+msgid "Пусто: использовать значение по умолчанию из настроек"
+msgstr "Leave blank to use the default rate limit."
+
+msgid "Burst"
+msgstr "Burst"
+
+msgid "Пусто: использовать burst по умолчанию"
+msgstr "Leave blank to use the default burst size."
+
+msgid "Статус"
+msgstr "Status"
+
+msgid "Текущее состояние tc и привязка IP."
+msgstr "Current tc status and IP assignments."
+
+msgid "Синхронизация выполнена"
+msgstr "Sync complete"
+
+msgid "Синхронизировать tc"
+msgstr "Sync tc"
+
+msgid "DHCP"
+msgstr "DHCP"
+
+msgid "Подставить имя и IP из активных DHCP-аренд в новую строку устройства."
+msgstr "Add a device using the hostname and IP address from an active DHCP lease."
+
+msgid "Выбрать из DHCP"
+msgstr "Select from DHCP leases"
+
+msgid "Не удалось применить настройки"
+msgstr "Could not apply settings"
+
+msgid "Настройки применены (cron, dnsmasq, tc)"
+msgstr "Settings applied to cron, dnsmasq and tc"
+
+msgid "Нет данных"
+msgstr "No data"
+
+msgid "Закрыть"
+msgstr "Close"
+
+msgid "Настройки"
+msgstr "Settings"
+
+msgid "Обновить"
+msgstr "Refresh"

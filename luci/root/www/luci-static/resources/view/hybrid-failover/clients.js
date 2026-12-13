@@ -204,7 +204,7 @@ return view.extend({
 
 		var header = hfui.pageHeader({
 			title: _('Клиенты'),
-			pills: [ hfui.pill(_('Правил: ') + uci.sections('hybrid-failover', 'client_rule').length, 'plain') ],
+			pills: [ hfui.pill(_('Правил: %d').format(uci.sections('hybrid-failover', 'client_rule').length), 'plain') ],
 			actions: [
 				E('button', {
 					'class': 'btn cbi-button cbi-button-action',

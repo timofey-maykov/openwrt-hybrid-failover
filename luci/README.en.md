@@ -43,12 +43,13 @@ What each tab does is described in [docs/en/LUCI.md](../docs/en/LUCI.md#tabs). M
 
 ### Translations
 
-The source strings in the JS are Russian, so the Russian UI works without a catalog. `po/ru` is nearly empty and exists for tooling only. The English and Simplified Chinese catalogs cover almost every interface string. A string with no translation shows in Russian. Add new `_('…')` strings to both catalogs.
+The Russian interface uses the source strings. Add new `_('…')` strings to both the English and Simplified Chinese catalogs. LuCI trims translation keys, so use placeholders such as `_('Обновлено в %s').format(time)` for dynamic values. Keep channel names from subscriptions and user-defined labels unchanged.
 
-After editing a `.po`, rebuild the catalogs by hand:
+Rebuild and check the catalogs after editing translations. The check requires Node.js. Both commands also cover the separate catalogs in `luci-curfew/`, which ship with `luci-app-curfew`.
 
 ```sh
 ./scripts/compile-luci-i18n.sh
+node tests/luci-i18n.cjs
 ```
 
 The script needs `po2lmo`. If it is not in `PATH`, the script clones `openwrt/luci` into `.cache/luci-po2lmo` once and builds it.

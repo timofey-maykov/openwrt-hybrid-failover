@@ -134,7 +134,7 @@ return view.extend({
 		}).catch(function(err) {
 			// Leave nothing half-written in the bot's draft.
 			return self.exec([ '-mode', 'rollback-config' ]).catch(function() {}).then(function() {
-				self.header.setResult(_('Не сохранено: ') + String(err.message || err), false);
+				self.header.setResult(_('Не сохранено: %s').format(String(err.message || err)), false);
 			});
 		});
 	},

@@ -160,7 +160,7 @@ return view.extend({
 						return hfui.rpc.checkFakeip().then(function(res) {
 							var ok = res && res.ok !== false && !(res.data && res.data.ok === false);
 							ui.addNotification(null, E('p', {},
-								(res && res.data && res.data.message) || (res && res.output) || _('Готово')),
+								hfui.statusMessage(res && res.data && res.data.message) || (res && res.output) || _('Готово')),
 								ok ? 'info' : 'danger');
 						});
 					})
@@ -366,12 +366,12 @@ return view.extend({
 		var pills = [ hfui.buildStatusPill(hfui.overallState(data, this._sectionFilter)) ];
 		var tag = hfui.activeChannelTag(data, this._sectionFilter);
 		if (tag)
-			pills.push(hfui.pill(_('Сейчас через: ') + hfui.tagTitle(tag, data), 'plain'));
+			pills.push(hfui.pill(_('Сейчас через: %s').format(hfui.tagTitle(tag, data)), 'plain'));
 		var meta = hfui.buildEnterpriseMeta(data);
 		if (meta)
 			pills.push(meta);
 		if (this._lastRefreshTime)
-			pills.push(hfui.pill(_('Обновлено в ') + this._lastRefreshTime, 'plain', _('Страница обновляется каждые 5 секунд')));
+			pills.push(hfui.pill(_('Обновлено в %s').format(this._lastRefreshTime), 'plain', _('Страница обновляется каждые 5 секунд')));
 		return pills;
 	},
 

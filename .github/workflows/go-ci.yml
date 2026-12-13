@@ -16,6 +16,7 @@ jobs:
           cache: false
       - name: Test routing widgets
         run: |
+          node tests/luci-i18n.cjs
           node tests/routing-widgets.cjs
           node tests/disabled-section.cjs
       - name: Test core

@@ -60,7 +60,7 @@ return view.extend({
 		var active = st.active ? _('активен') : _('неактивен');
 		var windowText = st.in_window ? _('в окне расписания') : _('вне окна расписания');
 		lines.push(_('Лимит') + ': ' + active + ' (' + windowText + ')');
-		lines.push(_('По умолчанию') + ': ' + (st.rate_limit || '?') + ', burst ' + (st.burst || '?'));
+		lines.push(_('По умолчанию') + ': ' + (st.rate_limit || '?') + ', ' + _('Burst') + ' ' + (st.burst || '?'));
 		lines.push(_('Расписание') + ': ' + (st.block_time || '?') + ' – ' + (st.unblock_time || '?') + ' ' + (st.timezone || ''));
 
 		var targets = Array.isArray(st.targets) ? st.targets : [];
@@ -68,8 +68,8 @@ return view.extend({
 			lines.push('');
 			lines.push(_('Устройства') + ':');
 			targets.forEach(function(t) {
-				var online = t.online ? _('online') : _('offline');
-				var speed = (t.rate_limit || st.rate_limit || '?') + ', burst ' + (t.burst || st.burst || '?');
+				var online = t.online ? _('в сети') : _('не в сети');
+				var speed = (t.rate_limit || st.rate_limit || '?') + ', ' + _('Burst') + ' ' + (t.burst || st.burst || '?');
 				lines.push('  ' + (t.name || '?') + ' ' + (t.ip || '') + ' ' + speed + ' ' + online + (t.mac ? ' (' + t.mac + ')' : ''));
 			});
 		} else {
@@ -239,7 +239,7 @@ return view.extend({
 									ui.addNotification(null, E('p', {}, String(err.message || err)), 'danger');
 								});
 							})
-						}, _('Sync tc'))
+						}, _('Синхронизировать tc'))
 					]),
 					E('p', { 'id': 'curfew-status-hint', 'class': 'cbi-section-descr' })
 				])
@@ -272,7 +272,7 @@ return view.extend({
 		return this.super('handleSaveApply', [ev, mode]).then(function() {
 			return callApply().then(function(res) {
 				if (res && res.ok === false)
-					throw new Error(res.output || _('apply failed'));
+					throw new Error(res.output || _('Не удалось применить настройки'));
 				ui.addNotification(null, E('p', {}, _('Настройки применены (cron, dnsmasq, tc)')), 'info');
 				return self.loadStatus();
 			});
