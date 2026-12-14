@@ -9,7 +9,7 @@ If Hybrid Failover has been useful to you, you can help me develop it and test i
 | | Способ оплаты · Payment method |
 | --- | --- |
 | [<img src="img/support/cloudtips.svg" height="28" alt="CloudTips">](https://pay.cloudtips.ru/p/aac5d03c) | [Поддержать в рублях](https://pay.cloudtips.ru/p/aac5d03c) · [Donate in RUB](https://pay.cloudtips.ru/p/aac5d03c) |
-| [<img src="img/support/tribute.svg" height="28" alt="Tribute">](https://web.tribute.tg/d/WhK) | [Поддержать в евро](https://web.tribute.tg/d/WhK) · [Donate in EUR](https://web.tribute.tg/d/WhK) |
+| [<img src="img/support/tribute.svg" height="28" alt="Tribute">](https://web.tribute.tg/d/WnM) | [Поддержать в евро](https://web.tribute.tg/d/WnM) · [Donate in EUR](https://web.tribute.tg/d/WnM) |
 
 <a name="crypto"></a>
 
