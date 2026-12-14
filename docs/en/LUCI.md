@@ -133,7 +133,11 @@ LuCI moves links only when the destination list is empty. If both lists contain 
 
 **Channels.** The "Channels" list (for the several-links mode) or "Backup channels" (for a VPN). Paste a link into the field at the bottom and press **Add**; several links can be pasted at once, one per line. vless, hysteria2, awg2, trojan, ss, socks and vpn:// work. Each channel shows its latency from the last check. Reorder by dragging or with the ↑ and ↓ arrows (tooltips "Move up" and "Move down"), ✕ deletes a channel. For backup channels, the higher a channel is, the earlier it is used. The pencil ✎ opens the link: you can edit it (**Save link**), see how the core reads it (**Decode**), or **Copy** it. The "UDP over TCP for Shadowsocks and SOCKS" flag is here too.
 
-Set the check interval and URL. **Switch threshold, ms** controls how much faster another channel must be to trigger a switch. The built-in engine currently ignores the idle pause and connection drop controls even if the form shows them.
+Set the check interval and URL. **Switch threshold, ms** controls how much faster another channel must be to trigger a switch. The built-in engine leaves existing connections open when switching channels.
+
+**Pause checks when traffic is low.** Under **Channel checks**, set **Pause threshold, KB/s** to `50` and **Time before pausing** to `5m`. The built-in engine adds up download and upload speeds across the section every two seconds. After five minutes below 50 KB/s, it skips the next scheduled URLTest and waits. Traffic still flows through the selected channel.
+
+Checks resume when the speed reaches 50 KB/s, a client connection fails or the channel selector changes. If every channel fails a check, the engine keeps retrying. Primary VPN monitoring runs independently. Set the threshold to `0` to keep checking at all times. This is the default.
 
 **Channel check log** defaults to `info`. You get one message when a channel fails and one when it recovers. Select `error` for failures only or `off` to stop logging probes. You can still see the latest result and latency history in LuCI.
 

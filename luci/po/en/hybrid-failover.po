@@ -1948,11 +1948,17 @@ msgstr "Switch only if another channel is faster by at least this many milliseco
 msgid "Адрес для проверки"
 msgstr "Check URL"
 
-msgid "Пауза проверок без трафика"
-msgstr "Pause checks when idle"
+msgid "Порог паузы, КБ/с"
+msgstr "Pause threshold, KB/s"
 
-msgid "Если трафика нет так долго, каналы перестают проверяться до первого запроса."
-msgstr "If there is no traffic for this long, checks stop until the next request."
+msgid "Складываем входящую и исходящую скорость всех каналов секции. Когда скорость достигнет порога, проверки возобновятся. 0 отключает паузу."
+msgstr "Checks resume when the combined upload and download speed across all channels in this section reaches the threshold. Set to 0 to disable pausing."
+
+msgid "Время до паузы"
+msgstr "Time before pausing"
+
+msgid "Если скорость ниже порога всё это время, проверки приостановятся. По умолчанию 5m. Время должно быть не меньше интервала проверки."
+msgstr "Checks pause if the speed stays below the threshold for this long. The default is 5m. Use at least one check interval."
 
 msgid "Рвать соединения при смене канала"
 msgstr "Drop connections on channel switch"
@@ -2551,8 +2557,17 @@ msgstr "Checked"
 msgid "Порог переключения"
 msgstr "Switch threshold"
 
-msgid "Пауза без трафика"
-msgstr "Idle pause"
+msgid "Проверки на паузе, показаны последние результаты"
+msgstr "Checks paused. Showing the last results."
+
+msgid "Приостановлены"
+msgstr "Paused"
+
+msgid "Пауза проверок"
+msgstr "Pause checks"
+
+msgid "Ниже %s КБ/с в течение %s"
+msgstr "Below %s KB/s for %s"
 
 msgid "Адрес проверки"
 msgstr "Check URL"

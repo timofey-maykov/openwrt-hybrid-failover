@@ -179,3 +179,32 @@ config section 'vpn'
 		t.Fatalf("unexpected plan hashes: %v", hashes)
 	}
 }
+
+func TestIdlePlan(t *testing.T) {
+	for _, threshold := range []string{"", "0", "50", "-1", "1.5", "1000001"} {
+		pkg, err := uci.Parse("config section 'main'\n option connection_type 'proxy'\n option proxy_config_type 'urltest'\n list urltest_proxy_links 'socks5://127.0.0.1:1080'\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		pkg.Section("main").Options["urltest_idle_threshold_kbps"] = threshold
+		p, err := plan.CompilePlan(pkg)
+		if threshold != "" && threshold != "0" && threshold != "50" {
+			if err == nil || !strings.Contains(err.Error(), "urltest_idle_threshold_kbps") {
+				t.Fatalf("accepted %q: %v", threshold, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ut *plan.URLTestPlan
+		for _, ob := range p.Outbounds {
+			if ob.Tag == plan.URLTestTag("main") {
+				ut = ob.URLTest
+			}
+		}
+		if ut == nil || (threshold == "50" && (ut.IdleThresholdKBps != 50 || ut.Idle != "5m")) || (threshold != "50" && ut.IdleThresholdKBps != 0) {
+			t.Fatalf("%q: %+v", threshold, ut)
+		}
+	}
+}

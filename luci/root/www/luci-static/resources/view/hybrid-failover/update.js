@@ -63,6 +63,106 @@ function cmpVersion(a, b) {
 	return 0;
 }
 
+// Release notes come from GitHub. Build a small Markdown subset directly as
+// DOM nodes. Never interpret the release body as HTML or load remote embeds.
+function noteLink(raw) {
+	if (!/^https?:\/\/[^\s/\\]/i.test(raw))
+		return null;
+	try {
+		var url = new URL(raw);
+		return url.username || url.password ? null : url.href;
+	} catch (_) {
+		return null;
+	}
+}
+
+function noteInline(text, depth) {
+	var nodes = [], pos = 0;
+	// Bound nesting and keep code spans literal, including Markdown inside them.
+	if (depth >= 4)
+		return [document.createTextNode(text)];
+	var tokens = /\\([\\`*_[\]])|`([^`\n]+)`|!?\[([^\]\n]+)\]\(((?:[^\s()]|\([^\s()]*\))+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|<((?:https?):\/\/[^\s<>]+)>/gi;
+	var m;
+	while ((m = tokens.exec(text)) !== null) {
+		if (m.index > pos)
+			nodes.push(document.createTextNode(text.slice(pos, m.index)));
+		if (m[1])
+			nodes.push(document.createTextNode(m[1]));
+		else if (m[2])
+			nodes.push(E('code', {}, [document.createTextNode(m[2])]));
+		else if (m[4] || m[7]) {
+			var href = noteLink(m[4] || m[7]);
+			var label = [document.createTextNode(m[3] || m[7])];
+			nodes.push(href ? E('a', { href: href, target: '_blank', rel: 'noopener noreferrer' }, label) : label[0]);
+		}
+		else
+			nodes.push(E(m[5] ? 'strong' : 'em', {}, noteInline(m[5] || m[6], depth + 1)));
+		pos = tokens.lastIndex;
+	}
+	if (pos < text.length)
+		nodes.push(document.createTextNode(text.slice(pos)));
+	return nodes;
+}
+
+function releaseNotes(body) {
+	var lines = String(body).replace(/\r\n?/g, '\n').split('\n');
+	var blocks = [], paragraph = [], list = null;
+	function flush() {
+		if (paragraph.length)
+			blocks.push(E('p', {}, noteInline(paragraph.join(' '), 0)));
+		paragraph = [];
+		if (list) {
+			blocks.push(E(list.tag, list.attrs, list.items.map(function(item) {
+				return E('li', {}, noteInline(item, 0));
+			})));
+			list = null;
+		}
+	}
+
+	for (var i = 0; i < lines.length; i++) {
+		var line = lines[i].trim(), m;
+		if (!line)
+			flush();
+		else if (/^```/.test(line)) {
+			flush();
+			var code = [];
+			while (++i < lines.length && lines[i].trim() !== '```')
+				code.push(lines[i]);
+			blocks.push(E('pre', {}, [E('code', {}, [document.createTextNode(code.join('\n'))])]));
+		}
+		else if ((m = /^(#{1,6})\s+(.+)$/.exec(line))) {
+			flush();
+			var level = m[1].length;
+			blocks.push(E('h' + Math.min(6, Math.max(4, level + 1)), {}, noteInline(m[2], 0)));
+		}
+		else if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(line)) {
+			flush();
+			blocks.push(E('hr'));
+		}
+		else if (/^>\s+/.test(line)) {
+			flush();
+			blocks.push(E('blockquote', {}, noteInline(line.slice(1).trim(), 0)));
+		}
+		else if ((m = /^(?:[-+*]|(\d{1,9})[.)])\s+(.+)$/.exec(line))) {
+			var tag = m[1] ? 'ol' : 'ul';
+			if (!list || list.tag !== tag) {
+				flush();
+				list = { tag: tag, attrs: m[1] ? { start: m[1] } : {}, items: [] };
+			}
+			list.items.push(m[2]);
+		}
+		else if (list && /^\s/.test(lines[i]))
+			list.items[list.items.length - 1] += ' ' + line;
+		else {
+			if (list)
+				flush();
+			paragraph.push(line);
+		}
+	}
+	flush();
+	return E('div', { 'class': 'hf-notes' }, blocks);
+}
+
 var UPDATE_CSS = [
 	'.hf-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }',
 	'.hf-steps li { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--hf-muted); padding: 4px 0; }',
@@ -70,7 +170,26 @@ var UPDATE_CSS = [
 	'.hf-steps li.hf-steps--done { color: inherit; } .hf-steps li.hf-steps--done::before { background: var(--hf-ok); border-color: var(--hf-ok); }',
 	'.hf-steps li.hf-steps--now { color: inherit; font-weight: 700; } .hf-steps li.hf-steps--now::before { border-color: var(--hf-acc); background: var(--hf-acc-soft); }',
 	'.hf-steps li.hf-steps--fail { color: var(--hf-bad); font-weight: 700; } .hf-steps li.hf-steps--fail::before { background: var(--hf-bad); border-color: var(--hf-bad); }',
-	'.hf-notes { white-space: pre-wrap; font-size: 13px; line-height: 1.5; max-height: 360px; overflow: auto; margin: 0; }'
+	'.hf-page .hf-notes { max-width: 104ch; font: inherit; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; white-space: normal; }',
+	'.hf-page .hf-notes > * { margin: 0; }',
+	'.hf-page .hf-notes > * + * { margin-top: .85em; }',
+	'.hf-page .hf-notes :is(h4,h5,h6) { padding: 0; border: 0; font-size: 1.05em; font-weight: 700; line-height: 1.4; color: inherit; }',
+	'.hf-page .hf-notes > * + :is(h4,h5,h6) { margin-top: 1.4em; }',
+	'.hf-page .hf-notes :is(h4,h5,h6) + * { margin-top: .45em; }',
+	'.hf-page .hf-notes :is(p,li) { font: inherit; color: inherit; }',
+	'.hf-page .hf-notes ul { list-style: disc outside; } .hf-page .hf-notes ol { list-style: decimal outside; }',
+	'.hf-page .hf-notes :is(ul,ol) { padding: 0; padding-inline-start: 1.5em; }',
+	'.hf-page .hf-notes li { display: list-item; list-style: inherit; margin: 0; padding-inline-start: .2em; }',
+	'.hf-page .hf-notes li + li { margin-top: .4em; }',
+	'.hf-page .hf-notes li::marker { color: var(--hf-acc); }',
+	'.hf-page .hf-notes a { color: var(--hf-acc); text-decoration: underline; text-underline-offset: .2em; }',
+	'.hf-page .hf-notes a:hover { text-decoration-thickness: 2px; }',
+	'.hf-page .hf-notes blockquote { border-inline-start: 3px solid var(--hf-acc); padding: .3em 1em; }',
+	'.hf-page .hf-notes hr { border: 0; border-top: 1px solid var(--hf-line); }',
+	'.hf-page .hf-notes :is(pre,code) { background: var(--hf-surface); color: inherit; border-radius: 5px; font: 13px/1.5 var(--hf-mono); white-space: pre-wrap; }',
+	'.hf-page .hf-notes pre { padding: .8em 1em; border: 1px solid var(--hf-line); }',
+	'.hf-page .hf-notes :not(pre) > code { padding: .1em .3em; }'
+
 ].join('\n');
 
 return view.extend({
@@ -190,7 +309,7 @@ return view.extend({
 
 		if (chk && chk.latest && chk.notes)
 			panels.push(hfui.panel(_('Что нового в %s').format(chk.latest), '', [
-				E('pre', { 'class': 'hf-notes' }, chk.notes)
+				releaseNotes(chk.notes)
 			], { wide: true }));
 
 		return E('div', { 'class': 'hf-panels' }, panels);

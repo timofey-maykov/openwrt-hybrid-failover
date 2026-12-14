@@ -217,12 +217,13 @@ Under every link the screen shows what the panel reported at the last refresh: i
 - `/failover_apply` applies the changes.
 - `/set_policy outage-only|prefer-primary|fastest` sets `failover_policy`.
 - `/set_urltest_interval <sec>`, `/set_urltest_tolerance <ms>`, `/set_urltest_idle_timeout <sec>` and `/set_interrupt_existing on|off` set the URLTest options.
+- `/param_set urltest_idle_threshold_kbps 50` and `/set_urltest_idle_timeout 300` pause background URLTest checks after five minutes below 50 KB/s. Set the threshold to `0` to disable pausing.
 - `/set_quic on|off` turns QUIC on and off. `off` writes `settings.disable_quic=1`, `on` writes `0`.
 
 **UCI parameters**
 
 - `/params` (or `/param_list`) prints `uci show hybrid-failover`.
-- `/param_get <key>`, `/param_set <key> <value>` and `/param_del <key>` read and change an option. The key can be a full `hybrid-failover.section.option` or an alias: `disable_quic`, `urltest_interval`, `urltest_check_interval`, `urltest_tolerance`, `urltest_idle_timeout`, `urltest_interrupt_exist_connections`, `policy`.
+- `/param_get <key>`, `/param_set <key> <value>` and `/param_del <key>` read and change an option. The key can be a full `hybrid-failover.section.option` or an alias: `disable_quic`, `urltest_interval`, `urltest_check_interval`, `urltest_tolerance`, `urltest_idle_timeout`, `urltest_idle_threshold_kbps`, `urltest_interrupt_exist_connections`, `policy`.
   For example `/param_set urltest_tolerance 100` or `/param_get disable_quic`.
 - `/uci_show [section]` and `/uci_sections` print the config and the list of sections.
 - `/uci_get`, `/uci_set` and `/uci_del` do the same as `/param_get`, `/param_set` and `/param_del`.

@@ -361,7 +361,10 @@ return view.extend({
 			var reason = ctrl.last_switch_reason || (event && (event.reason || event.Reason));
 			stats.replaceChildren(metric(_('Сейчас через'),current ? current.name : (hfui.proxyRunning(data) && hfui.tagTitle(active,data)) || _('Нет данных'),
 				[hfui.policyName(ctrl.policy || (data.failover || {}).policy),current && current.ms].filter(Boolean).join(' · ')),
-				metric(_('Каналы на связи'),up + ' / ' + entries.length,_('Нет связи — %d, без проверки — %d').format(down,entries.length-up-down)),
+				metric(_('Каналы на связи'),up + ' / ' + entries.length,
+					data.failover && data.failover.urltest_paused && data.failover.section === section
+						? _('Проверки на паузе, показаны последние результаты')
+						: _('Нет связи — %d, без проверки — %d').format(down,entries.length-up-down)),
 				metric(_('Последнее переключение'),when ? hfui.formatEventTime(when) : _('не было'),reason ? hfui.switchReason(reason) : ''));
 			var note = '';
 			if (impacted.size) note = _('Проверьте резерв для сервисов') + ' — ' + Array.from(impacted).join(', ');

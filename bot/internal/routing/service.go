@@ -273,7 +273,7 @@ func (s Service) SetRouterParam(ctx context.Context, key, value string) error {
 func (s Service) validateURLTestPair(ctx context.Context, key, newValue string) error {
 	peerKey := validation.PeerURLTestUCIKey(key)
 	if peerKey == "" {
-		return nil
+		return validation.ValidateURLTestUCISet(key, newValue, "")
 	}
 	peer, err := s.GetRouterParam(ctx, peerKey)
 	if err != nil {

@@ -124,3 +124,12 @@ func TestFailoverHistoryFormatted(t *testing.T) {
 		t.Fatalf("history: %q", out)
 	}
 }
+
+func TestInvalidIdleThresholdRejectedBeforeWrite(t *testing.T) {
+	f := &fakeExec{}
+	svc := NewService(f, "", "", "", "", time.Second)
+	err := svc.SetRouterParam(context.Background(), "hybrid-failover.glob.urltest_idle_threshold_kbps", "-1")
+	if err == nil || len(f.calls) > 0 {
+		t.Fatalf("invalid threshold reached router: %v %v", err, f.calls)
+	}
+}

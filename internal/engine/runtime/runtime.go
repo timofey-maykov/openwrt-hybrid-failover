@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/control"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/dns"
@@ -153,6 +154,13 @@ func (r *Runtime) URLTestSelection(section string) outbound.URLTestSelection {
 
 func (r *Runtime) URLTestActive(section string) string {
 	return r.URLTestSelection(section).Member
+}
+
+func (r *Runtime) SampleURLTestTraffic(now time.Time, totals map[string]uint64) bool {
+	if r.registry != nil {
+		return r.registry.SampleURLTestTraffic(now, totals)
+	}
+	return false
 }
 
 // Traffic returns the counters of every leaf outbound.

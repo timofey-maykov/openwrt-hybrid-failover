@@ -553,6 +553,14 @@ func (h CommandHandler) settingsScreen(ctx context.Context, rt routing.Service, 
 	interval := get(rt.MainSectionKey("urltest_check_interval"))
 	tolerance := get(rt.MainSectionKey("urltest_tolerance"))
 	idle := get(rt.MainSectionKey("urltest_idle_timeout"))
+	threshold := get(rt.MainSectionKey("urltest_idle_threshold_kbps"))
+	pause := "выключена"
+	if threshold != "" && threshold != "0" {
+		if idle == "" {
+			idle = "5m"
+		}
+		pause = "ниже " + threshold + " КБ/с в течение " + idle
+	}
 	interrupt := isOn(get(rt.MainSectionKey("urltest_interrupt_exist_connections")))
 	quicOff := isOn(get(rt.SettingsKey("disable_quic")))
 	dash := func(v, suffix string) string {
@@ -568,7 +576,7 @@ func (h CommandHandler) settingsScreen(ctx context.Context, rt routing.Service, 
 		"🧭 Политика: " + dash(policyLabel(policy), ""),
 		"⏱ Проверка каждые: " + dash(interval, ""),
 		"📏 Допуск: " + dash(tolerance, " мс"),
-		"💤 Idle timeout: " + dash(idle, ""),
+		"💤 Пауза проверок: " + pause,
 		"✂️ Рвать соединения при смене: " + onOff(interrupt),
 		"🌐 QUIC: " + map[bool]string{true: "выключен", false: "включён"}[quicOff],
 	}

@@ -217,12 +217,13 @@ Telegram отдаёт обновления одного токена тольк�
 - `/failover_apply` применяет изменения.
 - `/set_policy outage-only|prefer-primary|fastest` меняет `failover_policy`.
 - `/set_urltest_interval <сек>`, `/set_urltest_tolerance <мс>`, `/set_urltest_idle_timeout <сек>`, `/set_interrupt_existing on|off` меняют параметры URLTest.
+- `/param_set urltest_idle_threshold_kbps 50` и `/set_urltest_idle_timeout 300` ставят фоновые проверки URLTest на паузу после пяти минут со скоростью ниже 50 КБ/с. Чтобы отключить паузу, задайте порог `0`.
 - `/set_quic on|off` включает и выключает QUIC. `off` записывает `settings.disable_quic=1`, `on` записывает `0`.
 
 **Параметры UCI**
 
 - `/params` (или `/param_list`) выводит `uci show hybrid-failover`.
-- `/param_get <ключ>`, `/param_set <ключ> <значение>`, `/param_del <ключ>` читают и меняют параметр. Можно писать полный ключ `hybrid-failover.секция.опция` или алиас: `disable_quic`, `urltest_interval`, `urltest_check_interval`, `urltest_tolerance`, `urltest_idle_timeout`, `urltest_interrupt_exist_connections`, `policy`.
+- `/param_get <ключ>`, `/param_set <ключ> <значение>`, `/param_del <ключ>` читают и меняют параметр. Можно писать полный ключ `hybrid-failover.секция.опция` или алиас: `disable_quic`, `urltest_interval`, `urltest_check_interval`, `urltest_tolerance`, `urltest_idle_timeout`, `urltest_idle_threshold_kbps`, `urltest_interrupt_exist_connections`, `policy`.
   Например, `/param_set urltest_tolerance 100` или `/param_get disable_quic`.
 - `/uci_show [секция]`, `/uci_sections` выводят конфиг и список секций.
 - `/uci_get`, `/uci_set`, `/uci_del` делают то же, что `/param_get`, `/param_set` и `/param_del`.

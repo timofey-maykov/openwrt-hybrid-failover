@@ -108,6 +108,10 @@ func PeerURLTestUCIKey(key string) string {
 // ValidateURLTestUCISet validates sing-box urltest timing after setting key to newValue.
 // peerValue is the current UCI value of the paired option (may be empty).
 func ValidateURLTestUCISet(key, newValue, peerValue string) error {
+	if UCIOptionName(key) == "urltest_idle_threshold_kbps" {
+		_, err := URLTestIdleThreshold(newValue)
+		return err
+	}
 	opt := UCIOptionName(key)
 	if urltestPeerOption(opt) == "" {
 		return nil
@@ -124,4 +128,18 @@ func ValidateURLTestUCISet(key, newValue, peerValue string) error {
 		return nil
 	}
 	return ValidateURLTestDurationPair(checkInterval, idleTimeout)
+}
+
+// URLTestIdleThreshold is in decimal kilobytes per second. Zero keeps
+// background checks enabled, including for older configurations.
+func URLTestIdleThreshold(raw string) (int, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseUint(raw, 10, 32)
+	if err != nil || n > 1000000 {
+		return 0, fmt.Errorf("urltest_idle_threshold_kbps must be an integer between 0 and 1000000")
+	}
+	return int(n), nil
 }

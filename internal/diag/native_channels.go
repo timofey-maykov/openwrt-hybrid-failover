@@ -40,11 +40,15 @@ func EnrichNativeReport(r Report, mainSection string, sec *uci.Section, states [
 	}
 
 	urltestMember := urlTestMemberFromStates(states, mainSection)
-	if urltestMember == "" {
-		urltestMember = engine.URLTestMemberFromSnapshot(mainSection)
-	}
-
 	r.Failover = failoverInfoFromSection(mainSection, sec)
+	if urltestMember == "" || r.Failover.IdleThresholdKBps > 0 {
+		snap, _ := engine.ReadRuntimeSnapshot()
+		state := snap.Sections[mainSection]
+		if urltestMember == "" {
+			urltestMember = state.URLTestMember
+		}
+		r.Failover.URLTestPaused = r.Failover.IdleThresholdKBps > 0 && state.URLTestPaused
+	}
 	if pol := policyFromController(states, mainSection); pol != "" {
 		r.Failover.Policy = pol
 	}
@@ -119,7 +123,7 @@ func probeNativeFromEngine(r Report, mainSection string, sec *uci.Section) Repor
 		if ch.Type == "urltest" {
 			continue // the group uses its selected member's measurement
 		}
-		if snap, ok := delays[ch.Name]; ok && snap.OK && snap.DelayMs > 0 {
+		if snap, ok := delays[ch.Name]; ok && snap.OK && snap.DelayMs > 0 && (r.Failover == nil || !r.Failover.URLTestPaused) {
 			ch.Probed = true
 			ch.DelayMs = snap.DelayMs
 			ch.Available = true

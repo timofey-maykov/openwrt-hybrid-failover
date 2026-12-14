@@ -139,6 +139,10 @@ func runValidate(args []string) int {
 	}
 	for _, name := range pkg.SectionNames("section") {
 		sec := pkg.Section(name)
+		if _, err := validation.URLTestIdleThreshold(sec.Get("urltest_idle_threshold_kbps", "")); err != nil {
+			fmt.Fprintln(os.Stderr, name+":", err)
+			return 1
+		}
 		ci := sec.Get("urltest_check_interval", "")
 		idle := sec.Get("urltest_idle_timeout", "")
 		if err := validation.ValidateURLTestDurationPair(ci, idle); err != nil {

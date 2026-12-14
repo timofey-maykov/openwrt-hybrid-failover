@@ -38,3 +38,15 @@ func TestTunnelOnlyBindingState(t *testing.T) {
 		}
 	}
 }
+
+func TestIdleTrafficIsPerSection(t *testing.T) {
+	got := sectionTraffic([]ChannelRuntime{
+		{Section: "a", Rx: 30, Tx: 15},
+		{Section: "a", Iface: "tun0", Rx: 10, Tx: 20},
+		{Section: "a", Iface: "tun0", Rx: 10, Tx: 20},
+		{Section: "b", Rx: 999, Tx: 1},
+	})
+	if got[plan.URLTestTag("a")] != 75 || got[plan.URLTestTag("b")] != 1000 {
+		t.Fatalf("totals %v", got)
+	}
+}

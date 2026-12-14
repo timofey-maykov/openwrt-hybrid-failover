@@ -914,9 +914,16 @@ return view.extend({
 		o.depends({ connection_type: 'proxy', proxy_config_type: 'urltest' });
 		o.depends({ connection_type: 'vpn', failover_vpn_enabled: '1' });
 
-		o = s.taboption('check', form.Value, 'urltest_idle_timeout', _('Пауза проверок без трафика'));
+		o = s.taboption('check', form.Value, 'urltest_idle_threshold_kbps', _('Порог паузы, КБ/с'));
+		o.placeholder = '0';
+		o.datatype = 'and(uinteger,range(0,1000000))';
+		o.description = _('Складываем входящую и исходящую скорость всех каналов секции. Когда скорость достигнет порога, проверки возобновятся. 0 отключает паузу.');
+		o.depends({ connection_type: 'proxy', proxy_config_type: 'urltest' });
+		o.depends({ connection_type: 'vpn', failover_vpn_enabled: '1' });
+
+		o = s.taboption('check', form.Value, 'urltest_idle_timeout', _('Время до паузы'));
 		o.placeholder = '5m';
-		o.description = _('Если трафика нет так долго, каналы перестают проверяться до первого запроса.');
+		o.description = _('Если скорость ниже порога всё это время, проверки приостановятся. По умолчанию 5m. Время должно быть не меньше интервала проверки.');
 		o.depends({ connection_type: 'proxy', proxy_config_type: 'urltest' });
 		o.depends({ connection_type: 'vpn', failover_vpn_enabled: '1' });
 

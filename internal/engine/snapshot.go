@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/outbound"
@@ -51,6 +52,7 @@ type BindingRuntime struct {
 }
 
 type SectionRuntime struct {
+	URLTestPaused bool                      `json:"urltest_paused,omitempty"`
 	URLTestMember string                    `json:"urltest_member,omitempty"`
 	Selection     outbound.URLTestSelection `json:"-"` // in-process controller timing
 }
@@ -92,13 +94,18 @@ func (e *Engine) Snapshot() RuntimeSnapshot {
 		if selection.Member == "" {
 			continue
 		}
-		snap.Sections[sec.Name] = SectionRuntime{URLTestMember: selection.Member, Selection: selection}
+		snap.Sections[sec.Name] = SectionRuntime{URLTestMember: selection.Member, URLTestPaused: selection.Paused, Selection: selection}
 	}
 	return snap
 }
 
+// Both the controller and the metrics sampler publish snapshots.
+var snapshotMu sync.Mutex
+
 // WriteRuntimeSnapshot persists Snapshot to the runtime state file.
 func WriteRuntimeSnapshot(snap RuntimeSnapshot) error {
+	snapshotMu.Lock()
+	defer snapshotMu.Unlock()
 	dir := filepath.Dir(paths.EngineRuntimeFile)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err

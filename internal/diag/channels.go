@@ -13,6 +13,7 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/probe"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/singbox"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/validation"
 )
 
 // ChannelStatus is one failover / urltest candidate from Clash API.
@@ -29,16 +30,18 @@ type ChannelStatus struct {
 
 // FailoverInfo summarizes urltest / failover UCI for the main routing section.
 type FailoverInfo struct {
-	FailThreshold    int    `json:"fail_threshold,omitempty"`
-	RecoverThreshold int    `json:"recover_threshold,omitempty"`
-	Section          string `json:"section"`
-	Policy           string `json:"policy,omitempty"`
-	CheckInterval    string `json:"check_interval,omitempty"`
-	Tolerance        string `json:"tolerance,omitempty"`
-	IdleTimeout      string `json:"idle_timeout,omitempty"`
-	TestingURL       string `json:"testing_url,omitempty"`
-	SelectorNow      string `json:"selector_now,omitempty"`
-	URLTestNow       string `json:"urltest_now,omitempty"`
+	FailThreshold     int    `json:"fail_threshold,omitempty"`
+	RecoverThreshold  int    `json:"recover_threshold,omitempty"`
+	Section           string `json:"section"`
+	Policy            string `json:"policy,omitempty"`
+	CheckInterval     string `json:"check_interval,omitempty"`
+	Tolerance         string `json:"tolerance,omitempty"`
+	IdleThresholdKBps int    `json:"idle_threshold_kbps,omitempty"`
+	URLTestPaused     bool   `json:"urltest_paused,omitempty"`
+	IdleTimeout       string `json:"idle_timeout,omitempty"`
+	TestingURL        string `json:"testing_url,omitempty"`
+	SelectorNow       string `json:"selector_now,omitempty"`
+	URLTestNow        string `json:"urltest_now,omitempty"`
 }
 
 func failoverInfoFromSection(section string, sec *uci.Section) *FailoverInfo {
@@ -57,6 +60,10 @@ func failoverInfoFromSection(section string, sec *uci.Section) *FailoverInfo {
 		Tolerance:     sec.Get("urltest_tolerance", ""),
 		IdleTimeout:   sec.Get("urltest_idle_timeout", ""),
 		TestingURL:    sec.Get("urltest_testing_url", ""),
+	}
+	info.IdleThresholdKBps, _ = validation.URLTestIdleThreshold(sec.Get("urltest_idle_threshold_kbps", ""))
+	if info.IdleThresholdKBps > 0 && info.IdleTimeout == "" {
+		info.IdleTimeout = "5m"
 	}
 	if sec.Get("connection_type", "") == "vpn" && sec.GetBool("failover_vpn_enabled", false) && pol != policy.Fastest {
 		info.FailThreshold, info.RecoverThreshold = policy.Thresholds(sec, pol)

@@ -262,7 +262,8 @@ Used for a VPN with backups and for a proxy with `proxy_config_type=urltest`.
 | `urltest_log_level` | `info` | Per section. `info` logs the first failure and recovery of each channel at `daemon.info`. `error` logs only the first failure at `daemon.err`. `off` disables URLTest probe messages. Checks, diagnostics, latency history and channel selection continue in every mode |
 | `urltest_tolerance` | `50` | Delay tolerance in ms. The node changes only if the new one is faster by at least this much |
 | `urltest_testing_url` | `https://www.gstatic.com/generate_204` | URL used for checks |
-| `urltest_idle_timeout` | empty | Only checked as a pair with `urltest_check_interval` during `validate` and `apply`. The engine itself does not use the value |
+| `urltest_idle_threshold_kbps` | `0` | Pause scheduled URLTest checks below this combined section upload and download rate in KB/s (1 KB = 1000 bytes). Integer from `0` to `1000000`. Zero disables pausing. The built-in engine samples every 2 seconds and uses interface counters for VPN tunnels |
+| `urltest_idle_timeout` | `5m` when enabled | How long the rate must stay below the threshold. Must be at least `urltest_check_interval`. This option alone does not enable pausing in the built-in engine |
 | `urltest_interrupt_exist_connections` | `0` | Goes into the plan, but the native engine does not drop existing connections when the node changes |
 
 ### Section options with no effect in the native engine

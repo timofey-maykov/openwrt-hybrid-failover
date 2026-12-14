@@ -408,6 +408,7 @@ func (h CommandHandler) dispatch(ctx context.Context, userID int64, fields []str
 			rt.MainSectionKey("urltest_check_interval"),
 			rt.MainSectionKey("urltest_tolerance"),
 			rt.MainSectionKey("urltest_idle_timeout"),
+			rt.MainSectionKey("urltest_idle_threshold_kbps"),
 			rt.MainSectionKey("urltest_interrupt_exist_connections"),
 		}
 		out := []string{"Параметры failover:"}
@@ -903,7 +904,7 @@ func (h CommandHandler) paramMenuText(userID int64) string {
 		"   /param_rollback",
 		"",
 		"Короткие алиасы ключей: disable_quic, urltest_interval,",
-		"urltest_tolerance, urltest_idle_timeout, urltest_interrupt_exist_connections, policy",
+		"urltest_tolerance, urltest_idle_timeout, urltest_idle_threshold_kbps, urltest_interrupt_exist_connections, policy",
 		"Основная секция: " + sectionKey,
 	}, "\n")
 }
@@ -942,7 +943,7 @@ func paramMenuText() string {
 		"   /param_rollback",
 		"",
 		"Короткие алиасы ключей: disable_quic, urltest_interval,",
-		"urltest_tolerance, urltest_idle_timeout, urltest_interrupt_exist_connections, policy",
+		"urltest_tolerance, urltest_idle_timeout, urltest_idle_threshold_kbps, urltest_interrupt_exist_connections, policy",
 	}, "\n")
 }
 

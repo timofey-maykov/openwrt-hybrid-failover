@@ -40,6 +40,11 @@ func (e *Engine) channelReadings() []chanmetrics.Reading {
 		return nil
 	}
 	chans := channelRuntime(p, rt.Traffic())
+	// The controller can poll several minutes apart. Publish pause changes
+	// promptly without writing a full engine snapshot on every sample.
+	if rt.SampleURLTestTraffic(time.Now(), sectionTraffic(chans)) {
+		_ = WriteRuntimeSnapshot(e.Snapshot())
+	}
 	kinds := make(map[string]plan.OutboundKind, len(p.Outbounds))
 	for _, ob := range p.Outbounds {
 		kinds[ob.Tag] = ob.Kind
@@ -73,6 +78,24 @@ func (e *Engine) channelReadings() []chanmetrics.Reading {
 		})
 	}
 	return out
+}
+
+// sectionTraffic uses the same byte counters as the channel graphs, including
+// kernel-spliced connections. Count a shared tunnel just once per section.
+func sectionTraffic(chans []ChannelRuntime) map[string]uint64 {
+	totals := make(map[string]uint64)
+	seen := make(map[[2]string]bool)
+	for _, ch := range chans {
+		if ch.Iface != "" {
+			key := [2]string{ch.Section, ch.Iface}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+		}
+		totals[plan.URLTestTag(ch.Section)] += ch.Rx + ch.Tx
+	}
+	return totals
 }
 
 func channelKind(k plan.OutboundKind) string {

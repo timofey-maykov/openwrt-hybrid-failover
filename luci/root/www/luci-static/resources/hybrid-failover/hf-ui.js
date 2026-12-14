@@ -1496,12 +1496,12 @@ function buildFailoverPanels(data, sectionFilter) {
 			checkRows.push([_('Ошибка'), E('span', { 'style': 'color:var(--hf-bad);' }, statusMessage(ctrl.last_error))]);
 	}
 	if (fo) {
-		if (fo.check_interval)
-			checkRows.push([_('Проверка каналов'), _('каждые %s').format(fo.check_interval)]);
+		if (fo.urltest_paused || fo.check_interval)
+			checkRows.push([_('Проверка каналов'), fo.urltest_paused ? _('Приостановлены') : _('каждые %s').format(fo.check_interval)]);
 		if (fo.tolerance)
 			checkRows.push([_('Порог переключения'), fo.tolerance + ' ' + _('мс')]);
-		if (fo.idle_timeout)
-			checkRows.push([_('Пауза без трафика'), fo.idle_timeout]);
+		if (fo.idle_threshold_kbps > 0)
+			checkRows.push([_('Пауза проверок'), _('Ниже %s КБ/с в течение %s').format(fo.idle_threshold_kbps, fo.idle_timeout)]);
 		if (fo.testing_url)
 			checkRows.push([_('Адрес проверки'), E('span', { 'class': 'hf-mon-tag' }, fo.testing_url)]);
 	}

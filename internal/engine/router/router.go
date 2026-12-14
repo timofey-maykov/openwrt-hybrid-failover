@@ -312,6 +312,19 @@ func (r *Router) DialUpstream(ctx context.Context, addr string) (net.Conn, error
 	return nil, fmt.Errorf("no vpn or proxy section to carry the dns upstream")
 }
 
+// A failed connection can produce no bytes. Resume checks even on routes
+// where direct fallback is forbidden.
+func (r *Router) wakeChecks(rt route) {
+	section := rt.defaultSection
+	if rt.matched != nil {
+		section = rt.matched.rule.Section
+		if name := rt.matched.rule.Binding; name != "" {
+			section = r.bindingSection[name].Section
+		}
+	}
+	r.registry.WakeURLTest(section)
+}
+
 // Dial connects through the routed outbound. When that fails and the section
 // has direct_when_down, it tries direct: a tunnel can die between two probes,
 // and the client should not wait for the next round to get online.
@@ -323,6 +336,9 @@ func (r *Router) Dial(meta plan.ConnMeta) (net.Conn, error) {
 	target := r.dialTarget(meta)
 	ctx := r.observe(context.Background(), target, "tcp", meta.Domain)
 	c, err := r.registry.DialTCP(ctx, rt.tag, "tcp", target)
+	if err != nil {
+		r.wakeChecks(rt)
+	}
 	if err != nil && rt.section != "" {
 		if dc, derr := r.registry.DialTCP(ctx, plan.DirectTag, "tcp", target); derr == nil {
 			return dc, nil
@@ -339,6 +355,9 @@ func (r *Router) DialUDP(ctx context.Context, meta plan.ConnMeta) (net.PacketCon
 	target := r.dialTarget(meta)
 	ctx = r.observe(ctx, target, "udp", meta.Domain)
 	c, err := r.registry.DialUDP(ctx, rt.tag, "udp", target)
+	if err != nil && ctx.Err() == nil {
+		r.wakeChecks(rt)
+	}
 	if err != nil && rt.section != "" && ctx.Err() == nil {
 		if dc, derr := r.registry.DialUDP(ctx, plan.DirectTag, "udp", target); derr == nil {
 			return dc, nil

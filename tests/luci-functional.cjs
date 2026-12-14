@@ -146,7 +146,9 @@ async function actions() {
 }
 actions().catch(err => {console.error(err); process.exitCode = 1;});
 
+ctx.URL = URL;
 ctx.document = {
+	createTextNode: text => ({nodeType:3,textContent:text}),
 	createElementNS(ns, tag) {
 		assert.equal(ns, 'http://www.w3.org/2000/svg');
 		return {tag, children: [], setAttribute(k, v) {this[k] = v;}, appendChild(el) {this.children.push(el);}};
@@ -183,3 +185,44 @@ services.writeRoutes(strict);
 assert.equal(cfg.lr_strict_work.on_down,'tunnel');
 const panels=hf.buildFailoverPanels({...status,controller:[{section:'main',last_switch_at:new Date().toISOString(),last_switch_reason:'urltest faster'}]},'main');
 assert.match(JSON.stringify(panels),/ниже задержка/);
+const idlePanel = paused => JSON.stringify(hf.buildFailoverPanels({...status,failover:{
+	section:'main',check_interval:'30s',idle_threshold_kbps:50,idle_timeout:'5m',urltest_paused:paused
+}},'main'));
+assert.match(idlePanel(true), /Приостановлены/);
+assert.match(idlePanel(true), /Ниже 50 КБ\/с в течение 5m/);
+assert.match(idlePanel(false), /каждые 30s/);
+assert.doesNotMatch(idlePanel(false), /Приостановлены/);
+
+// Exercise the actual update panel, including the Markdown used in v1.8.0.
+{
+	const update = view('update');
+	const renderNotes = notes => {
+		update._status = {installed:'1.8.0',check:{latest:'1.8.0',notes}};
+		return update.renderInfo().children.at(-1).children.at(-1);
+	};
+	const content = node => node.nodeType === 3 ? node.textContent : Array.from(node.children, content).join('');
+	const body = renderNotes([
+		'### Что ещё изменилось', '', 'В **Обзоре** нажмите *Проверить*.', '',
+		'- Первый пункт', '  в две строки', '- Второй пункт', '',
+		'[Как настроить](https://example.org/guide_(en)) · [Установка](https://example.org/install)',
+		'', '2. Запустите `test`', '3. Готово', '', '```sh', '  echo **literal**', '```'
+	].join('\r\n'));
+	assert.equal(body.attrs.class,'hf-notes');
+	assert.deepEqual(Array.from(body.children, x => x.tag), ['h4','p','ul','p','ol','pre']);
+	const [heading, paragraph, list, links, ordered, code] = body.children;
+	assert.equal(content(heading),'Что ещё изменилось');
+	assert.equal(paragraph.children[1].tag,'strong');
+	assert.equal(paragraph.children[3].tag,'em');
+	assert.equal(content(paragraph),'В Обзоре нажмите Проверить.');
+	assert.deepEqual(Array.from(list.children, content), ['Первый пункт в две строки','Второй пункт']);
+	assert.equal(content(links),'Как настроить · Установка');
+	assert.equal(links.children[0].attrs.href,'https://example.org/guide_(en)');
+	assert.equal(links.children[0].attrs.rel,'noopener noreferrer');
+	assert.equal(ordered.attrs.start,'2');
+	assert.equal(ordered.children[0].children[1].tag,'code');
+	assert.equal(content(code),'  echo **literal**');
+	const plain = renderNotes('<b>text</b> [one](data:text/plain,hello) [two](javascript:void(0)) [three](//example.org)');
+	assert.equal(content(plain),'<b>text</b> one two three');
+	assert.ok(plain.children[0].children.every(node => node.nodeType === 3));
+	assert.equal(content(renderNotes('1.8.0 **незаконченный текст')), '1.8.0 **незаконченный текст');
+}

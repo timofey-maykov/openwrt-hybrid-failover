@@ -204,7 +204,14 @@ func (r *Registry) SetSelector(section, tag string) error {
 	if !ok {
 		return fmt.Errorf("selector for section %q not found", section)
 	}
-	return sh.SetActive(tag)
+	changed, err := sh.setActive(tag)
+	if err != nil {
+		return err
+	}
+	if changed {
+		r.WakeURLTest(section)
+	}
+	return nil
 }
 
 func (r *Registry) StartURLTests(ctx context.Context, ctrl *control.Control) error {
@@ -270,6 +277,7 @@ func (r *Registry) FallbackActive(tag string) string {
 // URLTestSelection is sampled under one lock. The initial candidate is
 // provisional until the first probe round has finished.
 type URLTestSelection struct {
+	Paused     bool
 	Member     string
 	Since      time.Time
 	LastSwitch time.Time
@@ -290,7 +298,7 @@ func (r *Registry) URLTestSelection(tag string) URLTestSelection {
 		if err != nil {
 			return URLTestSelection{}
 		}
-		return URLTestSelection{Member: member, Since: ut.since, LastSwitch: ut.lastSwitch, Previous: ut.previous, Reason: ut.reason}
+		return URLTestSelection{Member: member, Paused: ut.idle.paused(), Since: ut.since, LastSwitch: ut.lastSwitch, Previous: ut.previous, Reason: ut.reason}
 	}
 	return URLTestSelection{}
 }
@@ -338,16 +346,17 @@ type selectorHandler struct {
 
 func (s *selectorHandler) Tag() string { return s.tag }
 
-func (s *selectorHandler) SetActive(tag string) error {
+func (s *selectorHandler) setActive(tag string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, m := range s.members {
 		if m == tag {
+			changed := s.active != tag
 			s.active = tag
-			return nil
+			return changed, nil
 		}
 	}
-	return fmt.Errorf("tag %q not in selector %q", tag, s.tag)
+	return false, fmt.Errorf("tag %q not in selector %q", tag, s.tag)
 }
 
 func (s *selectorHandler) activeHandler() (Handler, error) {
@@ -379,6 +388,7 @@ func (s *selectorHandler) DialUDP(ctx context.Context, network, address string) 
 func (s *selectorHandler) Close() error { return nil }
 
 type urlTestRunner struct {
+	idle *probeIdle
 	// Only the probe loop accesses down. Each group tracks its own outages.
 	down              map[string]bool
 	probeLog          *log.Logger
@@ -396,6 +406,9 @@ type urlTestRunner struct {
 
 func newURLTestRunner(p plan.OutboundPlan, r *Registry) *urlTestRunner {
 	u := &urlTestRunner{plan: p, registry: r, recent: make(map[string]uint8)}
+	if cfg := p.URLTest; cfg != nil && cfg.IdleThresholdKBps > 0 {
+		u.idle = &probeIdle{bytesPerSec: uint64(cfg.IdleThresholdKBps) * 1000, timeout: parseDuration(cfg.Idle, 5*time.Minute)}
+	}
 	// OpenWrt procd maps stdout to daemon.info and stderr to daemon.err.
 	// Keep all other engine logs on their usual stream.
 	if p.URLTest != nil && p.URLTest.LogLevel != plan.URLTestLogOff {
@@ -550,6 +563,10 @@ func (u *urlTestRunner) loop(ctx context.Context, ctrl *control.Control) {
 			return
 		case <-timer.C:
 		}
+		// Never suspend recovery while every candidate is down.
+		if failed == 0 && u.idle != nil {
+			u.idle.wait(ctx)
+		}
 	}
 }
 
@@ -585,6 +602,10 @@ func (u *urlTestRunner) probe(parent context.Context, ctrl *control.Control) boo
 		h, err := u.registry.Handler(member)
 		var ms int
 		if err == nil {
+			// Do not let the group's own HTTP probes keep it awake.
+			if counted, ok := h.(*countingHandler); ok && u.idle != nil {
+				h = counted.Handler
+			}
 			ms, err = probeMemberWithRetry(parent, h, testURL)
 		}
 		if parent.Err() != nil {
@@ -749,6 +770,14 @@ func pickURLTestMember(p plan.OutboundPlan, delays map[string]int, current strin
 func parseDuration(raw string, def time.Duration) time.Duration {
 	if raw == "" {
 		return def
+	}
+	raw = strings.ToLower(strings.TrimSpace(raw))
+	if strings.HasSuffix(raw, "d") {
+		days, err := time.ParseDuration(strings.TrimSuffix(raw, "d") + "h")
+		if err != nil || days <= 0 || days > (1<<63-1)/24 {
+			return def
+		}
+		return days * 24
 	}
 	d, err := time.ParseDuration(raw)
 	if err != nil {

@@ -120,12 +120,13 @@ const (
 )
 
 type URLTestPlan struct {
-	LogLevel  string
-	URL       string
-	Interval  string
-	Idle      string
-	Tolerance int
-	Interrupt bool
+	LogLevel          string
+	URL               string
+	Interval          string
+	Idle              string
+	IdleThresholdKBps int `json:",omitempty"`
+	Tolerance         int
+	Interrupt         bool
 }
 
 type RouteRule struct {

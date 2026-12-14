@@ -490,6 +490,13 @@ func (c *compiler) urlTestPlan(section string, sec *uci.Section, candidates []st
 	_ = section
 	checkInterval := sec.Get("urltest_check_interval", "3m")
 	idleTimeout := singbox.NormalizeDuration(sec.Get("urltest_idle_timeout", ""))
+	threshold, err := validation.URLTestIdleThreshold(sec.Get("urltest_idle_threshold_kbps", ""))
+	if err != nil {
+		return nil, err
+	}
+	if threshold > 0 && idleTimeout == "" {
+		idleTimeout = "5m"
+	}
 	if err := validation.ValidateURLTestDurationPair(checkInterval, idleTimeout); err != nil {
 		return nil, err
 	}
@@ -509,12 +516,13 @@ func (c *compiler) urlTestPlan(section string, sec *uci.Section, candidates []st
 	}
 	_ = candidates
 	return &URLTestPlan{
-		LogLevel:  level,
-		URL:       sec.Get("urltest_testing_url", "https://www.gstatic.com/generate_204"),
-		Interval:  checkInterval,
-		Idle:      idleTimeout,
-		Tolerance: tolerance,
-		Interrupt: sec.GetBool("urltest_interrupt_exist_connections", false),
+		LogLevel:          level,
+		URL:               sec.Get("urltest_testing_url", "https://www.gstatic.com/generate_204"),
+		Interval:          checkInterval,
+		Idle:              idleTimeout,
+		IdleThresholdKBps: threshold,
+		Tolerance:         tolerance,
+		Interrupt:         sec.GetBool("urltest_interrupt_exist_connections", false),
 	}, nil
 }
 

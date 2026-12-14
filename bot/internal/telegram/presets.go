@@ -20,6 +20,7 @@ func buildParamAliases(mainSection string) map[string]string {
 		"urltest_interval":                    pkg + "." + mainSection + ".urltest_check_interval",
 		"urltest_check_interval":              pkg + "." + mainSection + ".urltest_check_interval",
 		"urltest_tolerance":                   pkg + "." + mainSection + ".urltest_tolerance",
+		"urltest_idle_threshold_kbps":         pkg + "." + mainSection + ".urltest_idle_threshold_kbps",
 		"urltest_idle_timeout":                pkg + "." + mainSection + ".urltest_idle_timeout",
 		"urltest_interrupt_exist_connections": pkg + "." + mainSection + ".urltest_interrupt_exist_connections",
 		"policy":                              pkg + "." + mainSection + ".failover_policy",
