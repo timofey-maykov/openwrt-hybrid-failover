@@ -134,7 +134,7 @@ return view.extend({
 	channelLabel: function(sec, id) {
 		for (var i = 0; i < sec.channels.length; i++)
 			if (sec.channels[i].id === id)
-				return sec.channels[i].name;
+				return hfui.routeLabel(sec, sec.channels[i]);
 		return id;
 	},
 
@@ -256,7 +256,7 @@ return view.extend({
 			var pct = total ? Math.round(mine.w / total * 100) : 0;
 			el.appendChild(E('div', { 'class': 'hfs-chan hfs-chan--' + state }, [
 				E('div', { 'class': 'hfs-chan__top' }, [
-					E('span', { 'class': 'hfs-chan__name' }, c.name),
+					E('span', { 'class': 'hfs-chan__name' }, hfui.routeLabel(sec, c)),
 					E('button', {
 						'type': 'button',
 						'class': 'hfs-chan__rename', 'title': _('Переименовать канал'),
@@ -339,7 +339,7 @@ return view.extend({
 			var cur = st.lists[l.key] || 'auto';
 			var opts = [E('option', { 'value': 'auto' }, _('Пул (самый быстрый)'))];
 			sec.channels.forEach(function(c) {
-				opts.push(E('option', { 'value': c.id }, c.name + (c.up === false ? ' ' + _('(недоступен)') : '')));
+				opts.push(E('option', { 'value': c.id }, hfui.routeLabel(sec, c) + (c.up === false ? ' ' + _('(недоступен)') : '')));
 			});
 			opts.push(E('option', { 'value': 'balance' }, _('Делить по каналам')));
 			opts.push(E('option', { 'value': 'direct' }, _('Напрямую, без туннеля')));
@@ -454,7 +454,7 @@ return view.extend({
 		var subnets = E('textarea', { 'class': 'cbi-input-textarea', 'placeholder': '10.20.0.0/16\n203.0.113.7' },
 			existing ? (uci.get(PKG, existing, 'subnets_text') || '') : '');
 		var chOpts = [E('option', { 'value': 'auto' }, _('Пул (самый быстрый)'))].concat(sec.channels.map(function(c) {
-			return E('option', { 'value': c.id }, c.name);
+			return E('option', { 'value': c.id }, hfui.routeLabel(sec, c));
 		}), [E('option', { 'value': 'balance' }, _('Делить по каналам')), E('option', { 'value': 'direct' }, _('Напрямую'))]);
 		var ch = E('select', { 'class': 'cbi-input-select' }, chOpts);
 		ch.value = l ? (this.stateFor(sec).lists[l.key] || 'auto') : 'auto';

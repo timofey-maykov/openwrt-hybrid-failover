@@ -6,6 +6,7 @@ import (
 	"log"
 	"net"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -354,6 +355,9 @@ func (s *selectorHandler) DialUDP(ctx context.Context, network, address string) 
 func (s *selectorHandler) Close() error { return nil }
 
 type urlTestRunner struct {
+	// Only the probe loop accesses down. Each group tracks its own outages.
+	down     map[string]bool
+	probeLog *log.Logger
 	plan     plan.OutboundPlan
 	registry *Registry
 	cancel   context.CancelFunc
@@ -364,6 +368,16 @@ type urlTestRunner struct {
 
 func newURLTestRunner(p plan.OutboundPlan, r *Registry) *urlTestRunner {
 	u := &urlTestRunner{plan: p, registry: r}
+	// OpenWrt procd maps stdout to daemon.info and stderr to daemon.err.
+	// Keep all other engine logs on their usual stream.
+	if p.URLTest != nil && p.URLTest.LogLevel != plan.URLTestLogOff {
+		out := os.Stdout
+		if p.URLTest.LogLevel == plan.URLTestLogError {
+			out = os.Stderr
+		}
+		u.probeLog = log.New(out, "hybrid-failover urltest ", 0)
+		u.down = make(map[string]bool)
+	}
 	if len(p.Members) > 0 {
 		u.active = p.Members[0]
 	}
@@ -507,6 +521,23 @@ func (u *urlTestRunner) loop(ctx context.Context, ctrl *control.Control) {
 	}
 }
 
+// logProbe records one failure per outage, even if the error changes on
+// every attempt. The controller and delay history still get every sample.
+func (u *urlTestRunner) logProbe(member string, err error) {
+	if u.probeLog == nil || u.down[member] == (err != nil) {
+		return
+	}
+	if err != nil {
+		u.down[member] = true
+		u.probeLog.Printf("%s: %s", member, secrets.MaskSecrets(err.Error()))
+		return
+	}
+	delete(u.down, member)
+	if u.plan.URLTest.LogLevel != plan.URLTestLogError {
+		u.probeLog.Printf("%s: recovered", member)
+	}
+}
+
 // probe runs one round and reports whether at least one member answered.
 func (u *urlTestRunner) probe(parent context.Context, ctrl *control.Control) bool {
 	if u.plan.URLTest == nil || len(u.plan.Members) == 0 {
@@ -520,19 +551,18 @@ func (u *urlTestRunner) probe(parent context.Context, ctrl *control.Control) boo
 			return true
 		}
 		h, err := u.registry.Handler(member)
-		if err != nil {
-			ctrl.SetDelay(member, plan.DelaySample{Tag: member, OK: false, Error: err.Error()})
-			delays[member] = -1
-			batch[member] = delayhistory.SampleInput{OK: false, Error: err.Error()}
-			log.Printf("hybrid-failover urltest %s: %v", member, err)
-			continue
+		var ms int
+		if err == nil {
+			ms, err = probeMemberWithRetry(parent, h, testURL)
 		}
-		ms, err := probeMemberWithRetry(parent, h, testURL)
+		if parent.Err() != nil {
+			return true
+		}
+		u.logProbe(member, err)
 		if err != nil {
 			ctrl.SetDelay(member, plan.DelaySample{Tag: member, OK: false, Error: err.Error()})
 			delays[member] = -1
 			batch[member] = delayhistory.SampleInput{OK: false, Error: err.Error()}
-			log.Printf("hybrid-failover urltest %s: %v", member, err)
 			continue
 		}
 		delays[member] = ms

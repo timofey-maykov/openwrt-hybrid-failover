@@ -413,6 +413,7 @@ type subscriptionStatusReport struct {
 	Interval   string                `json:"interval"`
 	PartnerURL string                `json:"partner_url,omitempty"`
 	Refreshed  bool                  `json:"refreshed"`
+	Stale      bool                  `json:"stale,omitempty"`
 	UpdatedAt  string                `json:"updated_at,omitempty"`
 	Error      string                `json:"error,omitempty"`
 	Sources    []subscription.Source `json:"sources"`
@@ -438,6 +439,14 @@ func runRPCSubscriptionStatus() int {
 		out.Excluded = st.Excluded
 		if st.Sources != nil {
 			out.Sources = st.Sources
+			// Never warn about a removed or replaced feed before the next refresh.
+			urls := subscription.NormalizeURLs(settings.GetList("subscription_urls"))
+			for i, src := range out.Sources {
+				if i >= len(urls) || src.URL != secrets.MaskURL(urls[i]) {
+					out.Stale = true
+					break
+				}
+			}
 		}
 	}
 	emitJSON(out)

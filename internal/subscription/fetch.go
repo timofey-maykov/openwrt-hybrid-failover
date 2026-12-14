@@ -32,8 +32,9 @@ func NewFetcher() *Fetcher {
 // Link is one server from a subscription. Name is what the panel called it
 // (the #fragment of the entry), empty when it gave none.
 type Link struct {
-	URI  string
-	Name string
+	URI     string
+	Name    string
+	Origins []Origin
 }
 
 // Source describes one subscription URL after a fetch: what the panel said
@@ -86,25 +87,31 @@ func (f *Fetcher) Fetch(urls []string) (Result, error) {
 func (f *Fetcher) FetchContext(ctx context.Context, urls []string) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	seen := map[string]struct{}{}
+	seen := map[string]int{}
 	var res Result
-	for _, u := range NormalizeURLs(urls) {
+	for i, u := range NormalizeURLs(urls) {
 		src, entries, err := f.fetchOne(ctx, u)
 		if err != nil {
 			src.Error = err.Error()
 			res.Sources = append(res.Sources, src)
 			return res, err
 		}
+		origin := Origin{Number: i + 1, Title: src.Title}
 		for _, raw := range entries {
 			link, ok := usableLink(raw)
 			if !ok {
 				continue
 			}
 			key := linkKey(link.URI)
-			if _, dup := seen[key]; dup {
+			if index, dup := seen[key]; dup {
+				existing := &res.Links[index]
+				if existing.Origins[len(existing.Origins)-1].Number != origin.Number {
+					existing.Origins = append(existing.Origins, origin)
+				}
 				continue
 			}
-			seen[key] = struct{}{}
+			seen[key] = len(res.Links)
+			link.Origins = []Origin{origin}
 			res.Links = append(res.Links, link)
 			src.Servers++
 		}
@@ -271,7 +278,7 @@ func fetchWithClient(ctx context.Context, client *http.Client, subURL string, he
 		}
 		return src, nil, err
 	}
-	src.Title = strings.TrimSpace(resp.Header.Get("Profile-Title"))
+	src.Title = profileTitle(resp.Header.Get("Profile-Title"))
 	src.SupportURL = strings.TrimSpace(resp.Header.Get("Support-Url"))
 	src.Expire = parseExpire(resp.Header.Get("Subscription-Userinfo"))
 

@@ -128,3 +128,54 @@ config client_rule 'second'
 		}
 	}
 }
+
+func TestURLTestLogLevel(t *testing.T) {
+	const config = `config section 'main'
+ option connection_type 'proxy'
+ option proxy_config_type 'urltest'
+ list urltest_proxy_links 'socks5://127.0.0.1:1080'
+config section 'vpn'
+ option connection_type 'vpn'
+ option interface 'tun0'
+ option failover_vpn_enabled '1'
+ list failover_proxy_links 'socks5://127.0.0.1:1081'
+ option urltest_log_level 'off'
+`
+	hashes := map[string]string{}
+	for _, level := range []string{"", "info", "error", "off", "invalid"} {
+		pkg, err := uci.Parse(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if level != "" {
+			pkg.Section("main").Options["urltest_log_level"] = level
+		}
+		p, err := plan.CompilePlan(pkg)
+		if level == "invalid" {
+			if err == nil || !strings.Contains(err.Error(), "urltest_log_level") {
+				t.Fatalf("invalid level: %v", err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, ob := range p.Outbounds {
+			if ob.URLTest != nil {
+				got[ob.Tag] = ob.URLTest.LogLevel
+			}
+		}
+		want := level
+		if want == "" {
+			want = "info"
+		}
+		if got[plan.URLTestTag("main")] != want || got[plan.URLTestTag("vpn")] != "off" {
+			t.Fatalf("level %q: %v", level, got)
+		}
+		hashes[level] = plan.Hash(p)
+	}
+	if hashes[""] != hashes["info"] || hashes["info"] == hashes["error"] || hashes["info"] == hashes["off"] {
+		t.Fatalf("unexpected plan hashes: %v", hashes)
+	}
+}

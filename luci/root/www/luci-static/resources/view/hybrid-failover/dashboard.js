@@ -4,6 +4,24 @@
 'require ui';
 'require hybrid-failover.hf-ui as hfui';
 
+function subscriptionWarnings(status, now) {
+	var pills = [];
+	if (!status || status.stale || !status.configured || !status.refreshed || !Array.isArray(status.sources))
+		return pills;
+	status.sources.forEach(function(src, i) {
+		var expiry = new Date(Number(src.expire) * 1000);
+		var remaining = expiry.getTime() - now;
+		if (!(src.expire > 0) || !isFinite(remaining) || remaining > 7 * 86400000)
+			return;
+		var label = hfui.subscriptionLabel(i + 1, src.title);
+		var date = expiry.toLocaleDateString();
+		var text = remaining <= 0 ? _('%s закончилась %s').format(label, date)
+			: _('%s заканчивается %s').format(label, date);
+		pills.push(hfui.pill(text, remaining <= 0 ? 'bad' : 'warn', text));
+	});
+	return pills;
+}
+
 function exportHistoryFile() {
 	return hfui.rpc.exportHistory().then(function(res) {
 		var data = hfui.unwrapData(res);
@@ -38,6 +56,8 @@ return view.extend({
 	_lastStatus: null,
 	_lastHistory: null,
 	_lastDelayHistory: null,
+	_subscriptions: null,
+	_subscriptionsAt: 0,
 	_loadError: null,
 	_channelData: null,
 	_channelsProbed: false,
@@ -73,7 +93,11 @@ return view.extend({
 				return { ok: true, data: hfui.channelNamesFrom(res) };
 			}).catch(function() {
 				return { ok: false };
-			})
+			}),
+			// Subscription metadata changes slowly. Avoid spawning a process every five seconds.
+			Date.now() - this._subscriptionsAt < 60000 ? null : hfui.rpc.subscriptionStatus().then(function(res) {
+				return { ok: res && res.ok !== false, data: hfui.unwrapData(res) };
+			}).catch(function() { return null; })
 		]);
 	},
 
@@ -358,11 +382,16 @@ return view.extend({
 			this._lastDelayHistory = results[2].data;
 		if (results[3] && results[3].ok)
 			hfui.setChannelNames(results[3].data);
+		if (results[4] && results[4].ok) {
+			this._subscriptions = results[4].data;
+			this._subscriptionsAt = Date.now();
+		}
 	},
 
 	headerPills: function() {
 		var data = this._lastStatus;
 		var pills = [ hfui.buildStatusPill(hfui.overallState(data, this._sectionFilter)) ];
+		pills = pills.concat(subscriptionWarnings(this._subscriptions, Date.now()));
 		var tag = hfui.activeChannelTag(data, this._sectionFilter);
 		if (tag)
 			pills.push(hfui.pill(_('Сейчас через: %s').format(hfui.tagTitle(tag, data)), 'plain'));
@@ -457,7 +486,7 @@ return view.extend({
 				E('button', {
 					'class': 'btn cbi-button cbi-button-action',
 					'id': 'hf-btn-refresh',
-					'click': ui.createHandlerFn(self, function() { return self.refreshAll(); })
+					'click': ui.createHandlerFn(self, function() { self._subscriptionsAt = 0; return self.refreshAll(); })
 				}, _('Обновить'))
 			]
 		});

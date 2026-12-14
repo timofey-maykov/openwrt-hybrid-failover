@@ -9,6 +9,7 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/listroutes"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/routesreport"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/subscription"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 )
 
@@ -43,6 +44,7 @@ func buildRoutesReport(pkg *uci.Package, snap engine.RuntimeSnapshot, metrics ch
 			Lists:    []routesreport.List{},
 			Bindings: []routesreport.Binding{},
 		}
+		rs.LinkSources = subscription.LinkSources(name, channels.Links(sec))
 		tags := make(map[string]engine.ChannelRuntime)
 		for _, ch := range snap.Channels {
 			if ch.Section == name {

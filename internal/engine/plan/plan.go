@@ -112,7 +112,14 @@ type OutboundPlan struct {
 	URLTest   *URLTestPlan
 }
 
+const (
+	URLTestLogInfo  = "info"
+	URLTestLogError = "error"
+	URLTestLogOff   = "off"
+)
+
 type URLTestPlan struct {
+	LogLevel  string
 	URL       string
 	Interval  string
 	Idle      string

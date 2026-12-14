@@ -86,7 +86,8 @@ type ownedLinks struct {
 	Links   []string `json:"links"`
 	// Names are the channel_names entries (id=Name) the refresh wrote, so the
 	// next one replaces them and leaves names given by hand alone.
-	Names []string `json:"names,omitempty"`
+	Names   []string   `json:"names,omitempty"`
+	Origins [][]Origin `json:"origins,omitempty"` // aligned with Links, never with mutable UCI positions
 }
 
 func loadOwned(section string) []string {
@@ -220,6 +221,7 @@ func applyNames(uciPath, mainSection string, links []Link) error {
 	if st.Links == nil {
 		st.Links = loadOwned(mainSection)
 	}
+	st.Origins = originsForLinks(st.Links, links)
 	saveOwnedState(st)
 	return nil
 }

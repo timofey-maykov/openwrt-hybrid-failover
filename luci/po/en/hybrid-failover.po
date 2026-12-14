@@ -2868,3 +2868,27 @@ msgstr "You manage dnsmasq and DHCP manually. The DNS check queries the engine d
 
 msgid "Настройка dnsmasq вручную"
 msgstr "Manual dnsmasq configuration"
+
+msgid "Журнал проверок каналов"
+msgstr "Channel check log"
+
+msgid "Сбои и восстановление (info)"
+msgstr "Failures and recoveries (info)"
+
+msgid "Только сбои (error)"
+msgstr "Failures only (error)"
+
+msgid "Не записывать в системный журнал"
+msgstr "Keep checks out of the system log"
+
+msgid "Сбой записывается один раз до восстановления канала. Проверки и история задержек работают при любом выборе."
+msgstr "A failure is logged once until the channel recovers. Checks and latency history remain active in all modes."
+
+msgid "Подписка №%d"
+msgstr "Subscription #%d"
+
+msgid "%s закончилась %s"
+msgstr "%s expired on %s"
+
+msgid "%s заканчивается %s"
+msgstr "%s expires on %s"

@@ -110,6 +110,10 @@ The block is split into tabs.
 
 **Subscription status** shows what the panel reported at the last refresh: title, number of servers, expiry with days left, the reason of a failure. If the panel sent a link, **Renew or ask** appears next to it. With no subscriptions the block says where a subscription for the router can be obtained. Channels from a subscription appear in the channel list of the main section under their own names. A refresh replaces only the subscription channels; channels added by hand stay.
 
+**Overview**, **Routing** and **Services** show the subscription number and title next to imported channels. Numbers follow the order in **Subscription status** at the last import. A connection shared by several subscriptions shows all its sources. Subscriptions can share one section. Manually added channels have no subscription label.
+
+If a provider reports an expiry date, the **Overview** header shows a warning seven days before expiry. The warning turns red when the subscription expires. Refresh subscriptions after renewal to update the date.
+
 After updating, refresh the subscription to import the new labels. One automatic selection profile can contain several servers. Hybrid Failover imports the supported connections individually and uses its own selection policy. If the same connection also has a separate named profile, its name takes priority. Different transport or TLS settings stay separate, so the number of channels can differ from the number of profiles in a mobile app.
 
 The Clash API tab, "Cache file" and "Outgoing interface" are left over from the old sing-box engine; the native engine does not use them. The "Hybrid Failover enabled" flag has no effect either, the service is enabled with `/etc/init.d/hybrid-failover enable`. Details in [UCI.md](UCI.md).
@@ -143,6 +147,8 @@ The same tab has "Failed checks before switching", "Successful checks before ret
 **Channels.** The "Channels" list (for the several-links mode) or "Backup channels" (for a VPN). Paste a link into the field at the bottom and press **Add**; several links can be pasted at once, one per line. vless, hysteria2, awg2, trojan, ss, socks and vpn:// work. Each channel shows its latency from the last check. Reorder by dragging or with the ↑ and ↓ arrows (tooltips "Move up" and "Move down"), ✕ deletes a channel. For backup channels, the higher a channel is, the earlier it is used. The pencil ✎ opens the link: you can edit it (**Save link**), see how the core reads it (**Decode**), or **Copy** it. The "UDP over TCP for Shadowsocks and SOCKS" flag is here too.
 
 **Channel checks.** "Check interval", "Switch threshold, ms" (the channel changes only if another one is faster by at least that much), "Check URL", "Pause checks when idle", "Drop connections on channel switch".
+
+**Channel check log** defaults to `info`. You get one message when a channel fails and one when it recovers. Select `error` for failures only or `off` to stop logging probes. You can still see the latest result and latency history in LuCI.
 
 **What to route.** "Service lists" (picked with chip buttons), "Own domains", "Own IPs and subnets" (as a list or as text) and "Devices fully through the tunnel".
 

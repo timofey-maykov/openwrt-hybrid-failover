@@ -252,6 +252,7 @@ Used for a VPN with backups and for a proxy with `proxy_config_type=urltest`.
 | Option | Default | Description |
 |--------|---------|-------------|
 | `urltest_check_interval` | `3m` | Check interval. Give it with a unit (`30s`, `3m`). The engine cannot parse a bare number and falls back to `30s`. Must not be greater than `urltest_idle_timeout`. The template sets `30s` |
+| `urltest_log_level` | `info` | Per section. `info` logs the first failure and recovery of each channel at `daemon.info`. `error` logs only the first failure at `daemon.err`. `off` disables URLTest probe messages. Checks, diagnostics, latency history and channel selection continue in every mode |
 | `urltest_tolerance` | `50` | Delay tolerance in ms. The node changes only if the new one is faster by at least this much |
 | `urltest_testing_url` | `https://www.gstatic.com/generate_204` | URL used for checks |
 | `urltest_idle_timeout` | empty | Only checked as a pair with `urltest_check_interval` during `validate` and `apply`. The engine itself does not use the value |

@@ -39,10 +39,7 @@ var callSubscriptionRefresh = rpc.declare({
 	method: 'subscription_refresh'
 });
 
-var callSubscriptionStatus = rpc.declare({
-	object: 'hybrid-failover',
-	method: 'subscription_status'
-});
+var callSubscriptionStatus = hfui.rpc.subscriptionStatus;
 
 // subscriptionStatusNode renders what the last refresh learned about each
 // subscription: the panel's title, servers, expiry and errors, plus where to
@@ -157,6 +154,10 @@ function channelRoutes(section) {
 		var index = c.index || (match && Number(match[1])) || i + 1;
 		routes[index - 1] = c;
 	});
+	Object.keys(section.link_sources || {}).forEach(function(index) {
+		var idx = Number(index) - 1;
+		routes[idx] = Object.assign({}, routes[idx], { sources: section.link_sources[index] });
+	});
 	return routes;
 }
 
@@ -193,6 +194,7 @@ var ChannelListWidget = ui.AbstractElement.extend({
 		// matches the running engine, so reordering keeps each delay in place.
 		this.liveByLink = {};
 		this.nameByLink = {};
+		this.sourceByLink = Object.create(null);
 		var routes = this.options.routes || [];
 		var live = Object.create(null);
 		(this.options.live || []).forEach(function(c) { live[c.name] = c; });
@@ -204,6 +206,8 @@ var ChannelListWidget = ui.AbstractElement.extend({
 			var ch = live[tag];
 			if (ch)
 				this.liveByLink[link] = ch;
+			if (rc && rc.sources)
+				this.sourceByLink[link] = hfui.sourceLabel(rc.sources);
 			if (rc && rc.name && rc.name !== defaultChannelName(p))
 				this.nameByLink[link] = rc.name;
 		}
@@ -297,6 +301,8 @@ var ChannelListWidget = ui.AbstractElement.extend({
 		var addr = p.host ? p.host + (p.port ? ':' + p.port : '') : '';
 		var title = this.nameByLink[link] || p.name || addr || (p.scheme === 'vpn' ? _('Конфигурация Amnezia') : _('Канал'));
 		var meta = [];
+		if (this.sourceByLink[link])
+			meta.push(E('strong', {}, this.sourceByLink[link]));
 		if (title !== addr && addr)
 			meta.push(E('code', {}, addr));
 		facts.forEach(function(f) { meta.push(E('span', {}, f)); });
@@ -990,6 +996,15 @@ return view.extend({
 		o.placeholder = '30s';
 		o.default = '30s';
 		o.description = _('Например 30s, 1m или 5m.');
+		o.depends({ connection_type: 'proxy', proxy_config_type: 'urltest' });
+		o.depends({ connection_type: 'vpn', failover_vpn_enabled: '1' });
+
+		o = s.taboption('check', form.ListValue, 'urltest_log_level', _('Журнал проверок каналов'));
+		o.value('info', _('Сбои и восстановление (info)'));
+		o.value('error', _('Только сбои (error)'));
+		o.value('off', _('Не записывать в системный журнал'));
+		o.default = 'info';
+		o.description = _('Сбой записывается один раз до восстановления канала. Проверки и история задержек работают при любом выборе.');
 		o.depends({ connection_type: 'proxy', proxy_config_type: 'urltest' });
 		o.depends({ connection_type: 'vpn', failover_vpn_enabled: '1' });
 

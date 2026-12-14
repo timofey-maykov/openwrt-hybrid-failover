@@ -309,6 +309,21 @@ function linkFacts(p) {
 	return facts;
 }
 
+function subscriptionLabel(number, title) {
+	return _('Подписка №%d').format(number) + (title ? ' · ' + title : '');
+}
+
+function sourceLabel(sources) {
+	return (sources || []).map(function(src) {
+		return subscriptionLabel(src.number, src.title);
+	}).join(' / ');
+}
+
+function routeLabel(sec, ch) {
+	var label = sourceLabel((sec.link_sources || {})[ch.index]);
+	return label ? ch.name + ' · ' + label : ch.name;
+}
+
 // Channel names by engine tag, from list_routes: the user's own name or the
 // generated "protocol host" one. Same names as on the Services page.
 function channelNamesFrom(res) {
@@ -318,7 +333,13 @@ function channelNamesFrom(res) {
 	sections.forEach(function(sec) {
 		(sec.channels || []).forEach(function(c) {
 			if (c.tag && c.name)
-				map[c.tag] = c.name;
+				map[c.tag] = routeLabel(sec, c);
+		});
+		// Multiple transports can share one binding ID but have distinct sources.
+		Object.keys(sec.link_sources || {}).forEach(function(index) {
+			var tag = sec.name + '-' + index + '-out';
+			if (!map[tag])
+				map[tag] = { source: sourceLabel(sec.link_sources[index]) };
 		});
 	});
 	return map;
@@ -336,8 +357,11 @@ function channelTitle(ch, names) {
 	if (!ch)
 		return '';
 	names = names || _channelNames;
-	if (names && ch.name && names[ch.name])
-		return names[ch.name];
+	var entry = names && names[ch.name];
+	if (entry && entry.source)
+		return channelTitle(ch, {}) + ' · ' + entry.source;
+	if (entry)
+		return entry;
 	if (ch.type === 'urltest')
 		return _('Самый быстрый из группы');
 	if (ch.type === 'direct' || /-awg-out$/.test(ch.name || ''))
@@ -386,7 +410,7 @@ function tagTitle(tag, data, names) {
 		if (chans[i].name === tag)
 			return channelTitle(chans[i], names);
 	if (names && names[tag])
-		return names[tag];
+		return names[tag].source || names[tag];
 	if (/-urltest-out$/.test(tag))
 		return _('Самый быстрый из группы');
 	if (/-awg-out$/.test(tag))
@@ -557,6 +581,7 @@ var rpcGlobalCheck = rpc.declare({ object: 'hybrid-failover', method: 'global_ch
 var rpcListClients = rpc.declare({ object: 'hybrid-failover', method: 'list_clients' });
 var rpcDhcpLeases = rpc.declare({ object: 'hybrid-failover', method: 'dhcp_leases' });
 var rpcMetrics = rpc.declare({ object: 'hybrid-failover', method: 'metrics' });
+var rpcSubscriptionStatus = rpc.declare({ object: 'hybrid-failover', method: 'subscription_status' });
 var rpcListRoutes = rpc.declare({ object: 'hybrid-failover', method: 'list_routes' });
 
 // LuCI default XHR timeout is 20s; health/global-check can need more on slow links.
@@ -1626,6 +1651,7 @@ return baseclass.extend({
 		listClients: rpcListClients,
 		dhcpLeases: rpcDhcpLeases,
 		metrics: rpcMetrics,
+		subscriptionStatus: rpcSubscriptionStatus,
 		listRoutes: rpcListRoutes
 	},
 	emptyNode: emptyNode,
@@ -1678,6 +1704,9 @@ return baseclass.extend({
 	protoLabel: protoLabel,
 	parseLink: parseLink,
 	linkFacts: linkFacts,
+	subscriptionLabel: subscriptionLabel,
+	sourceLabel: sourceLabel,
+	routeLabel: routeLabel,
 	channelNamesFrom: channelNamesFrom,
 	channelTitle: channelTitle,
 	channelParts: channelParts,

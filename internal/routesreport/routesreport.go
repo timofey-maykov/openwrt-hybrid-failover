@@ -9,6 +9,11 @@ type Report struct {
 	Sections []Section `json:"sections"`
 }
 
+type Source struct {
+	Number int    `json:"number"`
+	Title  string `json:"title,omitempty"`
+}
+
 type Channel struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
@@ -44,11 +49,12 @@ type Binding struct {
 }
 
 type Section struct {
-	Name     string            `json:"name"`
-	Type     string            `json:"type"`
-	Channels []Channel         `json:"channels"`
-	Lists    []List            `json:"lists"`
-	Bindings []Binding         `json:"bindings"`
-	Suggest  map[string]string `json:"suggest,omitempty"`
-	Warnings []string          `json:"warnings,omitempty"`
+	Name        string            `json:"name"`
+	LinkSources map[int][]Source  `json:"link_sources,omitempty"` // 1-based, includes alternate transports
+	Type        string            `json:"type"`
+	Channels    []Channel         `json:"channels"`
+	Lists       []List            `json:"lists"`
+	Bindings    []Binding         `json:"bindings"`
+	Suggest     map[string]string `json:"suggest,omitempty"`
+	Warnings    []string          `json:"warnings,omitempty"`
 }

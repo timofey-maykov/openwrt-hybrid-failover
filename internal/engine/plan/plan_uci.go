@@ -479,8 +479,17 @@ func (c *compiler) urlTestPlan(section string, sec *uci.Section, candidates []st
 			tolerance = n
 		}
 	}
+	level := strings.ToLower(strings.TrimSpace(sec.Get("urltest_log_level", "")))
+	switch level {
+	case "":
+		level = URLTestLogInfo
+	case URLTestLogInfo, URLTestLogError, URLTestLogOff:
+	default:
+		return nil, fmt.Errorf("urltest_log_level must be info, error or off")
+	}
 	_ = candidates
 	return &URLTestPlan{
+		LogLevel:  level,
 		URL:       sec.Get("urltest_testing_url", "https://www.gstatic.com/generate_204"),
 		Interval:  checkInterval,
 		Idle:      idleTimeout,
