@@ -3,6 +3,7 @@ package outbound
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
 )
@@ -59,5 +60,28 @@ func TestPickURLTestMemberTolerance(t *testing.T) {
 	delays = map[string]int{"a": 300, "b": 100, "c": 500}
 	if got := pickURLTestMember(p, delays, "a"); got != "b" {
 		t.Fatalf("switch to faster: got %q want b", got)
+	}
+}
+
+func TestURLTestSelectionTiming(t *testing.T) {
+	r := &Registry{}
+	u := newURLTestRunner(plan.OutboundPlan{Tag: "pool", Members: []string{"a", "b"}, URLTest: &plan.URLTestPlan{Tolerance: 50}}, r)
+	r.urltests = []*urlTestRunner{u}
+	now := time.Now().UTC()
+	u.updateSelection(map[string]int{"a": -1, "b": -1}, now)
+	if got := r.URLTestSelection("pool"); !got.Since.IsZero() || !got.LastSwitch.IsZero() {
+		t.Fatal(got)
+	}
+	first := now.Add(time.Second)
+	u.updateSelection(map[string]int{"a": 150, "b": 20}, first)
+	u.updateSelection(map[string]int{"a": 10, "b": 20}, first.Add(time.Second))
+	if got := r.URLTestSelection("pool"); got.Member != "b" || !got.Since.Equal(first) || !got.LastSwitch.IsZero() {
+		t.Fatal(got)
+	}
+	next := first.Add(2 * time.Second)
+	u.updateSelection(map[string]int{"a": 10, "b": -1}, next)
+	u.updateSelection(map[string]int{"a": -1, "b": -1}, next.Add(time.Second))
+	if got := r.URLTestSelection("pool"); got.Member != "a" || got.Previous != "b" || !got.Since.Equal(next) || !got.LastSwitch.Equal(next) {
+		t.Fatal(got)
 	}
 }

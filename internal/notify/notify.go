@@ -16,13 +16,13 @@ import (
 )
 
 type Event struct {
-	Time     time.Time `json:"time"`
-	Section  string    `json:"section"`
-	From     string    `json:"from,omitempty"`
-	To       string    `json:"to"`
-	Reason   string    `json:"reason,omitempty"`
-	Policy   string    `json:"policy,omitempty"`
-	ProbeMs  int       `json:"probe_ms,omitempty"`
+	Time    time.Time `json:"time"`
+	Section string    `json:"section"`
+	From    string    `json:"from,omitempty"`
+	To      string    `json:"to"`
+	Reason  string    `json:"reason,omitempty"`
+	Policy  string    `json:"policy,omitempty"`
+	ProbeMs int       `json:"probe_ms,omitempty"`
 }
 
 func RecordFailover(section, from, to, reason string) error {
@@ -33,10 +33,11 @@ func RecordFailover(section, from, to, reason string) error {
 		To:      to,
 		Reason:  reason,
 	}
-	return appendHistory(ev)
+	return RecordEvent(ev)
 }
 
-func appendHistory(ev Event) error {
+// RecordEvent preserves the timestamp of a switch observed between polls.
+func RecordEvent(ev Event) error {
 	_ = rotateHistoryIfNeeded()
 	dir := filepath.Dir(paths.HistoryFile)
 	if err := os.MkdirAll(dir, 0o755); err != nil {

@@ -50,7 +50,8 @@ type BindingRuntime struct {
 }
 
 type SectionRuntime struct {
-	URLTestMember string `json:"urltest_member,omitempty"`
+	URLTestMember string                    `json:"urltest_member,omitempty"`
+	Selection     outbound.URLTestSelection `json:"-"` // in-process controller timing
 }
 
 type DelayChannelState struct {
@@ -86,11 +87,11 @@ func (e *Engine) Snapshot() RuntimeSnapshot {
 		if sec.SelectorTag == "" {
 			continue
 		}
-		member := rt.URLTestActive(sec.Name)
-		if member == "" {
+		selection := rt.URLTestSelection(sec.Name)
+		if selection.Member == "" {
 			continue
 		}
-		snap.Sections[sec.Name] = SectionRuntime{URLTestMember: member}
+		snap.Sections[sec.Name] = SectionRuntime{URLTestMember: selection.Member, Selection: selection}
 	}
 	return snap
 }

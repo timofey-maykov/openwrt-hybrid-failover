@@ -949,13 +949,22 @@ function formatEventTime(raw) {
 	return d.toLocaleString();
 }
 
+function channelDuration(raw) {
+	var start = Date.parse(raw);
+	if (!isFinite(start))
+		return '-';
+	var elapsed = Math.max(0, Math.floor((Date.now() - start) / 1000));
+	function pad(n) { return n < 10 ? '0' + n : String(n); }
+	return pad(Math.floor(elapsed / 3600)) + ':' + pad(Math.floor(elapsed / 60) % 60) + ':' + pad(elapsed % 60);
+}
+
 function formatRelativeTime(raw) {
 	if (!raw)
 		return '-';
 	var d = new Date(raw);
 	if (isNaN(d.getTime()))
 		return String(raw);
-	var sec = Math.floor((Date.now() - d.getTime()) / 1000);
+	var sec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
 	if (sec < 60)
 		return sec + ' ' + _('с назад');
 	if (sec < 3600)
@@ -1360,7 +1369,7 @@ function buildFailoverPanels(data, sectionFilter) {
 		[_('Режим'), policyName(policy)],
 		[_('Как работает'), policyHint(policy)],
 		[_('Сейчас через'), tag ? tagTitle(tag, data) : '-'],
-		[_('На этом канале'), ctrl && ctrl.active_since ? formatRelativeTime(ctrl.active_since) : '-'],
+		[_('На этом канале'), ctrl && ctrl.active_since ? channelDuration(ctrl.active_since) : '-'],
 		[_('Последнее переключение'), ctrl && ctrl.last_switch_at ? formatRelativeTime(ctrl.last_switch_at) : _('не было')]
 	];
 	var checkRows = [];

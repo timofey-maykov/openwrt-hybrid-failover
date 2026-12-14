@@ -2,6 +2,7 @@ package paths
 
 // Runtime paths (vars allow tests to redirect).
 var (
+	HistoryFile        = "/var/log/hybrid-failover/history.jsonl"
 	UCIConfig          = "/etc/config/hybrid-failover"
 	FailoverStateFile  = "/var/run/hybrid-failover/policy-state.json"
 	MetricsPromFile    = "/var/run/hybrid-failover/metrics.prom"
@@ -31,7 +32,6 @@ const (
 	SingboxInit         = "/etc/init.d/sing-box"
 	CoreInit            = "/etc/init.d/hybrid-failover"
 	PendingDir          = "/etc/hybrid-failover/pending"
-	HistoryFile         = "/var/log/hybrid-failover/history.jsonl"
 	AuditFile           = "/var/log/hybrid-failover/audit.log"
 	ListUpdatePID       = "/var/run/hybrid-failover-list-update.pid"
 	DefaultMainSection  = "glob"

@@ -13,10 +13,10 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/ipc"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
-	"github.com/tmaykov/openwrt-hybrid-failover/internal/probe"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/notify"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/policy"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/probe"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/singbox"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 )
@@ -28,8 +28,8 @@ const (
 
 // SectionConfig is one managed failover routing section.
 type SectionConfig struct {
-	Section        string
-	Policy         policy.VPNFailover
+	Section          string
+	Policy           policy.VPNFailover
 	PrimaryTag       string
 	PrimaryIface     string
 	URLTestTag       string
@@ -76,6 +76,7 @@ type sectionState struct {
 	failStreak    int
 	recoverStreak int
 	lastActive    string
+	lastMember    string
 	activeSince   time.Time
 	lastSwitchAt  time.Time
 }
@@ -174,17 +175,14 @@ func (c *Controller) pollOnce() {
 	defer cancel()
 
 	runtimes := make([]SectionRuntime, 0, len(c.sections))
-	var urltestMembers map[string]string
+	var sections map[string]engine.SectionRuntime
 	if plan.NativeEnabled(pkg) && engine.Alive() {
 		snap := engine.Default().Snapshot()
-		urltestMembers = make(map[string]string, len(snap.Sections))
-		for section, st := range snap.Sections {
-			urltestMembers[section] = st.URLTestMember
-		}
+		sections = snap.Sections
 		_ = engine.WriteRuntimeSnapshot(snap)
 	}
 	for _, sec := range c.sections {
-		rt := c.pollSection(ctx, cli, sec, urltestMembers)
+		rt := c.pollSection(ctx, cli, sec, sections)
 		runtimes = append(runtimes, rt)
 	}
 	_ = delayhistory.Flush()
@@ -218,7 +216,7 @@ func (c *Controller) backendFor(pkg *uci.Package) Backend {
 	return NewClashBackend(c.ClashURL, 12*time.Second)
 }
 
-func (c *Controller) pollSection(ctx context.Context, backend Backend, sec SectionConfig, urltestMembers map[string]string) SectionRuntime {
+func (c *Controller) pollSection(ctx context.Context, backend Backend, sec SectionConfig, sections map[string]engine.SectionRuntime) SectionRuntime {
 	st := c.stateFor(sec.Section)
 	rt := SectionRuntime{
 		Section: sec.Section,
@@ -227,32 +225,38 @@ func (c *Controller) pollSection(ctx context.Context, backend Backend, sec Secti
 	}
 
 	active, err := backend.ActiveOutbound(ctx, sec.SelectorTag)
-	if err != nil {
-		rt.LastError = err.Error()
-		switch {
-		case st.lastActive != "":
-			active = st.lastActive
-		case st.mode == modeBackup:
+	passive := sec.Policy == policy.Fastest || sec.PrimaryTag == ""
+	observed := err == nil && active != "" && active != sec.SelectorTag
+	if err != nil || (passive && !observed) {
+		if err != nil {
+			rt.LastError = err.Error()
+		}
+		active = st.lastActive
+		if active == "" && st.mode == modeBackup {
 			active = sec.URLTestTag
-		default:
+		}
+		if active == "" {
 			return rt
 		}
-		rt.Active = active
-	} else {
-		rt.Active = active
-		st.lastActive = active
 	}
-	if urltestMembers != nil {
-		rt.URLTestMember = urltestMembers[sec.Section]
+	rt.Active = active
+	snapshot := sections[sec.Section]
+	rt.URLTestMember = snapshot.URLTestMember
+	if active == sec.URLTestTag && sections == nil {
+		if _, native := backend.(*engineBackend); !native {
+			rt.URLTestMember, _ = backend.ActiveOutbound(ctx, sec.URLTestTag)
+		}
 	}
-
-	if sec.Policy == policy.Fastest || sec.PrimaryTag == "" {
-		c.recordPassive(sec, st, active)
+	if passive {
 		rt.Mode = "urltest"
+		c.observeChannel(sec, st, &rt, snapshot, observed)
 		return rt
 	}
-
+	st.lastActive = active
 	now := time.Now().UTC()
+	if st.activeSince.IsZero() {
+		st.activeSince = now
+	}
 	primaryDelay, primaryOK, probeDetail := probeOutbound(ctx, backend, sec, sec.PrimaryTag, sec.TestURL)
 	rt.PrimaryOK = primaryOK
 	rt.PrimaryDelay = primaryDelay
@@ -263,12 +267,6 @@ func (c *Controller) pollSection(ctx context.Context, backend Backend, sec Secti
 	rt.RecoverStreak = st.recoverStreak
 	rt.LastProbeAt = now
 	_ = delayhistory.Record(sec.PrimaryTag, primaryDelay, primaryOK)
-	rt.LastSwitchAt = st.lastSwitchAt
-	rt.ActiveSince = st.activeSince
-	if rt.LastSwitchAt.IsZero() && !st.lastSwitchAt.IsZero() {
-		rt.LastSwitch = st.lastSwitchAt
-	}
-
 	// Engine restart resets the selector to primary; restore backup without waiting for fail streak.
 	restoreBackupFailed := false
 	if st.mode == modeBackup && !primaryOK && (active == sec.PrimaryTag || active == sec.SelectorTag) {
@@ -341,6 +339,12 @@ func (c *Controller) pollSection(ctx context.Context, backend Backend, sec Secti
 	rt.FailStreak = st.failStreak
 	rt.RecoverStreak = st.recoverStreak
 	rt.Active = st.lastActive
+	if rt.Active == sec.URLTestTag && active == rt.Active {
+		c.observeChannel(sec, st, &rt, snapshot, observed)
+	} else {
+		st.lastMember = ""
+		rt.ActiveSince, rt.LastSwitchAt, rt.LastSwitch = st.activeSince, st.lastSwitchAt, st.lastSwitchAt
+	}
 	return rt
 }
 
@@ -354,6 +358,7 @@ func (c *Controller) switchTo(ctx context.Context, backend Backend, sec SectionC
 	}
 	st := c.stateFor(sec.Section)
 	st.lastActive = target
+	st.lastMember = ""
 	st.lastSwitchAt = time.Now().UTC()
 	st.activeSince = st.lastSwitchAt
 	_ = notify.RecordFailover(sec.Section, prev, target, reason)
@@ -369,19 +374,58 @@ func (c *Controller) switchTo(ctx context.Context, backend Backend, sec SectionC
 	return nil
 }
 
-func (c *Controller) recordPassive(sec SectionConfig, st *sectionState, active string) {
-	if st.lastActive != "" && st.lastActive != active {
-		_ = notify.RecordFailover(sec.Section, st.lastActive, active, "urltest failover")
-		ev := notify.Event{
-			Time:    time.Now().UTC(),
-			Section: sec.Section,
-			From:    st.lastActive,
-			To:      active,
-			Reason:  "urltest failover",
+// observeChannel keeps the selector (used for policy decisions) separate
+// from the actual channel. A missing sample must never look like a switch.
+func (c *Controller) observeChannel(sec SectionConfig, st *sectionState, rt *SectionRuntime, snapshot engine.SectionRuntime, valid bool) {
+	st.lastActive = rt.Active
+	defer func() {
+		rt.ActiveSince, rt.LastSwitchAt, rt.LastSwitch = st.activeSince, st.lastSwitchAt, st.lastSwitchAt
+	}()
+	member := rt.Active
+	prev := st.lastMember
+	since := time.Now().UTC()
+	switched := false
+	if member == sec.URLTestTag {
+		member = rt.URLTestMember
+		if !valid || member == "" || member == sec.URLTestTag {
+			rt.URLTestMember = st.lastMember
+			return
 		}
-		_ = notify.SendWebhook(c.Webhook, ev)
+		sel := snapshot.Selection
+		if sel.Member != "" && sel.Since.IsZero() {
+			// The initial candidate is provisional until the first successful probe.
+			if st.activeSince.IsZero() {
+				st.activeSince = since
+				st.lastMember = ""
+			}
+			return
+		}
+		if !sel.Since.IsZero() {
+			since = sel.Since
+		}
+		// A round trip between controller polls also resets the timer. Ignore
+		// changes from before a managed VPN actually started using this group.
+		if sel.LastSwitch.After(st.lastSwitchAt) && !sel.LastSwitch.Before(st.activeSince) {
+			prev = sel.Previous
+			since = sel.LastSwitch
+			switched = true
+		}
 	}
-	st.lastActive = active
+	if !valid || member == "" {
+		return
+	}
+	st.lastMember = member
+	if (st.activeSince.IsZero() || (prev == "" && st.lastSwitchAt.IsZero())) && !switched {
+		st.activeSince = since
+		return
+	}
+	if prev == "" || prev == member {
+		return
+	}
+	st.activeSince, st.lastSwitchAt = since, since
+	ev := notify.Event{Time: since, Section: sec.Section, From: prev, To: member, Reason: "urltest failover", Policy: string(sec.Policy)}
+	_ = notify.RecordEvent(ev)
+	_ = notify.SendWebhook(c.Webhook, ev)
 }
 
 func (c *Controller) stateFor(section string) *sectionState {

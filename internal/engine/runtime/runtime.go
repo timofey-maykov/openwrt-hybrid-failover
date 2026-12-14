@@ -140,11 +140,15 @@ func (r *Runtime) SetSelector(section, tag string) error {
 	return r.registry.SetSelector(section, tag)
 }
 
-func (r *Runtime) URLTestActive(section string) string {
+func (r *Runtime) URLTestSelection(section string) outbound.URLTestSelection {
 	if r.registry == nil {
-		return ""
+		return outbound.URLTestSelection{}
 	}
-	return r.registry.URLTestActive(plan.URLTestTag(section))
+	return r.registry.URLTestSelection(plan.URLTestTag(section))
+}
+
+func (r *Runtime) URLTestActive(section string) string {
+	return r.URLTestSelection(section).Member
 }
 
 // Traffic returns the counters of every leaf outbound.

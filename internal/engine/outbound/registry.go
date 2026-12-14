@@ -266,21 +266,35 @@ func (r *Registry) FallbackActive(tag string) string {
 	return fh.Active()
 }
 
-// URLTestActive returns the active member tag for a urltest outbound group.
-func (r *Registry) URLTestActive(tag string) string {
+// URLTestSelection is sampled under one lock. The initial candidate is
+// provisional until the first probe round has finished.
+type URLTestSelection struct {
+	Member     string
+	Since      time.Time
+	LastSwitch time.Time
+	Previous   string
+}
+
+func (r *Registry) URLTestSelection(tag string) URLTestSelection {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	for _, ut := range r.urltests {
 		if ut.plan.Tag != tag {
 			continue
 		}
-		member, err := ut.bestMember()
+		ut.mu.RLock()
+		defer ut.mu.RUnlock()
+		member, err := ut.bestMemberLocked()
 		if err != nil {
-			return ""
+			return URLTestSelection{}
 		}
-		return member
+		return URLTestSelection{Member: member, Since: ut.since, LastSwitch: ut.lastSwitch, Previous: ut.previous}
 	}
-	return ""
+	return URLTestSelection{}
+}
+
+func (r *Registry) URLTestActive(tag string) string {
+	return r.URLTestSelection(tag).Member
 }
 
 type directHandler struct {
@@ -356,14 +370,16 @@ func (s *selectorHandler) Close() error { return nil }
 
 type urlTestRunner struct {
 	// Only the probe loop accesses down. Each group tracks its own outages.
-	down     map[string]bool
-	probeLog *log.Logger
-	plan     plan.OutboundPlan
-	registry *Registry
-	cancel   context.CancelFunc
-	done     chan struct{}
-	mu       sync.RWMutex
-	active   string
+	down              map[string]bool
+	probeLog          *log.Logger
+	plan              plan.OutboundPlan
+	registry          *Registry
+	cancel            context.CancelFunc
+	done              chan struct{}
+	mu                sync.RWMutex
+	active            string
+	since, lastSwitch time.Time
+	previous          string
 }
 
 func newURLTestRunner(p plan.OutboundPlan, r *Registry) *urlTestRunner {
@@ -409,12 +425,16 @@ func (u *urlTestRunner) DialUDP(ctx context.Context, network, address string) (n
 func (u *urlTestRunner) Close() error { return nil }
 
 func (u *urlTestRunner) bestMember() (string, error) {
+	u.mu.RLock()
+	defer u.mu.RUnlock()
+	return u.bestMemberLocked()
+}
+
+func (u *urlTestRunner) bestMemberLocked() (string, error) {
 	if len(u.plan.Members) == 0 {
 		return "", fmt.Errorf("urltest %q has no members", u.plan.Tag)
 	}
-	u.mu.RLock()
 	active := u.active
-	u.mu.RUnlock()
 	if active != "" && u.registry.failed[active] == nil {
 		return active, nil
 	}
@@ -574,15 +594,29 @@ func (u *urlTestRunner) probe(parent context.Context, ctrl *control.Control) boo
 		batch[member] = delayhistory.SampleInput{DelayMs: ms, OK: true}
 	}
 	_ = delayhistory.RecordBatch(batch)
-	u.mu.Lock()
-	u.active = pickURLTestMember(u.plan, delays, u.active)
-	u.mu.Unlock()
+	u.updateSelection(delays, time.Now().UTC())
 	for _, ms := range delays {
 		if ms > 0 {
 			return true
 		}
 	}
 	return false
+}
+
+func (u *urlTestRunner) updateSelection(delays map[string]int, now time.Time) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	next := pickURLTestMember(u.plan, delays, u.active)
+	if u.since.IsZero() {
+		// The first usable result starts the timer, not the switch history.
+		if delays[next] > 0 {
+			u.since = now
+		}
+	} else if next != u.active {
+		u.previous = u.active
+		u.since, u.lastSwitch = now, now
+	}
+	u.active = next
 }
 
 // Kept internal for existing callers; diagnostics use the exact same HTTP probe.

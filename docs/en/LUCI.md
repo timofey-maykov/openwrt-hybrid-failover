@@ -58,6 +58,8 @@ Under the header is a large status block ("Traffic goes through the tunnel", "Wo
 
 **Summary.** Cards for Engine, Traffic interception, Engine DNS (fake-IP), Now via, Channels up (for example `2 / 3`) and Mode with a hint on how it works. Then the section's channel cards with a **Check now** button, and the Route and Checks panels: mode, current channel, how long traffic has been on it, last switch, main VPN state and latency, channel check interval and threshold. The collapsed **Technical details** block holds the controller table with fail and success counters. On the right is the **Switch manually** block.
 
+In the **Route** panel, **On this channel for** shows elapsed time as `HH:MM:SS`. In **Fastest channel** mode, the first selection starts the timer. **Last switch** shows "none" until the channel changes. When URLTest switches servers, the timer restarts and the switch appears in the history.
+
 The **Do not change dnsmasq and DHCP settings** option leaves those settings under your control. The engine still answers DNS requests and nftables still redirects port 53 from managed clients to the router. Configure your resolver to forward queries to `127.0.0.42#16053`. A green Engine DNS card only confirms that the engine answered the test query.
 
 **Channels.** A channel table with state, channel, latency, trend and role (Main VPN, Backup, Channel, In use now). The trend is drawn from the latency history kept on the router. How many points it keeps is set by "Latency chart points" on the Routing tab. When the router has no history, the chart uses the last 40 samples the browser stored locally.

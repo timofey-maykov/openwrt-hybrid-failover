@@ -144,6 +144,7 @@ func (c *Controller) syncStatesFromDisk() {
 			st.recoverStreak = rt.RecoverStreak
 			if rt.Active != "" {
 				st.lastActive = rt.Active
+				st.lastMember = runtimeMember(rt)
 			}
 			st.lastSwitchAt = rt.LastSwitchAt
 			if !rt.ActiveSince.IsZero() {
@@ -167,6 +168,7 @@ func (c *Controller) hydrateStatesOnStart() {
 		st.recoverStreak = rt.RecoverStreak
 		if rt.Active != "" {
 			st.lastActive = rt.Active
+			st.lastMember = runtimeMember(rt)
 		}
 		if !rt.LastSwitchAt.IsZero() {
 			st.lastSwitchAt = rt.LastSwitchAt
@@ -193,4 +195,15 @@ func (c *Controller) reloadSettings(pkg *uci.Package) {
 		c.Webhook = settings.Get("failover_webhook_url", "")
 	}
 	c.Interval = parseControllerInterval(settings.Get("failover_probe_interval", ""))
+}
+
+// runtimeMember avoids counting the selector itself as a previous channel.
+func runtimeMember(rt SectionRuntime) string {
+	if rt.Active == singbox.URLTestTag(rt.Section) {
+		return rt.URLTestMember
+	}
+	if rt.Mode == "urltest" {
+		return rt.Active
+	}
+	return ""
 }
