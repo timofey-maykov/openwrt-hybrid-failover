@@ -6,6 +6,13 @@ Say you want your TV to use a VPN for YouTube and your regular internet connecti
 
 If that server drops out, the router can switch to a second one. You decide what happens if both fail. For example, music can use your ISP directly while video waits for a tunnel to come back.
 
+<p align="center">
+  <a name="support-the-project"></a><a href="docs/support.md"><strong>💙 Support the project</strong></a><br>
+  <a href="https://pay.cloudtips.ru/p/aac5d03c"><img src="docs/img/support/cloudtips.svg" height="28" alt="Donate in RUB via CloudTips"></a>
+  <a href="https://web.tribute.tg/d/WhK"><img src="docs/img/support/tribute.svg" height="28" alt="Donate in EUR by card via Tribute"></a>
+  <a href="docs/support.md#crypto"><img src="docs/img/support/crypto.svg" height="28" alt="Crypto · USDT, ETH, SOL, BTC"></a>
+</p>
+
 ![LuCI overview with two channels and a domain route check](docs/en/img/luci-overview.png)
 
 The screenshots come from a test router. North and West are example names. The addresses, devices, subscription details and chart data are for demonstration only.

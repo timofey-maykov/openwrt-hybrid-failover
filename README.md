@@ -6,6 +6,13 @@
 
 Если сервер иногда отваливается, добавьте второй. Роутер сам проверяет каналы и переключается на рабочий. А что делать, если легли оба, решаете вы. Например, для музыки можно разрешить прямое подключение, а для видео оставить только туннели.
 
+<p align="center">
+  <a name="поддержать-проект"></a><a href="docs/support.md"><strong>💙 Поддержать проект</strong></a><br>
+  <a href="https://pay.cloudtips.ru/p/aac5d03c"><img src="docs/img/support/cloudtips.svg" height="28" alt="Поддержать в рублях через CloudTips"></a>
+  <a href="https://web.tribute.tg/d/WhK"><img src="docs/img/support/tribute.svg" height="28" alt="Поддержать картой в евро через Tribute"></a>
+  <a href="docs/support.md#crypto"><img src="docs/img/support/crypto.svg" height="28" alt="Криптовалюта · USDT, ETH, SOL, BTC"></a>
+</p>
+
 ![Обзор в LuCI с двумя каналами и проверкой маршрута](docs/img/luci-overview.png)
 
 На скриншотах тестовый стенд. North и West я так назвал для примера. Адреса, устройства и данные подписки вымышленные, нагрузка на графиках учебная.
