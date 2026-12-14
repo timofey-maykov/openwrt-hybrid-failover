@@ -72,7 +72,7 @@ type BindingPlan struct {
 	OnDown      string
 	OutboundTag string // what the rule dials: fallback/balance group, direct-out, or empty for block
 	// Missing is set when the bound channel id is not in the section any
-	// more; the lists then stay with the section pool.
+	// more. Tunnel-only bindings retain their own rule even then.
 	Missing bool `json:",omitempty"`
 }
 
@@ -103,13 +103,14 @@ type SectionPlan struct {
 }
 
 type OutboundPlan struct {
-	Tag       string
-	Kind      OutboundKind
-	BindIface string
-	ProxyURI  string
-	Members   []string
-	Default   string
-	URLTest   *URLTestPlan
+	Tag        string
+	Kind       OutboundKind
+	BindIface  string
+	ProxyURI   string
+	Members    []string
+	Default    string
+	URLTest    *URLTestPlan
+	TunnelOnly bool `json:",omitempty"`
 }
 
 const (
@@ -171,10 +172,11 @@ type ConnMeta struct {
 }
 
 type DelaySample struct {
-	Tag   string
-	Delay time.Duration
-	OK    bool
-	Error string
+	Unstable bool
+	Tag      string
+	Delay    time.Duration
+	OK       bool
+	Error    string
 }
 
 // Hash returns a stable SHA256 hex digest of the compiled plan.

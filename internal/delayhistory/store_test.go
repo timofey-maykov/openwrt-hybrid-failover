@@ -53,3 +53,25 @@ func TestStoreRecordBatchAndPrune(t *testing.T) {
 		t.Fatal("empty file")
 	}
 }
+
+func TestReadHistoryAfterLimitChange(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "samples.json")
+	s := NewStore(path)
+	s.maxPts = 200
+	for i := 1; i <= 201; i++ {
+		if err := s.Record("one", i, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	for _, limit := range []int{10, 50, 200} {
+		reader := NewStore(path)
+		reader.maxPts = limit
+		data, err := reader.ReadAll()
+		if err != nil || len(data) != 1 || len(data[0].Samples) != limit || data[0].Samples[0].DelayMs != 202-limit {
+			t.Fatal(limit, err)
+		}
+	}
+}

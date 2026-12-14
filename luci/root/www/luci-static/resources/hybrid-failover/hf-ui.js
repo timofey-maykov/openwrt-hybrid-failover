@@ -109,10 +109,10 @@ var HF_CSS = [
 	'.hf-mon-stepper { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }',
 	'.hf-mon-stepper .hf-step-result { flex: 1 1 100%; font-size: 12px; padding: 10px; border-radius: 6px; background: var(--cbi-section-background-color, rgba(127,127,127,.06)); max-height: 160px; overflow: auto; white-space: pre-wrap; }',
 	'.hf-mon-modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; }',
-	'.hf-mon-modal { background: var(--background-color, #fff); color: inherit; border-radius: 10px; max-width: 520px; width: 100%; padding: 18px; box-shadow: 0 8px 32px rgba(0,0,0,.2); }',
+	'.hf-mon-modal { box-sizing: border-box; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; background: var(--hf-base); color: var(--hf-ink); border-radius: 10px; max-width: 520px; width: 100%; padding: 18px; box-shadow: 0 8px 32px rgba(0,0,0,.2); }',
 	'.hf-mon-modal--wide { max-width: min(920px, 96vw); }',
 	'.hf-mon-modal h4 { margin: 0 0 12px; }',
-	'.hf-mon-modal-body { overflow: hidden; }',
+	'.hf-mon-modal-body { overflow-wrap: anywhere; }',
 	'.hf-mon-modal .hf-mon-table-wrap { margin: 0; overflow: visible; }',
 	'.hf-mon-modal .hf-mon-table { min-width: 0; width: 100%; table-layout: fixed; font-size: 12px; }',
 	'.hf-mon-modal .hf-mon-table th, .hf-mon-modal .hf-mon-table td { padding: 6px 8px; word-break: break-word; overflow-wrap: anywhere; }',
@@ -125,6 +125,19 @@ var HF_CSS = [
 	'.hf-mon-checklist { list-style: none; margin: 0; padding: 0; font-size: 13px; }',
 	'.hf-mon-checklist li { padding: 6px 0; border-bottom: 1px solid var(--border-color, rgba(127,127,127,.2)); }',
 	'@media (max-width: 720px) {',
+	'  .hf-page .hf-head__state .hf-pill { white-space: normal; overflow-wrap: anywhere; border-radius: 12px; }',
+	'  .hf-page .hf-mon-tag { overflow-wrap: anywhere; }',
+	'  .hf-page .hf-mon-table.hf-stack, .hf-page .hf-stack tbody { display: block; min-width: 0; width: 100%; }',
+	'  .hf-page .hf-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }',
+	'  .hf-page .hf-stack tbody tr { display: block; border-top: 1px solid var(--hf-line); padding: 8px 0; }',
+	'  .hf-page .hf-stack tbody td { display: grid; grid-template-columns: 33% minmax(0,1fr); gap: 8px; padding: 5px 2px; align-items: center; white-space: normal; overflow-wrap: anywhere; border: 0; }',
+	'  .hf-page .hf-stack td[data-label]::before { content: attr(data-label); font-size: 12px; font-weight: 600; opacity: .8; }',
+	'  .hf-page .hf-stack tbody td:not([data-label]) { display: block; }',
+	'  .hf-page .hf-stack tbody td:empty { display: none; }',
+	'  .hf-page .hf-stack td select { min-width: 0; max-width: 100%; }',
+	'  .hf-page .hf-stack td .hfs-now { white-space: normal; }',
+	'  .hf-page .hf-stack td .hfs-icon-btn { width: 38px; min-height: 36px; font-size: 18px; }',
+	'  .hf-page .hf-stack td .hfs-icon-btn + .hfs-icon-btn { color: var(--hf-bad); }',
 	'  .hf-mon-card-grid-mobile .hf-mon-table { min-width: 0; }',
 	'  .hf-mon-card-row { display: block; border: 1px solid var(--border-color, rgba(127,127,127,.25)); border-radius: 8px; padding: 10px; margin-bottom: 8px; }',
 	'}'
@@ -148,11 +161,12 @@ var HF_PAGE_CSS = [
 	'.hf-pill--warn { color: var(--hf-warn); background: var(--hf-warn-soft); border-color: transparent; } .hf-pill--warn::before { background: var(--hf-warn); }',
 	'.hf-pill--plain::before { display: none; }',
 	'.hf-more { position: relative; }',
-	'.hf-more__menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; box-sizing: border-box; width: max-content; min-width: min(260px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: 60vh; overflow-y: auto; padding: 6px; border-radius: var(--nb-radius, 10px); border: 1px solid var(--hf-line); background: var(--nb-surface, #fff); box-shadow: var(--nb-shadow-lg, 0 10px 30px rgba(0,0,0,.2)); display: none; }',
+	'.hf-more__menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; box-sizing: border-box; width: max-content; min-width: min(260px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: 60vh; overflow-y: auto; padding: 6px; border-radius: var(--nb-radius, 10px); border: 1px solid var(--hf-line); background: var(--hf-base); color: var(--hf-ink); box-shadow: var(--nb-shadow-lg, 0 10px 30px rgba(0,0,0,.2)); display: none; }',
 	'.hf-more--open .hf-more__menu { display: block; }',
-	'.hf-more__menu button { display: block; width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }',
-	'.hf-more__menu button:hover { background: var(--nb-hover, rgba(127,127,127,.1)); }',
-	'.hf-more__menu .hf-more__danger { color: var(--hf-bad); }',
+	'.hf-page .hf-more__menu button { display: block; text-shadow: none; width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }',
+	'.hf-page .hf-more__menu button:is(:hover, :focus-visible) { background: var(--nb-hover, rgba(127,127,127,.16)); }',
+	'.hf-page .hf-more__menu button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }',
+	'.hf-page .hf-more__menu .hf-more__danger { color: var(--hf-bad); }',
 	'.hf-result { display: none; margin: 0; padding: 10px 12px; max-height: 260px; overflow: auto; border-radius: 8px; font: 12px/1.5 var(--hf-mono); white-space: pre-wrap; word-break: break-word; background: var(--hf-surface); border: 1px solid var(--hf-line); }',
 	'.hf-head .hf-result { flex: 1 1 100%; }',
 	'.hf-result--ok { display: block; border-color: var(--hf-ok); }',
@@ -321,7 +335,12 @@ function sourceLabel(sources) {
 
 function routeLabel(sec, ch) {
 	var label = sourceLabel((sec.link_sources || {})[ch.index]);
-	return label ? ch.name + ' · ' + label : ch.name;
+	var name = ch.name;
+	if (ch.index && (sec.channels || []).some(function(other) {
+		return other.name === name && other.index !== ch.index;
+	}))
+		name += ' #' + ch.index;
+	return label ? name + ' · ' + label : name;
 }
 
 // Channel names by engine tag, from list_routes: the user's own name or the
@@ -415,7 +434,7 @@ function tagTitle(tag, data, names) {
 		return _('Самый быстрый из группы');
 	if (/-awg-out$/.test(tag))
 		return _('Основной VPN');
-	if (tag === 'direct')
+	if (tag === 'direct' || tag === 'direct-out')
 		return _('Напрямую');
 	return tag;
 }
@@ -457,7 +476,7 @@ function pill(text, state, title) {
 // a result box that page actions write into.
 function pageHeader(opts) {
 	opts = opts || {};
-	var result = E('pre', { 'class': 'hf-result' });
+	var result = E('pre', { 'class': 'hf-result', role:'status' });
 	var node = E('div', { 'class': 'hf-head' }, [
 		E('div', { 'class': 'hf-head__info' }, [
 			E('h2', { 'class': 'hf-head__title' }, opts.title || ''),
@@ -570,13 +589,15 @@ function kvList(rows) {
 	return dl;
 }
 
-var rpcStatus = rpc.declare({ object: 'hybrid-failover', method: 'status' });
-var rpcHealth = rpc.declare({ object: 'hybrid-failover', method: 'health' });
+var rpcExplain = rpc.declare({ object: 'hybrid-failover', method: 'explain_route', params: ['domain', 'mode'] });
+var rpcStatus = rpc.declare({ object: 'hybrid-failover', method: 'status', params: [ 'section' ] });
+var rpcHealth = rpc.declare({ object: 'hybrid-failover', method: 'health', params: [ 'section' ] });
 var rpcHistory = rpc.declare({ object: 'hybrid-failover', method: 'history' });
 var rpcDelayHistory = rpc.declare({ object: 'hybrid-failover', method: 'delay_history' });
 var rpcCheckFakeip = rpc.declare({ object: 'hybrid-failover', method: 'check_fakeip' });
 var rpcExportHistory = rpc.declare({ object: 'hybrid-failover', method: 'export_history' });
 var rpcSwitchProxy = rpc.declare({ object: 'hybrid-failover', method: 'switch_proxy', params: [ 'section', 'outbound' ] });
+var rpcValidate = rpc.declare({ object: 'hybrid-failover', method: 'validate' });
 var rpcGlobalCheck = rpc.declare({ object: 'hybrid-failover', method: 'global_check' });
 var rpcListClients = rpc.declare({ object: 'hybrid-failover', method: 'list_clients' });
 var rpcDhcpLeases = rpc.declare({ object: 'hybrid-failover', method: 'dhcp_leases' });
@@ -596,12 +617,26 @@ function withRpcTimeout(seconds, fn) {
 	});
 }
 
-function rpcHealthLong() {
-	return withRpcTimeout(60, function() { return rpcHealth(); });
+function rpcHealthLong(section) {
+	return withRpcTimeout(60, function() { return rpcHealth(section); });
 }
 
 function rpcGlobalCheckLong() {
-	return withRpcTimeout(60, function() { return rpcGlobalCheck(); });
+	return withRpcTimeout(60, function() {
+		return Promise.all([rpcGlobalCheck(), rpcValidate()]);
+	}).then(function(results) {
+		var check = results[0], config = results[1];
+		var data = unwrapData(check) || {}, detail = unwrapData(config) || {};
+		if (!check || !data.report)
+			return { ok: false, error: data.error || data.output || _('Ошибка') };
+		if (!config || config.ok === false || detail.ok === false) {
+			data.errors = (data.errors || data.report.errors || []).concat(
+				_('Конфигурация') + ' · ' + String(detail.error || detail.output || _('Ошибка')).split('\n').map(statusMessage).join('\n'));
+			data.ok = false;
+			return { ok: false, data: data };
+		}
+		return check;
+	});
 }
 
 function emptyNode(node) {
@@ -640,11 +675,12 @@ function controlOk(data) {
 function controllerForSection(data, section) {
 	if (!data || !data.controller)
 		return null;
+	section = section || (data.failover && data.failover.section);
 	for (var i = 0; i < data.controller.length; i++) {
 		if (!section || data.controller[i].section === section)
 			return data.controller[i];
 	}
-	return data.controller[0] || null;
+	return null;
 }
 
 function activeOutboundTag(data, section) {
@@ -653,6 +689,8 @@ function activeOutboundTag(data, section) {
 	var ctrl = controllerForSection(data, section);
 	if (ctrl && ctrl.active)
 		return ctrl.active;
+	if (section && data && data.failover && data.failover.section && data.failover.section !== section)
+		return '';
 	if (data && data.failover && data.failover.selector_now)
 		return data.failover.selector_now;
 	return (data && data.active_outbound) || '';
@@ -665,6 +703,10 @@ function activeOutboundDisplay(data, section) {
 // Only translate known status messages. Preserve raw diagnostics and user names.
 function statusMessage(detail) {
 	switch (detail) {
+	case 'primary failing; switch to backup after fail threshold': return _('VPN не отвечает. После заданного числа сбоев включится резерв.');
+	case 'primary OK; switch back after recover threshold': return _('VPN снова отвечает. После заданного числа успешных проверок трафик вернётся на него.');
+	case 'stay on primary VPN': return _('Основной VPN работает.');
+	case 'on backup; primary still down': return _('Трафик идёт через резерв. Основной VPN пока недоступен.');
 	case 'fakeip: ok': return _('DNS движка вернул fake-IP для тестового домена');
 	case 'nft: ok': return _('Правила перехвата трафика (nftables) на месте');
 	case 'subscription-refresh completed': return _('Подписки обновлены');
@@ -680,6 +722,11 @@ function statusMessage(detail) {
 	}
 	if (typeof detail !== 'string')
 		return detail;
+	var invalidSubnet = /^user_list (\S+): "([^"]+)" не IPv4 и не CIDR$/.exec(detail);
+	if (invalidSubnet)
+		return invalidSubnet[1] + ' · ' + _('Не похоже на IPv4 или CIDR: %s').format(invalidSubnet[2]);
+	if (detail.indexOf('fastest:') === 0)
+		return policyHint('fastest');
 	if (detail.indexOf('restored from ') === 0)
 		return _('Настройки восстановлены из %s').format(detail.slice('restored from '.length));
 	var stale = /^handshake устарел \(([^()]+)\)$/.exec(detail);
@@ -698,12 +745,22 @@ function visibleErrors(data) {
 }
 
 function sectionDisabled(data, section) {
-	return !!(data && data.section_disabled && (!section || !data.failover || section === data.failover.section));
+	return !!(data && (data.service_disabled || (data.section_disabled && (!section || !data.failover || section === data.failover.section))));
+}
+
+function failedChannels(data) {
+	if (!data || data.service_disabled || data.section_disabled || !proxyRunning(data)) return [];
+	return (data.channels || []).filter(function(ch) {
+		return ch.type !== 'urltest' && ch.available === false && !(ch.delay_ms > 0) &&
+			(ch.probed || (ch.detail && String(ch.detail).indexOf('no delay data') < 0));
+	});
 }
 
 function overallState(data, section) {
 	if (!data || typeof data !== 'object')
 		return 'unknown';
+	if (data.service_disabled)
+		return (proxyRunning(data) || data.nft_ok || (data.errors || []).length) ? 'stopping' : 'off';
 	if (sectionDisabled(data, section))
 		return 'disabled';
 	var engineUp = proxyRunning(data);
@@ -712,6 +769,8 @@ function overallState(data, section) {
 		return 'down';
 	var ctrl = controllerForSection(data, data && data.failover && data.failover.section);
 	if (ctrl && primaryProbeApplicable(ctrl) && ctrl.mode === 'backup' && ctrl.primary_ok === false)
+		return 'degraded';
+	if (failedChannels(data).length)
 		return 'degraded';
 	if (data.fakeip_ok === false)
 		return 'degraded';
@@ -835,7 +894,7 @@ function channelsReserveSummary(channels, data, probed) {
 	return _('%d из %d на связи').format(alive, total);
 }
 
-function buildChannelOverviewCard(ch, probed, ctrl, data) {
+function buildChannelOverviewCard(ch, probed, ctrl, data, history) {
 	var kind = channelKind(ch);
 	var alive = channelAliveState(ch, probed, ctrl, data);
 	var cardCls = 'hf-ent-channel-card hf-ent-channel-card--' + alive;
@@ -855,6 +914,9 @@ function buildChannelOverviewCard(ch, probed, ctrl, data) {
 		E('div', { 'class': 'hf-ent-channel-card__name' }, channelLabelNode(ch)),
 		E('div', { 'class': 'hf-ent-channel-card__meta' }, metaParts.join(' · ') || '-')
 	];
+	var stats = channelStats(history, ch.name);
+	if (stats)
+		body.push(E('div', { 'class': 'hf-ent-channel-card__meta' }, stats.text));
 	if (kind === 'primary' && ctrl && ctrl.last_error && ctrl.primary_ok === false)
 		body.push(E('div', { 'class': 'hf-ent-channel-card__err' }, statusMessage(ctrl.last_error)));
 	else if (ch.detail && alive !== 'up')
@@ -900,16 +962,16 @@ function buildChannelsOverview(channels, data, probed, opts) {
 
 	var grid = E('div', { 'class': 'hf-ent-channel-grid' });
 	for (var p = 0; p < primary.length; p++)
-		grid.appendChild(buildChannelOverviewCard(primary[p], probed, ctrl, data));
+		grid.appendChild(buildChannelOverviewCard(primary[p], probed, ctrl, data, opts.delayHistory));
 	for (var r = 0; r < reserves.length; r++)
-		grid.appendChild(buildChannelOverviewCard(reserves[r], probed, ctrl, data));
+		grid.appendChild(buildChannelOverviewCard(reserves[r], probed, ctrl, data, opts.delayHistory));
 
 	return E('div', { 'class': 'hf-ent-card hf-ent-channels' }, [
 		head,
 		summaryParts.length ? E('p', { 'class': 'hf-ent-channels__summary' }, summaryParts.join(' · ')) : '',
 		grid,
 		!probed ? E('p', { 'class': 'hint', 'style': 'margin:10px 0 0;font-size:12px;' },
-			_('Задержки по последней фоновой проверке. «Проверить сейчас» проверит все каналы заново.')) : ''
+			_('Показаны последние замеры. «Проверить сейчас» обновит данные и повторит проверку каналов без успешного замера.')) : ''
 	]);
 }
 
@@ -981,7 +1043,7 @@ function policyHint(policy) {
 	case 'prefer-primary':
 		return _('Как только VPN снова отвечает, трафик сразу возвращается на него.');
 	case 'fastest':
-		return _('Трафик всегда идёт через самый быстрый из живых каналов.');
+		return _('После двух сбоев за пять проверок канал уступает приоритет стабильным до трёх успешных проверок подряд.');
 	default:
 		return policy || '-';
 	}
@@ -994,7 +1056,7 @@ function streakChip(streak, threshold, label) {
 }
 
 function recordDelayHistoryLocal(channels) {
-	if (!channels || !window.localStorage)
+	if (!channels)
 		return;
 	for (var i = 0; i < channels.length; i++) {
 		var ch = channels[i];
@@ -1003,10 +1065,11 @@ function recordDelayHistoryLocal(channels) {
 		var key = 'hf_delay_' + ch.name;
 		var list = [];
 		try { list = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { list = []; }
+		if (!Array.isArray(list)) list = [];
 		list.push({ t: Date.now(), d: ch.delay_ms });
 		if (list.length > HF_DELAY_MAX)
 			list = list.slice(list.length - HF_DELAY_MAX);
-		localStorage.setItem(key, JSON.stringify(list));
+		try { localStorage.setItem(key, JSON.stringify(list)); } catch (e) { return; }
 	}
 }
 
@@ -1029,54 +1092,74 @@ function delayPointsFromServer(serverData, tag) {
 	var channels = serverData.channels || serverData;
 	if (Array.isArray(channels)) {
 		for (var i = 0; i < channels.length; i++) {
-			if (channels[i].tag === tag || channels[i].name === tag)
+			if (channels[i].channel === tag || channels[i].tag === tag || channels[i].name === tag)
 				return channels[i].points || channels[i].samples;
 		}
 	}
-	if (serverData[tag])
-		return serverData[tag];
+	if (channels[tag])
+		return channels[tag];
 	return null;
 }
 
+// Count consecutive failed checks as one outage. Browser samples omit
+// failures, so only use router history for availability.
+function channelStats(history, tag) {
+	var points = delayPointsFromServer(history, tag);
+	if (!Array.isArray(points)) return null;
+	var total = 0, passed = 0, outages = 0, down = false;
+	points.forEach(function(pt) {
+		if (!pt || typeof pt.ok !== 'boolean') return;
+		total++;
+		if (pt.ok) passed++;
+		else if (!down) outages++;
+		down = !pt.ok;
+	});
+	if (!total) return null;
+	var percent = Math.round(passed * 1000 / total) / 10;
+	return { total: total, passed: passed, outages: outages, percent: percent,
+		text: percent + '% (' + passed + '/' + total + ') · ' + _('Обрывов за период — %d').format(outages) };
+}
+
 function buildSparklineSVG(name, serverDelayData) {
-	var points = [];
-	var serverPts = delayPointsFromServer(serverDelayData, name);
-	if (serverPts && serverPts.length) {
-		for (var s = 0; s < serverPts.length; s++) {
-			var pt = serverPts[s];
-			points.push({ d: pt.delay_ms != null ? pt.delay_ms : pt.d, t: pt.time || pt.t });
-		}
-	}
-	if (!points.length) {
+	var points = delayPointsFromServer(serverDelayData, name);
+	if (!Array.isArray(points) || !points.length) {
 		try {
 			points = JSON.parse(localStorage.getItem('hf_delay_' + name) || '[]');
 		} catch (e) { points = []; }
 	}
-	if (!points.length)
+	if (!Array.isArray(points) || !points.length)
 		return E('span', { 'class': 'hf-mon-empty' }, '-');
-	var w = 80, h = 20, maxD = 1;
-	for (var i = 0; i < points.length; i++)
-		if (points[i].d > maxD)
-			maxD = points[i].d;
-	var coords = [];
-	for (var j = 0; j < points.length; j++) {
-		var x = points.length === 1 ? w / 2 : (j / (points.length - 1)) * w;
-		var y = h - (points[j].d / maxD) * (h - 2) - 1;
-		coords.push(x.toFixed(1) + ',' + y.toFixed(1));
+	var w = Math.max(80, points.length), h = 20;
+	var delays = points.map(function(pt) {
+		var value = pt && (pt.delay_ms != null ? pt.delay_ms : pt.d);
+		return pt && pt.ok !== false && isFinite(value) && value > 0 ? Number(value) : 0;
+	});
+	var max = Math.max.apply(null, delays.concat(1));
+	function svgNode(tag, attrs) {
+		var node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+		Object.keys(attrs).forEach(function(k) { node.setAttribute(k, attrs[k]); });
+		return node;
 	}
-	return E('svg', {
-		'class': 'hf-mon-spark',
-		'width': String(w),
-		'height': String(h),
-		'viewBox': '0 0 ' + w + ' ' + h
-	}, [
-		E('polyline', {
-			'fill': 'none',
-			'stroke': '#3cba54',
-			'stroke-width': '1.5',
-			'points': coords.join(' ')
-		})
-	]);
+	var svg = svgNode('svg', { 'class': 'hf-mon-spark', width: w, height: h, viewBox: '0 0 ' + w + ' ' + h });
+	var line = [];
+	function flush() {
+		if (line.length > 1)
+			svg.appendChild(svgNode('polyline', { fill: 'none', stroke: '#3cba54', 'stroke-width': 1.5, points: line.join(' ') }));
+		else if (line.length)
+			svg.appendChild(svgNode('circle', { cx: line[0].split(',')[0], cy: line[0].split(',')[1], r: 1.6, fill: '#3cba54' }));
+		line = [];
+	}
+	delays.forEach(function(d, i) {
+		var x = delays.length === 1 ? w / 2 : 2 + i * (w - 4) / (delays.length - 1);
+		if (d > 0)
+			line.push(x.toFixed(1) + ',' + (h - 2 - d / max * (h - 4)).toFixed(1));
+		else {
+			flush();
+			svg.appendChild(svgNode('circle', { cx: x, cy: h - 2, r: 1.6, fill: '#dc2626' }));
+		}
+	});
+	flush();
+	return svg;
 }
 
 function maxChannelDelay(channels) {
@@ -1108,16 +1191,36 @@ function buildKvPanel(title, rows) {
 	]);
 }
 
+// Keep the same controls when the screen rotates. The column headings
+// become labels next to their values on narrow displays.
+function labelTable(tableEl) {
+	if (!tableEl.tHead || !tableEl.tBodies.length)
+		return;
+	var headings = tableEl.tHead.rows[0].cells;
+	tableEl.classList.add('hf-stack');
+	Array.from(tableEl.tBodies[0].rows).forEach(function(row) {
+		Array.from(row.cells).forEach(function(cell, i) {
+			if (cell.colSpan === 1 && headings[i] && headings[i].textContent)
+				cell.setAttribute('data-label', headings[i].textContent);
+		});
+	});
+}
+
 function wrapTable(tableEl) {
+	labelTable(tableEl);
 	return E('div', { 'class': 'hf-mon-table-wrap' }, [tableEl]);
 }
 
 function buildStatusPill(state) {
 	switch (state) {
+	case 'off':
+		return pill(_('Hybrid Failover выключен'), 'plain');
+	case 'stopping':
+		return pill(_('Отключение не завершено'), 'warn');
 	case 'disabled':
 		return pill(_('Секция выключена'), 'plain');
 	case 'up':
-		return pill(_('Всё работает'), 'ok');
+		return pill(_('Движок работает'), 'ok');
 	case 'degraded':
 		return pill(_('Есть предупреждения'), 'warn');
 	case 'down':
@@ -1140,7 +1243,10 @@ function buildStatusHero(data, opts) {
 	var heroCls = 'hf-ent-hero hf-ent-hero--' +
 		(state === 'up' ? 'ok' : state === 'degraded' ? 'warn' : state === 'down' ? 'bad' : 'neutral');
 	var title, sub;
-	if (state === 'disabled') {
+	if (state === 'off' || state === 'stopping') {
+		title = state === 'off' ? _('Hybrid Failover выключен') : _('Отключение не завершено');
+		sub = state === 'off' ? _('Перехват трафика отключён для всех секций.') : _('Повторите проверку через несколько секунд.');
+	} else if (state === 'disabled') {
 		title = _('Секция выключена');
 		sub = _('Правила и каналы этой секции не применяются. Включите её в разделе «Маршрутизация».');
 	} else if (state === 'up') {
@@ -1187,13 +1293,21 @@ function activeChannelTag(data, section) {
 }
 
 function buildTabBar(tabs, activeId, onSelect) {
-	var bar = E('div', { 'class': 'hf-ent-tabs', 'role': 'tablist' });
+	var bar = E('div', { 'class': 'hf-ent-tabs', 'role': 'tablist', 'aria-label': _('Обзор') });
+	bar.addEventListener('keydown', function(ev) {
+		var i = Array.from(bar.children).indexOf(ev.target);
+		if (i < 0) return;
+		var step = { ArrowLeft: -1, ArrowRight: 1, Home: -i, End: tabs.length - 1 - i }[ev.key];
+		if (step == null) return;
+		ev.preventDefault();
+		bar.children[(i + step + tabs.length) % tabs.length].click();
+	});
 	for (var i = 0; i < tabs.length; i++) {
 		(function(tab) {
 			bar.appendChild(E('button', {
 				'type': 'button',
 				'class': 'hf-ent-tab' + (tab.id === activeId ? ' hf-ent-tab--active' : ''),
-				'role': 'tab',
+				'role': 'tab', 'id':'hf-tab-' + tab.id, 'aria-controls':'hf-monitor-panel', 'tabindex':tab.id === activeId ? '0' : '-1',
 				'aria-selected': tab.id === activeId ? 'true' : 'false',
 				'click': function(ev) {
 					ev.preventDefault();
@@ -1216,6 +1330,8 @@ function buildSummaryBanner(data, opts) {
 	opts = opts || {};
 	var state = overallState(data, opts.section);
 	var title, cls, text;
+	if (data && data.service_disabled)
+		return buildStatusHero(data, opts);
 	if (state === 'disabled') {
 		cls = 'hf-mon-banner hf-mon-banner--sticky';
 		title = _('Секция выключена');
@@ -1260,6 +1376,8 @@ function buildSummaryBanner(data, opts) {
 }
 
 function buildMetricCards(data, section) {
+	if (data && data.service_disabled)
+		return E('div', { 'class': 'hf-stats' }, [buildStatusPill(overallState(data, section))]);
 	var dnsState = '', dnsVal = _('не проверен');
 	if (data) {
 		if (data.fakeip_skipped)
@@ -1299,7 +1417,7 @@ function buildMetricCards(data, section) {
 	return E('div', { 'class': 'hf-stats' }, stats);
 }
 
-function buildControllerTable(controllers, sectionFilter, dryRun) {
+function buildControllerTable(controllers, sectionFilter, dryRun, fo) {
 	if (!controllers || !controllers.length)
 		return '';
 	var thead = E('tr', {}, [
@@ -1323,21 +1441,25 @@ function buildControllerTable(controllers, sectionFilter, dryRun) {
 			probeInfo.push(statusMessage(c.last_error));
 		tbody.appendChild(E('tr', {}, [
 			E('td', {}, c.section || '-'),
-			E('td', {}, c.policy || '-'),
-			E('td', {}, c.mode || '-'),
+			E('td', {}, policyName(c.policy)),
+			E('td', {}, modeName(c.mode)),
 			E('td', {}, E('span', { 'class': 'hf-mon-tag' }, c.active || '-')),
 			E('td', {}, primaryProbeBadge(c)),
 			E('td', { 'title': statusMessage(c.last_error) || '' }, probeInfo.join(' · ') || '-'),
-			E('td', {}, streakChip(c.fail_streak, 2, _('сбоев')) + ' · ' + streakChip(c.recover_streak, 2, _('успехов')))
+			E('td', {}, primaryProbeApplicable(c) ?
+				streakChip(c.fail_streak, fo && fo.fail_threshold, _('сбоев')) + ' · ' +
+				streakChip(c.recover_streak, fo && fo.recover_threshold, _('успехов')) : '-')
 		]));
 	}
+	if (sectionFilter && !controllers.some(function(c) { return c.section === sectionFilter; }))
+		return '';
 	var hintEl = '';
 	if (dryRun && dryRun.length) {
 		var ul = E('ul', { 'style': 'margin:8px 0 0;padding-left:18px;font-size:12px;' });
 		for (var h = 0; h < dryRun.length; h++) {
 			if (sectionFilter && dryRun[h].section !== sectionFilter)
 				continue;
-			ul.appendChild(E('li', {}, [ E('strong', {}, dryRun[h].section + ': '), dryRun[h].suggestion ]));
+			ul.appendChild(E('li', {}, [ E('strong', {}, dryRun[h].section + ': '), statusMessage(dryRun[h].suggestion) ]));
 		}
 		hintEl = ul;
 	}
@@ -1350,18 +1472,7 @@ function buildControllerTable(controllers, sectionFilter, dryRun) {
 
 function buildFailoverPanels(data, sectionFilter) {
 	var fo = data && data.failover;
-	var ctrl = null;
-	if (data && data.controller) {
-		for (var ci = 0; ci < data.controller.length; ci++) {
-			var c = data.controller[ci];
-			if ((sectionFilter && c.section === sectionFilter) || (!sectionFilter && fo && c.section === fo.section)) {
-				ctrl = c;
-				break;
-			}
-		}
-		if (!ctrl && data.controller.length)
-			ctrl = data.controller[0];
-	}
+	var ctrl = controllerForSection(data, sectionFilter || (fo && fo.section));
 	var policy = (ctrl && ctrl.policy) || (fo && fo.policy) || '';
 	var tag = activeChannelTag(data, sectionFilter);
 	var routeRows = [
@@ -1372,6 +1483,8 @@ function buildFailoverPanels(data, sectionFilter) {
 		[_('На этом канале'), ctrl && ctrl.active_since ? channelDuration(ctrl.active_since) : '-'],
 		[_('Последнее переключение'), ctrl && ctrl.last_switch_at ? formatRelativeTime(ctrl.last_switch_at) : _('не было')]
 	];
+	if (ctrl && ctrl.last_switch_at && ctrl.last_switch_reason)
+		routeRows.push([_('Причина'), switchReason(ctrl.last_switch_reason)]);
 	var checkRows = [];
 	if (primaryProbeApplicable(ctrl)) {
 		checkRows.push([_('Основной VPN'), primaryProbeBadge(ctrl)]);
@@ -1397,7 +1510,7 @@ function buildFailoverPanels(data, sectionFilter) {
 			panel(_('Маршрут'), '', [ kvList(routeRows) ]),
 			checkRows.length ? panel(_('Проверки'), '', [ kvList(checkRows) ]) : ''
 		]),
-		buildControllerTable(data && data.controller, sectionFilter, data && data.dry_run)
+		buildControllerTable(data && data.controller, sectionFilter || (fo && fo.section), data && data.dry_run, fo)
 	]);
 }
 
@@ -1424,11 +1537,13 @@ function buildChannelsTable(channels, probed, serverDelayData, nativeEngine, dat
 		E('th', {}, _('Канал')),
 		E('th', {}, _('Задержка')),
 		E('th', {}, _('Динамика')),
+		E('th', {}, _('Доступность')),
 		E('th', {}, _('Роль'))
 	]);
 	var tbody = E('tbody');
 	for (var i = 0; i < channels.length; i++) {
 		var ch = channels[i];
+		var stats = channelStats(serverDelayData, ch.name);
 		var statusCell = channelStatusBadge(ch, probed, ctrl, data);
 		if (ch.detail && channelAliveState(ch, probed, ctrl, data) !== 'up')
 			statusCell = E('div', {}, [ statusCell, E('div', { 'style': 'font-size:11px;opacity:.75;margin-top:2px;' }, statusMessage(ch.detail)) ]);
@@ -1437,13 +1552,14 @@ function buildChannelsTable(channels, probed, serverDelayData, nativeEngine, dat
 			E('td', {}, channelLabelNode(ch)),
 			E('td', {}, latencyBar(ch.delay_ms || 0, maxMs)),
 			E('td', {}, buildSparklineSVG(ch.name, serverDelayData)),
+			E('td', {}, stats ? stats.text : '-'),
 			E('td', {}, channelRoleLabel(ch, ctrl))
 		]));
 	}
 	return E('div', {}, [
 		wrapTable(E('table', { 'class': 'hf-mon-table' }, [E('thead', {}, [thead]), tbody])),
 		!probed ? E('p', { 'class': 'hint', 'style': 'font-size:12px;margin:6px 0 0;' },
-			_('Задержки по последней фоновой проверке. «Проверить сейчас» проверит все каналы заново.')) : ''
+			_('Показаны последние замеры. «Проверить сейчас» обновит данные и повторит проверку каналов без успешного замера.')) : ''
 	]);
 }
 
@@ -1455,7 +1571,10 @@ var SWITCH_REASONS = {
 	'backup urltest': _('выбор самого быстрого резерва'),
 	'sync primary': _('синхронизация с основным VPN'),
 	'sync backup': _('синхронизация с резервом'),
-	'urltest failover': _('канал перестал отвечать')
+	'urltest failover': _('автоматическая смена канала'),
+	'urltest unavailable': _('прежний канал не прошёл проверку'),
+	'urltest faster': _('у другого канала ниже задержка'),
+	'urltest unstable': _('прежний канал работает нестабильно')
 };
 
 function switchReason(r) {
@@ -1469,6 +1588,8 @@ function buildHistoryTable(events, sectionFilter, limit, data) {
 	var list = events.slice().reverse();
 	if (sectionFilter)
 		list = list.filter(function(ev) { return (ev.section || ev.Section) === sectionFilter; });
+	if (!list.length)
+		return E('div', { 'class': 'hf-empty' }, _('Переключений пока не было.'));
 	limit = limit || 15;
 	if (list.length > limit)
 		list = list.slice(0, limit);
@@ -1512,36 +1633,35 @@ function buildMetaLine(data) {
 	return E('p', { 'class': 'hint', 'style': 'margin:0 0 12px;' }, parts.join(' · '));
 }
 
-function sectionOptions(controllers, fallback) {
-	var opts = [];
-	var seen = {};
-	if (controllers) {
-		for (var i = 0; i < controllers.length; i++) {
-			var s = controllers[i].section;
-			if (s && !seen[s]) {
-				seen[s] = true;
-				opts.push(s);
-			}
-		}
-	}
-	if (fallback && !seen[fallback])
-		opts.unshift(fallback);
+function sectionOptions(controllers, fallback, configured) {
+	var opts = (configured || []).slice();
 	if (!opts.length)
-		opts.push('glob');
-	return opts;
+		(controllers || []).forEach(function(c) {
+			if (c.section && opts.indexOf(c.section) < 0)
+				opts.push(c.section);
+		});
+	if (fallback && opts.indexOf(fallback) < 0)
+		opts.unshift(fallback);
+	return opts.length ? opts : ['glob'];
 }
 
 function showModal(title, bodyNodes, onConfirm, opts) {
 	opts = opts || {};
 	var modalClass = 'hf-mon-modal' + (opts.wide ? ' hf-mon-modal--wide' : '');
 	var backdrop = E('div', { 'class': 'hf-mon-modal-backdrop' });
-	var modal = E('div', { 'class': modalClass }, [
+	var previous = document.activeElement, page = document.querySelector('.hf-page');
+	function dismiss() {
+		backdrop.remove();
+		if (previous && previous.isConnected) previous.focus();
+	}
+	var modal = E('div', { 'class': modalClass, role:'dialog', 'aria-modal':'true', 'aria-label':title,
+		'data-hf-theme':page && page.dataset.hfTheme || 'auto' }, [
 		E('h4', {}, title),
 		E('div', { 'class': 'hf-mon-modal-body' }, bodyNodes),
 		E('div', { 'class': 'hf-mon-modal-actions' }, [
 			E('button', {
 				'class': 'btn cbi-button cbi-button-neutral',
-				'click': function() { document.body.removeChild(backdrop); }
+				'click': function() { dismiss(); }
 			}, onConfirm ? _('Отмена') : _('Закрыть')),
 			!onConfirm ? '' : E('button', {
 				'class': 'btn cbi-button cbi-button-apply',
@@ -1550,16 +1670,15 @@ function showModal(title, bodyNodes, onConfirm, opts) {
 					// (form validation); anything else closes it.
 					var close = function() {
 						if (backdrop.parentNode)
-							document.body.removeChild(backdrop);
+							dismiss();
 					};
-					var res = onConfirm ? onConfirm() : null;
-					if (res && typeof res.then === 'function')
-						res.then(close, function(err) {
-							if (err)
-								close();
-						});
-					else
-						close();
+					var btn = this;
+					btn.disabled = true;
+					Promise.resolve().then(onConfirm).then(close, function(err) {
+						btn.disabled = false;
+						if (err)
+							ui.addNotification(null, E('p', {}, String(err.message || err)), 'danger');
+					});
 				}
 			}, _('OK'))
 		])
@@ -1567,9 +1686,30 @@ function showModal(title, bodyNodes, onConfirm, opts) {
 	backdrop.appendChild(modal);
 	backdrop.addEventListener('click', function(ev) {
 		if (ev.target === backdrop)
-			document.body.removeChild(backdrop);
+			dismiss();
 	});
 	document.body.appendChild(backdrop);
+	modal.querySelectorAll('label').forEach(function(label,i) {
+		var next = label.nextElementSibling;
+		if (!label.htmlFor && next && next.matches('input,select,textarea')) {
+			if (!next.id) next.id = 'hf-dialog-' + i;
+			label.htmlFor = next.id;
+		}
+	});
+	function controls() {
+		return Array.from(modal.querySelectorAll('input,select,textarea,button,a[href]')).filter(function(c) { return !c.disabled && c.getClientRects().length; });
+	}
+	modal.addEventListener('keydown', function(e) {
+		if (e.key === 'Escape') dismiss();
+		if (e.key !== 'Tab') return;
+		var nodes = controls(), first = nodes[0], last = nodes[nodes.length-1];
+		if (first && e.target === (e.shiftKey ? first : last)) {
+			e.preventDefault();
+			(e.shiftKey ? last : first).focus();
+		}
+	});
+	var first = controls()[0];
+	if (first) first.focus();
 }
 
 function parseChecklist(data) {
@@ -1589,14 +1729,25 @@ function parseChecklist(data) {
 			return items;
 		}
 	}
-	if (d && d.report && typeof d.report === 'object') {
+	var report = d && d.report && typeof d.report === 'object';
+	var status = report ? d.report : d;
+	if (report) {
 		d = Object.assign({}, d.report, {
 			ok: d.ok,
 			message: d.message,
 			errors: d.errors || d.report.errors
 		});
 	}
-	if (d.ok === true || d.ok === false)
+	if (d.service_disabled) {
+		var serviceOff = overallState(status) === 'off';
+		items.push({ ok: serviceOff, info: serviceOff, text: serviceOff ? _('Hybrid Failover выключен') : _('Отключение не завершено') });
+		(d.errors || []).forEach(function(e) { items.push({ ok: false, text: statusMessage(String(e)) }); });
+		return items;
+	}
+	var failed = failedChannels(d);
+	if (failed.length)
+		items.push({ ok:false, text:_('Недоступно каналов — %d из %d').format(failed.length,d.channels.filter(function(ch){return ch.type !== 'urltest';}).length) });
+	if (d.ok === false || (d.ok === true && !report && !failed.length))
 		items.push({ ok: !!d.ok, text: statusMessage(d.error || d.message || d.output) || (d.ok ? _('Проверка пройдена') : _('Проверка не пройдена')) });
 	if (d.engine_running != null || d.singbox_running != null) {
 		var run = d.engine_running != null ? d.engine_running : d.singbox_running;
@@ -1611,7 +1762,7 @@ function parseChecklist(data) {
 	if (!isNativeEngine(d) && d.clash_ok != null)
 		items.push({ ok: !!d.clash_ok, text: 'Clash API: ' + (d.clash_ok ? _('в порядке') : _('недоступен')) });
 	if (d.active_outbound)
-		items.push({ ok: true, text: _('Активный канал: %s').format(tagTitle(d.active_outbound, d)) });
+		items.push({ ok: true, text: _('Активный канал: %s').format(tagTitle(activeChannelTag(d, d.failover && d.failover.section), d)) });
 	if (d.errors && Array.isArray(d.errors))
 		d.errors.forEach(function(e) { items.push({ ok: false, text: statusMessage(String(e)) }); });
 	return items;
@@ -1629,20 +1780,294 @@ function renderChecklist(items) {
 }
 
 function notifyRpcResult(title, res) {
-	var message = res && res.ok && res.data && res.data.ok && res.data.message;
+	var data = unwrapData(res);
+	var failed = !res || res.ok === false || (data && data.ok === false);
+	var message = data && (data.error || data.message);
 	var text = message ? statusMessage(message) :
 		(res && res.output) ? res.output :
-		(res && res.ok === false) ? _('Ошибка') :
+		failed ? _('Ошибка') :
 		(res && res.data) ? JSON.stringify(res.data, null, 2) :
 		_('Готово');
 	ui.addNotification(null, E('div', [
 		E('strong', {}, title),
 		E('pre', { 'style': 'white-space:pre-wrap;margin:8px 0 0;' }, text)
-	]), res && res.ok === false ? 'danger' : 'info');
+	]), failed ? 'danger' : 'info');
+}
+
+var HF_DESIGN = `.hf-page,.hf-mon-modal { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; --hf-base:var(--nb-surface,var(--background-color-medium,Canvas)); --hf-ink:var(--nb-text,var(--text-color-highest,CanvasText)); }
+[data-darkmode=true] :is(.hf-page,.hf-mon-modal)[data-hf-theme=auto] { color-scheme:dark }
+.hf-page .hf-head { gap:10px; padding:15px 18px; margin-bottom:12px; }
+.hf-page .hf-head__info { flex-basis:235px }
+.hf-page .hf-head__title { font-size:21px; line-height:1.25; color:inherit; }
+.hf-page .hf-head__actions,.hf-flex { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0 }
+.hf-page .hf-flex { margin:10px 0 }
+.hf-page .hf-flex > *, .hf-page .hf-head__actions > * { width:auto; min-width:0; max-width:100%; box-sizing:border-box }
+.hf-page .hf-flex input { flex:1 1 180px }
+.hf-page .hf-head__actions .hf-theme,.hf-page .hf-theme { width:auto; max-width:145px; font-size:13px }
+.hf-page :is(button,.btn,select,summary),.hf-mon-modal button { touch-action:manipulation; cursor:pointer }
+.hf-page :is(button,.btn,input,select,textarea),.hf-mon-modal :is(input,button,select,textarea) { border-radius:7px; max-width:100%; box-sizing:border-box; scroll-margin-block:90px }
+.hf-page :focus-visible,.hf-mon-modal :focus-visible { outline:2px solid var(--hf-acc,#478fea); outline-offset:2px }
+.hf-page .hf-head__state:empty { display:none }
+.hf-page .hf-lookup,.hf-page .hf-sheet,.hf-page .hf-statline { background:var(--hf-card); border:1px solid var(--hf-line); border-radius:12px; margin:0 0 12px; padding:0 16px }
+.hf-page .hf-lookup summary,.hf-sheet>summary,.hf-page .hf-inspect { padding:12px 0; font-weight:600; color:var(--hf-acc) }
+.hf-page .hf-lookup[open],.hf-page .hf-sheet[open] { padding-bottom:14px }
+.hf-page .hf-lookup small,.hf-page .hf-dim { font-size:12.5px; color:var(--hf-muted) }
+.hf-page .hf-route-result:not(:empty){margin-top:12px; background:var(--hf-surface); border-radius:8px; padding:12px}
+.hf-page .hf-statline { display:grid; grid-template-columns:1fr 1fr 1.45fr; padding:14px 0; gap:0 }
+.hf-page .hf-statline>div { padding:0 16px; min-width:0 }
+.hf-page .hf-statline>div+div { border-left:1px solid var(--hf-line) }
+.hf-statline strong { display:block; font-size:16px; line-height:1.35; margin:4px 0; overflow-wrap:anywhere }
+.hf-page .hf-rows details { border-top:1px solid var(--hf-line); margin:0 }
+.hf-page .hf-rows summary,.hf-page .hf-colheads { display:grid; grid-template-columns: 2fr 1.5fr 1fr 1.2fr 1.1fr 16px; gap:8px; padding:13px 5px; align-items:center; font-size:13px; line-height:1.4 }
+.hf-page .hf-rows summary:hover,.hf-page .hf-rows details[open] { background:var(--hf-acc-soft) }
+.hf-rows summary::-webkit-details-marker { display:none }
+.hf-page .hf-rows summary:after { content:"⌄"; color:var(--hf-acc); font-size:18px }
+.hf-page .hf-rows details[open]>summary:after { content:"⌃" }
+.hf-page .hf-row-detail { padding:8px 12px 14px; font-size:13px }
+.hf-page .hf-row-detail>span { display:block; margin:4px 0 }
+.hf-page .hf-statline small { display:block; font-size:12px; color:var(--hf-muted) }
+.hf-page .hf-explain { padding:10px 14px; border-radius:9px; margin-bottom:12px; background:var(--hf-warn-soft); color:var(--hf-warn) }
+.hf-page .hf-sticky { position:sticky; bottom:8px; z-index:4; padding:10px; margin-block:10px; border:1px solid var(--hf-line); border-radius:10px; box-shadow:0 3px 14px rgba(20,30,50,.12); background:var(--hf-base); color:var(--hf-ink) }
+.hf-page .hf-flex [hidden],.hf-page .hf-explain[hidden],.hf-page .hf-sticky[hidden],.hf-page [hidden].hf-row-hide,.hf-page .hf-stack tbody tr[hidden] { display:none!important }
+.hf-page .hf-rows .hf-good { color:var(--hf-ok) }
+.hf-page .hf-rows .hf-fail,.hf-page .hf-problem { color:var(--hf-bad) }
+.hf-page .hf-rows .hf-unknown { color:var(--hf-muted) }
+.hf-page[data-hf-theme=light],.hf-mon-modal[data-hf-theme=light] { color-scheme:light; --hf-base:#f3f6fa; --hf-card:#fff; --hf-line:#d6e0eb; --hf-ink:#162539; --hf-muted:#52647a; --hf-acc:#185bb4; --hf-ok:#087451; --hf-warn:#935000; --hf-bad:#b42637; --hf-surface:#edf2f7; --hf-acc-soft:#e7f1ff }
+.hf-page[data-hf-theme=dark],.hf-mon-modal[data-hf-theme=dark] { color-scheme:dark; --hf-base:#111923; --hf-card:#1b2634; --hf-line:#394a5e; --hf-ink:#edf2f9; --hf-muted:#b0bfd1; --hf-acc:#91c4ff; --hf-ok:#62dcb4; --hf-warn:#ffbf70; --hf-bad:#ff9a9a; --hf-surface:#273546; --hf-acc-soft:#233f61 }
+:is(.hf-page,.hf-mon-modal):is([data-hf-theme=light],[data-hf-theme=dark]) { background:var(--hf-base);color:var(--hf-ink);padding:14px;border-radius:14px;--nb-text:var(--hf-ink);--nb-surface:var(--hf-card);--border-color:var(--hf-line) }
+.hf-page:is([data-hf-theme=dark],[data-hf-theme=light]) :is(h2,h3,h4,legend,label,.cbi-value-description,.cbi-value-title,.cbi-section,.cbi-section-node,.cbi-tabcontainer,.cbi-value,.table,.tr,.td,.th,.cbi-tabmenu li,.cbi-tabmenu a,.hf-ent-card,.hf-panel,.hf-stat,.hf-mon-panel,.hf-more__menu) { background-color:var(--hf-card); color:var(--hf-ink); border-color:var(--hf-line); text-shadow:none }
+.hf-page:is([data-hf-theme=dark],[data-hf-theme=light]) :is(.cbi-tabmenu .cbi-tab a,.cbi-tabmenu .cbi-tab) { color:var(--hf-acc); background:var(--hf-acc-soft) }
+:is(.hf-page,.hf-mon-modal):is([data-hf-theme=dark],[data-hf-theme=light]) :is(input:not([type=checkbox],[type=radio],[type=button]),select,textarea,.cbi-dropdown,.cbi-dropdown ul,button.btn:not(.cbi-button-apply,.cbi-button-positive,.cbi-button-add,.cbi-button-negative)) { background:var(--hf-card);color:var(--hf-ink);border-color:var(--hf-line);text-shadow:none }
+.hf-page :is(.hf-ent-card,.hf-panel,.hf-head,.hf-sheet,.hf-lookup,.hf-mon-table-wrap,.hf-chl__row,.hf-head__actions,.hf-ent-tabs,.hf-flex,.hf-sticky,.hf-statline) { box-sizing:border-box; max-width:100%; min-width:0 }
+.hf-page .hf-ent-tabs {display:flex; flex-wrap:wrap; gap:0; margin-bottom:12px}
+.hf-page .hf-ent-tab { flex:0 1 auto; padding:10px 13px; color:inherit }
+.hf-page .hf-ent-tab[aria-selected=true] {color:var(--hf-acc); border-color:var(--hf-acc);opacity:1}
+.hf-page .hf-stack :is(.hfs-now,.hf-pill) {white-space:normal;overflow-wrap:anywhere}
+.hf-page.hf-clients .hf-panel {margin-bottom:12px}
+.hf-page .hft-ctl:has(input[type=checkbox]) {min-height:44px;cursor:pointer}
+.hf-page .hf-flex input[type=search] {min-height:36px}
+.hf-page .hf-flex input::placeholder {color:var(--hf-muted);opacity:.9}
+.hf-page .hf-head__state .hf-pill {overflow-wrap:anywhere;white-space:normal}
+.hf-page .hf-sheet[hidden] {display:none!important}
+.hf-page .hf-head__title:only-child {margin-bottom:0}
+.hf-page .hf-controls .hf-flex {margin:0}
+.hf-page .hf-controls {padding-bottom:12px}
+.hf-page .hf-controls summary {font-size:13px;color:var(--hf-acc)}
+.hf-page .hf-statline>div:nth-child(2) strong {font-size:20px}
+.hf-page .hf-rows summary strong {font-size:14px}
+@media(max-width:720px){
+ .hf-page .hf-flex input[type=search] {min-height:44px}
+ .hf-page.hf-clients .table .td, .hf-page.hf-clients .table .td>div {min-width:0;max-width:100%;box-sizing:border-box}
+ .hf-page.hf-clients td.td.cbi-section-actions {min-width:0!important;width:100%!important;box-sizing:border-box;white-space:normal}
+ .hf-page.hf-clients .table .td.cbi-section-actions>div {display:flex;flex-wrap:wrap;gap:4px}
+ .hf-page.hf-clients .cbi-section-actions .btn {min-width:0;flex:1 1 68px;padding-inline:5px}
+ .hf-page .hf-sheet .hf-rows summary>span:nth-child(4):before{content:attr(data-label) " · "}
+ .hf-page .hf-lookup .hf-kv {grid-template-columns:minmax(0,40%) minmax(0,1fr)}
+ .hf-page .hf-theme {max-width:130px}
+ .hf-page .hf-head__info:has(.hf-head__state:empty){flex:1 1 126px}
+ .hf-page .hf-head__info:has(.hf-head__state:empty)+.hf-head__actions:has(.hf-theme:only-child){width:auto}
+ .hf-page .hf-chl__btn{min-width:44px}
+ .hf-page .hf-chl__tools{flex-wrap:wrap}
+ .hf-page .hft-seg{flex-wrap:wrap}
+ .hf-page .hf-controls summary{padding:10px 0}
+}
+.hf-mon-modal { overscroll-behavior:contain }
+@media(max-width:720px),(pointer:coarse) {
+.hf-page :is(button,.btn,select,summary),.hf-mon-modal :is(button,select) {min-height:44px;white-space:normal;box-sizing:border-box}
+.hf-page .hf-stack td .hfs-icon-btn,.hf-page .hfs-chan__rename { min-width:44px; min-height:44px; opacity:1 }
+.hf-page :is(input[type=text],input[type=search],textarea,select),.hf-mon-modal :is(input,select,textarea) {font-size:16px}
+}
+@media(max-width:720px){
+.hf-page:is([data-hf-theme=dark],[data-hf-theme=light]) { padding:6px }
+.hf-page .hf-head,.hf-page .hf-ent-card,.hf-page .hf-panel { padding:12px;gap:8px }
+.hf-page .hf-sheet,.hf-page .hf-lookup {padding-inline:10px}
+.hf-page .hf-statline {grid-template-columns:1fr 1fr; padding:10px 0}
+.hf-page .hf-statline>div {padding:0 10px}
+.hf-page .hf-statline>div:last-child { grid-column:1/-1; border:0; border-top:1px solid var(--hf-line);margin-top:8px;padding-top:8px }
+.hf-statline strong {font-size:14px}
+.hf-page .hf-colheads {display:none}
+.hf-page .hf-rows summary { grid-template-columns:minmax(0,1fr) auto 14px; gap:5px 8px; padding:10px 4px }
+.hf-page .hf-rows summary>span:nth-child(2){grid-column:1;grid-row:2}
+.hf-page .hf-rows summary>span:nth-child(3){grid-column:2;grid-row:2;text-align:right}
+.hf-page .hf-rows summary>span:nth-child(4){grid-column:1/-1;grid-row:3}
+.hf-page .hf-rows summary>span:nth-child(5){grid-column:2;grid-row:1;text-align:right}
+.hf-page .hf-rows summary:after{grid-column:3;grid-row:1/3}
+.hf-page .hf-flex>select { flex:1 1 110px }
+.hf-page .hf-ent-tab {flex:1 1 40%;padding:6px}
+.hf-page .hf-head__actions {width:100%}
+.hf-page .hf-head__actions>* {flex:1 1 auto}
+.hf-page .hf-head__hint {line-height:1.45}
+.hf-page .hf-sticky{bottom:0}
+}
+@media(prefers-reduced-motion:reduce){.hf-page *,.hf-mon-modal *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+`;
+
+function preference(key, value) {
+	try {
+		if (value == null) return sessionStorage.getItem('hf.' + key) || '';
+		sessionStorage.setItem('hf.' + key, value);
+	} catch (e) { return ''; }
+}
+
+// LuCI fields can change through widgets as well as native form controls.
+// Keep drafts in the form only, including passwords and subscription URLs.
+function guardForm(map, el, onChange) {
+	var dirty = false;
+	function mark(value) {
+		dirty = value;
+		if (onChange) onChange(value);
+	}
+	['input','change','cbi-dropdown-change','cbi-dynlist-change'].forEach(function(name) {
+		el.addEventListener(name,function(ev) {
+			if (ev.target.closest('.hf-theme')) return;
+			mark(true);
+		});
+	});
+	['save','reset'].forEach(function(key) {
+		var original = map[key];
+		if (typeof original !== 'function') return;
+		map[key] = function() {
+			return Promise.resolve(original.apply(this,arguments)).then(function(result) {
+				mark(false);
+				return result;
+			});
+		};
+	});
+	window.addEventListener('beforeunload', function(ev) {
+		if (!el.isConnected) return;
+		var botDirty = Array.from(document.querySelectorAll('[id^="hfbot-"][data-initial]')).some(function(field) {
+			return field.dataset.initial !== (field.type === 'checkbox' ? String(field.checked) : field.value);
+		});
+		if (!dirty && !botDirty) return;
+		ev.preventDefault();
+		ev.returnValue = '';
+	});
+}
+
+function ruleTitle(d) {
+	var rule = d.rule || '';
+	var prefix = d.section + '-';
+	if (d.section && rule.startsWith(prefix))
+		rule = rule.slice(prefix.length).replace(/-(domains|community)-ruleset$/, '').replace(/^ul-/, '');
+	return rule || d.binding || _('По умолчанию');
+}
+
+function routeLookup() {
+	var field = E('input', { type:'search', 'class':'cbi-input-text', name:'domain', autocomplete:'off', spellcheck:'false',
+		'aria-label':_('Домен'), placeholder:'claude.ai…', maxlength:253 });
+	var result = E('div', { 'class':'hf-route-result', 'aria-live':'polite' });
+	var serial = 0, timer, names;
+	function loadNames() {
+		if (Object.keys(_channelNames).length) return Promise.resolve();
+		if (!names) names = rpcListRoutes().then(function(res) {
+			setChannelNames(channelNamesFrom(res));
+		}).catch(function() { names = null; });
+		return names;
+	}
+	function reset() {
+		clearTimeout(timer);
+		serial++;
+		emptyNode(result);
+	}
+	function check(watch, repeat) {
+		var host = field.value.trim().replace(/\.$/, '');
+		if (!host || /[\/:@?#\s\\]/.test(host)) {
+			result.textContent = _('Введите домен без адреса страницы');
+			return;
+		}
+		try { host = new URL('https://' + host).hostname; }
+		catch (e) { result.textContent = _('Введите домен без адреса страницы'); return; }
+		clearTimeout(timer);
+		var id = ++serial;
+		if (!repeat) result.textContent = _('Проверка…');
+		Promise.all([rpcExplain(host, watch ? 'watch' : 'check'),loadNames()]).then(function(values) {
+			var res = values[0];
+			if (id !== serial) return;
+			var d = unwrapData(res);
+			if (!d || !res.ok || typeof d.direct !== 'boolean') throw Error();
+			var via = d.blocked ? (d.on_down === 'tunnel' ? _('Нет доступных туннелей') : _('Блокировать')) : tagTitle(d.channel) || _('Нет данных');
+			var fall = d.on_down || (d.section ? 'pool' : 'direct');
+			var rows = [
+				[_('Маршрут по правилу'), via],
+				[_('Секция'), d.section || _('По умолчанию')],
+				[_('Правило'), E('span', {title:[d.binding,d.rule].filter(Boolean).join(' · ')}, ruleTitle(d))],
+				[_('При отказе канала'), fallbackText(fall)],
+				[_('Если недоступны все туннели'), d.direct ? _('Напрямую') : _('Доступ закрыт')],
+				[_('Прямой выход'), d.direct ? _('Разрешён') : _('Запрещён')]
+			];
+			Object.keys(d.observed || {}).forEach(function(key) {
+				var parts = key.split(' ');
+				rows.push([_('Соединения') + ' · ' + parts[0].toUpperCase(), tagTitle(parts[1]) + ' × ' + d.observed[key]]);
+			});
+			var status = d.remaining ? _('Наблюдение, осталось %d с').format(d.remaining) : repeat ? _('Наблюдение завершено') : '';
+			if (repeat && !d.remaining) {
+				result.lastChild.textContent = status;
+				return;
+			}
+			result.replaceChildren(kvList(rows), E('small', {}, status));
+			if (d.remaining) timer = setTimeout(function() {
+				if (field.isConnected) check(false, true);
+			}, 3000);
+		}).catch(function() {
+			if (id === serial) result.textContent = _('Проверьте домен и убедитесь, что запущен нативный движок 1.8.0 или новее.');
+		});
+	}
+	field.addEventListener('input', reset);
+	field.addEventListener('keydown', function(e) {
+		if (e.key === 'Enter') { e.preventDefault(); check(false); }
+	});
+	return E('details', { 'class':'hf-lookup' }, [
+		E('summary', {}, _('Проверить маршрут домена')),
+		E('div', { 'class':'hf-flex' }, [
+			field,
+			E('button', { type:'button', 'class':'btn cbi-button cbi-button-action', click:function() { check(false); } }, _('Проверить')),
+			E('button', { type:'button', 'class':'btn cbi-button', click:function() { check(true); } }, _('Наблюдать 60 с'))
+		]),
+		E('small', {}, _('Прогноз для TCP без правил устройства. При наблюдении откройте сайт. Учитываются новые подключения ко введённому домену со всех устройств.')),
+		result
+	]);
+}
+
+function fallbackText(key) {
+	return ({ tunnel:_('Только через туннели'), direct:_('Напрямую'), block:_('Блокировать'), pool:_('В пул секции') })[key] || key;
+}
+
+function addTheme(parent) {
+	var theme = E('select', { 'class':'cbi-input-select hf-theme', 'aria-label':_('Оформление') }, [
+		E('option',{ value:'auto' },_('Как в LuCI')), E('option',{ value:'light' },_('Светлая')), E('option',{ value:'dark' },_('Тёмная'))
+	]);
+	var saved;
+	try { saved = localStorage.getItem('hf.theme'); } catch (e) {}
+	theme.value = ['light','dark'].includes(saved) ? saved : 'auto';
+	function apply() {
+		parent.dataset.hfTheme = theme.value;
+		try { localStorage.setItem('hf.theme', theme.value); } catch (e) {}
+	}
+	apply();
+	theme.addEventListener('change', apply);
+	// Some pages add the header after the shared stylesheet.
+	Promise.resolve().then(function() {
+		var head = parent.querySelector('.hf-head__actions,.hft-bar');
+		if (head) head.appendChild(theme);
+	});
 }
 
 function injectStyles(parent) {
-	parent.appendChild(E('style', { 'type': 'text/css' }, HF_CSS + '\n' + HF_PAGE_CSS));
+	addTheme(parent);
+	// LuCI recreates grid editors when a row is added or removed.
+	function labelFields() {
+		parent.querySelectorAll('.cbi-section-create-name, .hf-clients [id^="widget.cbid."]').forEach(function(el) {
+			if (el.hasAttribute('aria-label')) return;
+			var labels = { ip:_('IP или подсеть'),mode:_('Что делать'),section:_('Секция') };
+			var label = el.classList.contains('cbi-section-create-name') ? _('Секция') : labels[el.id.split('.').pop()];
+			if (label) el.setAttribute('aria-label',label);
+		});
+	}
+	if (parent.matches('.hf-clients,.hf-rt')) {
+		labelFields();
+		new MutationObserver(labelFields).observe(parent,{childList:true,subtree:true});
+	}
+	parent.appendChild(E('style', { 'type': 'text/css' }, HF_CSS + '\n' + HF_PAGE_CSS + HF_DESIGN));
 }
 
 return baseclass.extend({
@@ -1673,6 +2098,7 @@ return baseclass.extend({
 	sectionDisabled: sectionDisabled,
 	activeOutboundDisplay: activeOutboundDisplay,
 	overallState: overallState,
+	failedChannels: failedChannels,
 	badge: badge,
 	badgeWarn: badgeWarn,
 	badgeInfo: badgeInfo,
@@ -1685,9 +2111,11 @@ return baseclass.extend({
 	recordDelayHistoryLocal: recordDelayHistoryLocal,
 	clearDelayHistoryLocal: clearDelayHistoryLocal,
 	buildSparklineSVG: buildSparklineSVG,
+	channelStats: channelStats,
 	maxChannelDelay: maxChannelDelay,
 	buildKvPanel: buildKvPanel,
 	wrapTable: wrapTable,
+	labelTable: labelTable,
 	buildErrorBanner: buildErrorBanner,
 	buildStatusPill: buildStatusPill,
 	buildEnterpriseMeta: buildEnterpriseMeta,
@@ -1710,6 +2138,12 @@ return baseclass.extend({
 	renderChecklist: renderChecklist,
 	notifyRpcResult: notifyRpcResult,
 	injectStyles: injectStyles,
+	preference: preference,
+	routeLookup: routeLookup,
+	delayPointsFromServer: delayPointsFromServer,
+	guardForm: guardForm,
+	fallbackText: fallbackText,
+	switchReason: switchReason,
 	protoLabel: protoLabel,
 	parseLink: parseLink,
 	linkFacts: linkFacts,

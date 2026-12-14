@@ -1,6 +1,7 @@
 package lists
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -90,6 +91,10 @@ func (u *Updater) resolverDNS(viaProxy bool) string {
 }
 
 func (u *Updater) UpdateOnce() (UpdateResult, error) {
+	return u.UpdateOnceContext(context.Background())
+}
+
+func (u *Updater) UpdateOnceContext(ctx context.Context) (UpdateResult, error) {
 	u.mu.Lock()
 	if u.running {
 		u.mu.Unlock()
@@ -114,18 +119,21 @@ func (u *Updater) UpdateOnce() (UpdateResult, error) {
 
 	var result UpdateResult
 	var updateErrs []error
-	changed, err := u.syncCommunityDomainRulesets()
+	changed, err := u.syncCommunityDomainRulesets(ctx)
 	if err != nil {
 		updateErrs = append(updateErrs, err)
 	}
 	result.Changed = result.Changed || changed
 	for _, svc := range services {
+		if ctx.Err() != nil {
+			return result, ctx.Err()
+		}
 		subnetURL, ok := subnetListURL(svc)
 		if !ok {
 			continue
 		}
 		filename := svc + ".lst"
-		changed, err := u.fetchSubnetList(subnetURL, filename)
+		changed, err := u.fetchSubnetList(ctx, subnetURL, filename)
 		if err != nil {
 			if u.cachedListValid(filename) {
 				continue
@@ -202,7 +210,7 @@ func (u *Updater) configuredServices() []string {
 	return out
 }
 
-func (u *Updater) syncCommunityDomainRulesets() (bool, error) {
+func (u *Updater) syncCommunityDomainRulesets(ctx context.Context) (bool, error) {
 	pkg, err := uci.Load(u.UCIPath)
 	if err != nil {
 		return false, err
@@ -225,8 +233,11 @@ func (u *Updater) syncCommunityDomainRulesets() (bool, error) {
 				singbox.EnsureSourceRuleset(path)
 			}
 			url := singbox.CommunityServiceDomainURL(svc)
-			c, err := u.fetchDomainRuleset(svc, url, path)
+			c, err := u.fetchDomainRuleset(ctx, svc, url, path)
 			if err != nil {
+				if ctx.Err() != nil {
+					return changed, ctx.Err()
+				}
 				if c2, e2 := singbox.EnsureCommunitySupplements(svc, path); e2 == nil {
 					changed = changed || c2
 				}
@@ -244,8 +255,12 @@ func (u *Updater) syncCommunityDomainRulesets() (bool, error) {
 	return changed, nil
 }
 
-func (u *Updater) fetchDomainRuleset(service, url, path string) (bool, error) {
-	resp, err := u.HTTP.Get(url)
+func (u *Updater) fetchDomainRuleset(ctx context.Context, service, url, path string) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return false, err
+	}
+	resp, err := u.HTTP.Do(req)
 	if err != nil {
 		return false, err
 	}
@@ -281,8 +296,12 @@ func bytesEqual(a, b []byte) bool {
 	return true
 }
 
-func (u *Updater) fetchSubnetList(url, filename string) (bool, error) {
-	resp, err := u.HTTP.Get(url)
+func (u *Updater) fetchSubnetList(ctx context.Context, url, filename string) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return false, err
+	}
+	resp, err := u.HTTP.Do(req)
 	if err != nil {
 		return false, err
 	}

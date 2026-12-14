@@ -218,7 +218,7 @@ func FormatEvent(ev notify.Event) string {
 	}
 	line := fmt.Sprintf("%s [%s] %s → %s", when, ev.Section, from, ev.To)
 	if ev.Reason != "" {
-		line += " (" + ev.Reason + ")"
+		line += " (" + notify.ReasonText(ev.Reason) + ")"
 	}
 	return line
 }
@@ -536,6 +536,9 @@ func (s Service) clashChannelHealth(ctx context.Context, rpcErr error) ([]Channe
 }
 
 func formatDiagReport(r diag.Report) string {
+	if r.ServiceDisabled {
+		return "Hybrid Failover выключен в настройках"
+	}
 	var lines []string
 	if r.EngineMode != "" {
 		lines = append(lines, "engine_mode: "+r.EngineMode)

@@ -163,3 +163,33 @@ func SendWebhook(url string, ev Event) error {
 	}
 	return nil
 }
+
+// ReasonText is the Russian explanation used by Telegram. Events retain
+// stable identifiers for the web UI and webhooks.
+func ReasonText(reason string) string {
+	switch reason {
+	case "manual":
+		return "переключено вручную"
+	case "restore backup":
+		return "возврат на резерв после перезапуска"
+	case "primary outage":
+		return "основной VPN перестал отвечать"
+	case "primary recovered":
+		return "основной VPN снова отвечает"
+	case "backup urltest":
+		return "выбран самый быстрый резерв"
+	case "sync primary":
+		return "синхронизация с основным VPN"
+	case "sync backup":
+		return "синхронизация с резервом"
+	case "urltest failover":
+		return "автоматическая смена канала"
+	case "urltest faster":
+		return "у другого канала ниже задержка"
+	case "urltest unstable":
+		return "прежний канал работает нестабильно"
+	case "urltest unavailable":
+		return "прежний канал не прошёл проверку"
+	}
+	return reason
+}

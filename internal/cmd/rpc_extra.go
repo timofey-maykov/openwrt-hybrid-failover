@@ -31,7 +31,41 @@ import (
 )
 
 func buildStatusReport(health bool) diag.Report {
-	clashURL, mainSection, sec := statusContext()
+	report, _ := sectionReport(health, "")
+	return report
+}
+
+func runRPCSectionStatus(health bool, args []string) int {
+	var section string
+	if len(args) > 0 {
+		section = args[0]
+	}
+	report, err := sectionReport(health, section)
+	if err != nil {
+		return rpcErr(err.Error())
+	}
+	printJSON(report)
+	return 0
+}
+
+func sectionReport(health bool, requested string) (diag.Report, error) {
+	pkg, _ := uci.Load(paths.UCIConfig)
+	clashURL, main, sec := statusContextFor(pkg)
+	mainSection := main
+	if requested != "" {
+		if pkg == nil || pkg.Section(requested) == nil || pkg.Section(requested).Type != "section" {
+			return diag.Report{}, fmt.Errorf("section %q not found", requested)
+		}
+		mainSection, sec = requested, pkg.Section(requested)
+	}
+	if !pkg.ServiceEnabled() {
+		report := disabledReport(mainSection)
+		addStatusMeta(&report, pkg)
+		if mainSection == main {
+			_ = diag.WritePrometheusTextfile(report, paths.MetricsPromFile)
+		}
+		return report, nil
+	}
 	selectorTag := singbox.OutboundTag(mainSection)
 	report := diag.GlobalCheck(clashURL, selectorTag)
 	states, _ := failover.ReadRuntimeState()
@@ -43,16 +77,7 @@ func buildStatusReport(health bool) diag.Report {
 	} else {
 		report = diag.EnrichReport(report, clashURL, mainSection, sec)
 	}
-	schema := ""
-	var settings *uci.Section
-	if pkg, err := uci.Load(paths.UCIConfig); err == nil {
-		if settings = pkg.Section("settings"); settings != nil {
-			schema = settings.Get("config_schema_version", "")
-			report.ManualDNS = settings.GetBool("dont_touch_dhcp", false)
-		}
-	}
-	report.Meta = diag.BuildMeta(schema)
-	report.Meta.PartnerURL = partner.URL(settings)
+	addStatusMeta(&report, pkg)
 	for _, h := range failover.BuildDryRunHints(states) {
 		report.DryRun = append(report.DryRun, diag.DryRunHint{Section: h.Section, Suggestion: h.Suggestion})
 	}
@@ -67,11 +92,56 @@ func buildStatusReport(health bool) diag.Report {
 		report.Controller = diag.MapControllerStates(states)
 	}
 	report = diag.WithSectionState(report, mainSection, sec)
-	_ = diag.WritePrometheusTextfile(report, paths.MetricsPromFile)
-	return report
+	if report.EngineMode == "native" {
+		report = diag.WithNativeSelection(report, mainSection)
+	}
+	if mainSection == main {
+		_ = diag.WritePrometheusTextfile(report, paths.MetricsPromFile)
+	}
+	return report, nil
+}
+
+func addStatusMeta(report *diag.Report, pkg *uci.Package) {
+	schema := ""
+	var settings *uci.Section
+	if pkg != nil {
+		for _, name := range pkg.SectionNamesOrdered("section") {
+			switch pkg.Section(name).Get("connection_type", "") {
+			case "vpn", "proxy":
+				report.Sections = append(report.Sections, name)
+			}
+		}
+		if settings = pkg.Section("settings"); settings != nil {
+			schema = settings.Get("config_schema_version", "")
+			report.ManualDNS = settings.GetBool("dont_touch_dhcp", false)
+		}
+	}
+	report.Meta = diag.BuildMeta(schema)
+	report.Meta.PartnerURL = partner.URL(settings)
+}
+
+// Do not use a cached selection or probe individual channels while off.
+// Check for remaining listeners and even partially installed nft rules.
+func disabledReport(section string) diag.Report {
+	running := engine.Alive()
+	r := diag.Report{ServiceDisabled: true, EngineMode: "native", EngineRunning: running, SingboxRunning: running,
+		FakeIPSkipped: true, Failover: &diag.FailoverInfo{Section: section}}
+	if err := netlink.CheckStopped(); err != nil {
+		r.NFTOK = netlink.Check() == nil
+		r.Errors = append(r.Errors, err.Error())
+	}
+	return r
+}
+
+func disabledCheck() bool {
+	pkg, err := uci.Load(paths.UCIConfig)
+	return err == nil && !pkg.ServiceEnabled()
 }
 
 func runRPCCheckNFT() int {
+	if disabledCheck() {
+		return runRPCGlobalCheck()
+	}
 	if err := netlink.Check(); err != nil {
 		emitJSON(map[string]any{"ok": false, "error": err.Error()})
 		return 1
@@ -81,6 +151,9 @@ func runRPCCheckNFT() int {
 }
 
 func runRPCCheckFakeIP() int {
+	if disabledCheck() {
+		return runRPCGlobalCheck()
+	}
 	if err := diag.CheckFakeIP(); err != nil {
 		emitJSON(map[string]any{"ok": false, "error": err.Error()})
 		return 1
@@ -96,6 +169,9 @@ func runRPCGlobalCheck() int {
 		ok = report.NFTOK && report.EngineRunning
 	} else {
 		ok = report.NFTOK && report.ClashOK && report.SingboxRunning
+	}
+	if report.ServiceDisabled {
+		ok = !report.NFTOK && !report.EngineRunning && len(report.Errors) == 0
 	}
 	if report.FakeIPOK != nil && !*report.FakeIPOK {
 		ok = false
@@ -408,17 +484,19 @@ func escapeProm(s string) string {
 // subscriptionStatusReport is what the bot and LuCI show about subscriptions:
 // the outcome of the last refresh plus the settings that frame it.
 type subscriptionStatusReport struct {
-	OK         bool                  `json:"ok"`
-	Configured int                   `json:"configured"`
-	Interval   string                `json:"interval"`
-	PartnerURL string                `json:"partner_url,omitempty"`
-	Refreshed  bool                  `json:"refreshed"`
-	Stale      bool                  `json:"stale,omitempty"`
-	UpdatedAt  string                `json:"updated_at,omitempty"`
-	Error      string                `json:"error,omitempty"`
-	Sources    []subscription.Source `json:"sources"`
-	Applied    int                   `json:"applied,omitempty"`
-	Excluded   int                   `json:"excluded,omitempty"`
+	History     []subscription.Refresh `json:"history,omitempty"`
+	LastSuccess *time.Time             `json:"last_success,omitempty"`
+	OK          bool                   `json:"ok"`
+	Configured  int                    `json:"configured"`
+	Interval    string                 `json:"interval"`
+	PartnerURL  string                 `json:"partner_url,omitempty"`
+	Refreshed   bool                   `json:"refreshed"`
+	Stale       bool                   `json:"stale,omitempty"`
+	UpdatedAt   string                 `json:"updated_at,omitempty"`
+	Error       string                 `json:"error,omitempty"`
+	Sources     []subscription.Source  `json:"sources"`
+	Applied     int                    `json:"applied,omitempty"`
+	Excluded    int                    `json:"excluded,omitempty"`
 }
 
 func runRPCSubscriptionStatus() int {
@@ -433,6 +511,11 @@ func runRPCSubscriptionStatus() int {
 	out.PartnerURL = partner.URL(settings)
 	if st, ok := subscription.ReadStatus(); ok {
 		out.Refreshed = true
+		out.History = st.History
+		out.LastSuccess = st.LastSuccess
+		if st.OK {
+			out.LastSuccess = &st.UpdatedAt
+		}
 		out.UpdatedAt = st.UpdatedAt.UTC().Format(time.RFC3339)
 		out.Error = st.Error
 		out.Applied = st.Applied
@@ -440,7 +523,13 @@ func runRPCSubscriptionStatus() int {
 		if st.Sources != nil {
 			out.Sources = st.Sources
 			// Never warn about a removed or replaced feed before the next refresh.
-			urls := subscription.NormalizeURLs(settings.GetList("subscription_urls"))
+			var urls []string
+			if settings != nil {
+				urls = subscription.NormalizeURLs(settings.GetList("subscription_urls"))
+			}
+			if len(urls) != len(out.Sources) {
+				out.Stale = true
+			}
 			for i, src := range out.Sources {
 				if i >= len(urls) || src.URL != secrets.MaskURL(urls[i]) {
 					out.Stale = true

@@ -353,3 +353,12 @@ func TestEvaluate(t *testing.T) {
 		t.Errorf("fakeip skipped must not alarm: %+v", ps)
 	}
 }
+
+func TestDisabledServiceIsNotRepaired(t *testing.T) {
+	if p := Evaluate(diag.Report{ServiceDisabled: true}, nil); len(p) != 0 {
+		t.Fatalf("unexpected problems: %v", p)
+	}
+	if p := Evaluate(diag.Report{}, nil); len(p) == 0 || !p[0].Repairable {
+		t.Fatal("unplanned outage must still trigger repair")
+	}
+}

@@ -1,8 +1,8 @@
 [Русский](../OVERVIEW.md)
 
-# Hybrid Failover overview
+# How Hybrid Failover works
 
-A self-contained routing stack for OpenWrt. The `hybrid-failover` binary ships its own **proxy engine** (tproxy, DNS with fakeip, outbounds, urltest). It also supports Amnezia `vpn://` links, an extended URLTest, a Telegram bot and a LuCI app.
+When a phone opens a site in the Video list, the router identifies the domain, finds a rule and checks which channel it can use. This page follows those decisions. For the setup steps, start with the [walkthrough](HOWTO.md).
 
 **Core:** `/usr/sbin/hybrid-failover` · **UCI:** `/etc/config/hybrid-failover` · **nft:** `inet hybrid_failover`
 
@@ -27,7 +27,7 @@ Installation is covered in [INSTALL.md](INSTALL.md), the web interface in [LUCI.
 
 ![Hybrid Failover diagram](../img/hybrid-failover-schema.en.png)
 
-The Go core `hybrid-failover` reads UCI and compiles it into a plan for the built-in engine. The monitor starts the engine and checks TPROXY and FakeIP over UDP and TCP before enabling nft tproxy (table `inet hybrid_failover`, mark `0x105`, port 1602). procd supervises `hybrid-failover monitor`. That process hosts the engine, the failover policy controller and the watchdog.
+At startup `hybrid-failover` reads UCI and builds the routing rules. The monitor starts the built-in engine, checks DNS and interception, tracks channel health and handles switching.
 
 There is no external sing-box anymore. The only mode is `settings.engine_mode=native`. The old `engine_mode=singbox` has been removed, and `hybrid-failover migrate` switches such configs to native. The `internal/singbox` package is still in the tree as a set of shared constants, tag naming and list parsing, and for migration. No traffic goes through it.
 
@@ -67,8 +67,8 @@ Every core command is listed in [CLI.md](CLI.md).
 With `settings.dont_touch_dhcp=1` the service leaves dnsmasq, DHCP and LAN IPv6 settings unchanged even on stop. Configure forwarding to `127.0.0.42#16053` manually. The legacy listener on `127.0.0.42:53` also works if the port is free. The following steps describe managed mode.
 
 1. **dnsmasq.** The current settings are saved to `/etc/hybrid-failover/dnsmasq-dhcp.bak`, then `noresolv=1` and `server=127.0.0.42#16053` are applied.
-2. **Engine DNS.** Listens on `127.0.0.42:16053`, hands out fakeip addresses from `198.18.0.0/15` and honours the community lists. Other names are resolved with a plain UDP query to `settings.bootstrap_dns_server` (77.88.8.8 by default). The native engine does not use `dns_type` and `dns_server` at the moment.
-3. **Check.** `hybrid-failover check-fakeip` asks `127.0.0.42` for `fakeip.hybrid-failover` and expects a `198.18.x.x` address.
+2. **Service DNS** listens at `127.0.0.42:16053`. Listed domains receive FakeIP addresses from `198.18.0.0/15`. Other queries go to `bootstrap_dns_server`. In the default `auto` mode the router tries UDP over WAN and TCP through the main section’s active channel in parallel and uses the first valid response. Choose `wan` or `tunnel` for one path only. The built-in engine ignores `dns_type` and `dns_server`.
+3. **Test** with `hybrid-failover check-fakeip`. It asks the engine directly for `fakeip.hybrid-failover`. A FakeIP response confirms the engine DNS works. Check client forwarding separately.
 
 On `stop` dnsmasq is restored from the backup. At boot the init script first puts dnsmasq back on its normal upstreams if `127.0.0.42` was left there, so the LAN keeps DNS while the engine is still starting.
 
@@ -77,13 +77,13 @@ flowchart LR
   LAN[LAN clients] --> dnsmasq
   dnsmasq -->|"127.0.0.42:16053"| engineDNS[engine DNS]
   engineDNS --> fakeip[fakeip 198.18.0.0/15]
-  engineDNS --> upstream["bootstrap DNS, UDP 53"]
+  engineDNS --> upstream["bootstrap DNS · WAN UDP / tunnel TCP"]
   router[Router itself] --> dnsmasq
 ```
 
 ### Pending config (LuCI and bot)
 
-LuCI and the bot do not commit UCI right away. They stage changes (`uci set` without `commit`), and the core keeps a snapshot of them in `/etc/hybrid-failover/pending`.
+On **Routing**, **Save and apply** uses LuCI’s standard apply and rollback mechanism. The service then reloads the settings. The bot and `pending` commands have a separate workflow that stores uncommitted UCI changes in `/etc/hybrid-failover/pending`.
 
 | Step | CLI | What it does |
 |------|-----|--------------|
@@ -94,12 +94,12 @@ LuCI and the bot do not commit UCI right away. They stage changes (`uci set` wit
 
 The snapshot covers the case where staging is lost, for example when a reboot wipes `/tmp/.uci`. Then `pending apply` replays the changes from the snapshot. If the staged changes are still there, those are committed and the snapshot is not applied on top.
 
-The same steps are exposed as the RPC methods `CapturePending`, `PendingValidate`, `PendingApply` and `PendingRollback`. On the LuCI routing page "Save" runs capture and "Apply" calls `pending_apply`.
+RPC equivalents are `CapturePending`, `PendingValidate`, `PendingApply` and `PendingRollback`.
 
 ### Lists and cron
 
 - `list-update` downloads community lists into `/etc/hybrid-failover/rulesets/`. When they change, the core recompiles the plan and refreshes the engine without a full restart.
-- `start` also runs a list update.
+- Missing lists are fetched in the background after startup. Run `hybrid-failover list-update` for an immediate refresh.
 - `update_interval` in the `settings` section (default `1d`) controls a cron job running `hybrid-failover list-update`. The job is installed on `start` when the config has lists and removed on `stop`.
 
 ---
@@ -129,7 +129,7 @@ Proxies only, no `bind_interface`. URI formats and urltest options are the same.
 
 ### 3. Own channels for lists
 
-When a section has several channels, service lists can be spread over different tunnels so YouTube does not share a channel with everything else. Bindings are set on the "Сервисы и каналы" (Services and channels) tab or with `/route` in the bot and are stored in `config list_route`. A list with no binding goes through the section pool, as in the modes above. For each binding you choose what happens when its channel is down: fall back to the pool, go direct, or stay blocked. `balance` spreads the list's connections over all live channels while keeping each site on one channel. Your own named lists of domains and subnets (`config user_list`) are bound the same way as the ready-made ones. Details are in [UCI.md](UCI.md#config-list_route-name).
+Use **Services and channels** to pin a built-in or custom list to a channel. The binding lives in `config list_route`. Unbound lists follow the section. For pinned lists choose a fallback of pool, tunnels only, direct or block. The `balance` mode distributes sites across channels. See the [LuCI example](HOWTO.md#lists) and [UCI values](UCI.md#config-list_route-name).
 
 ### URLTest parameters
 
@@ -200,7 +200,7 @@ One `vpn://` link cannot be used on the router and in the Amnezia app on a LAN d
 awg show               # latest handshake, transfer
 ```
 
-In urltest mode the channel card in LuCI looks at the HTTP check (`urltest_testing_url`) first. For AWG the handshake is taken into account on top of that. A fresh handshake with a failing HTTP check shows as "handshake есть, HTTP urltest не проходит" (the UI text is Russian). With no handshake, or one older than three minutes, the channel is shown as DOWN with a reason.
+For URLTest, check the HTTP probe (`urltest_testing_url`) as well as the AWG handshake. Even with a fresh handshake, the probe can fail. A missing handshake or one older than three minutes is shown as down.
 
 Traffic goes through the selector. While the selector points at urltest, the live channel is whatever wins the HTTP check, often Hysteria. An AWG handshake alone does not switch urltest. A manual "Switch" pins the selector to a specific outbound. The `SwitchProxy` command reaches the monitor process over IPC and does not wait for the next controller poll.
 
@@ -235,13 +235,13 @@ Migration v1 also writes `settings.cache_path`. That option is a sing-box leftov
 
 Global routing (sections, domain lists) decides which traffic goes to the engine. Client rules decide which LAN devices take part and how.
 
-In UCI these are `config client_rule` sections, in LuCI the **Клиенты** (Clients) tab.
+In UCI these are `config client_rule` sections. In LuCI open **Clients**.
 
 | `mode` | Behaviour |
 |--------|-----------|
 | `include` | The client's traffic goes into the engine, where the section rules sort it |
 | `exclude` | The client's DNS is not intercepted and subnet traffic bypasses the engine. FakeIP domains still go through the proxy if the client asks the router for DNS |
-| `full_route` | All of the client's traffic goes through the given section (`option section`) |
+| `full_route` | Routes traffic via `option section` after blocks and strict bindings, ahead of ordinary lists |
 | `global_exclude` | Only worked with sing-box. The native engine does not handle this mode |
 
 Synonyms and details are in [UCI.md](UCI.md#config-client_rule-name). `hybrid-failover rpc ListClients` shows the effective rules. An empty list with the core running means there are no rules. It is not an error.
@@ -249,9 +249,9 @@ Synonyms and details are in [UCI.md](UCI.md#config-client_rule-name). `hybrid-fa
 Legacy lists (`settings.include_source_ips`, `exclude_source_ips`, `routing_excluded_ips`, per-section `fully_routed_ips`) are moved into `client_rule` by `migrate`. As long as at least one `client_rule` exists, the legacy lists are ignored.
 
 ```sh
-# Example: route a console at 192.168.1.50 through HF
+# Example: route a console at 192.0.2.50 through HF
 uci set hybrid-failover.console=client_rule
-uci set hybrid-failover.console.ip='192.168.1.50'
+uci set hybrid-failover.console.ip='192.0.2.50'
 uci set hybrid-failover.console.mode='include'
 uci commit hybrid-failover
 hybrid-failover reload
@@ -331,4 +331,4 @@ If you are moving to Hybrid Failover, remove third-party automatic failover scri
 
 ---
 
-The repository layout is described in [README.en.md](../../README.en.md#repository-layout).
+[Repository layout and package builds](../../packages/README.en.md#repository-layout).

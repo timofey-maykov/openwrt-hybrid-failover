@@ -111,7 +111,13 @@ func (s *Store) ReadAll() ([]ChannelHistory, error) {
 		return nil, err
 	}
 	out := make([]ChannelHistory, len(s.data))
-	copy(out, s.data)
+	for i, row := range s.data {
+		samples := row.Samples
+		if len(samples) > s.maxPts {
+			samples = samples[len(samples)-s.maxPts:]
+		}
+		out[i] = ChannelHistory{Channel: row.Channel, Samples: append([]Sample(nil), samples...)}
+	}
 	return out, nil
 }
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/clash"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/delayhistory"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine"
@@ -44,20 +45,21 @@ type SectionConfig struct {
 
 // SectionRuntime is persisted controller state for status/history.
 type SectionRuntime struct {
-	Section       string    `json:"section"`
-	Policy        string    `json:"policy"`
-	Mode          string    `json:"mode"`
-	Active        string    `json:"active"`
-	URLTestMember string    `json:"urltest_member,omitempty"`
-	PrimaryOK     bool      `json:"primary_ok"`
-	PrimaryDelay  int       `json:"primary_delay_ms,omitempty"`
-	FailStreak    int       `json:"fail_streak"`
-	RecoverStreak int       `json:"recover_streak"`
-	LastProbeAt   time.Time `json:"last_probe_at,omitempty"`
-	LastSwitchAt  time.Time `json:"last_switch_at,omitempty"`
-	ActiveSince   time.Time `json:"active_since,omitempty"`
-	LastSwitch    time.Time `json:"last_switch,omitempty"` // deprecated alias
-	LastError     string    `json:"last_error,omitempty"`
+	Section          string    `json:"section"`
+	Policy           string    `json:"policy"`
+	Mode             string    `json:"mode"`
+	Active           string    `json:"active"`
+	URLTestMember    string    `json:"urltest_member,omitempty"`
+	PrimaryOK        bool      `json:"primary_ok"`
+	PrimaryDelay     int       `json:"primary_delay_ms,omitempty"`
+	FailStreak       int       `json:"fail_streak"`
+	RecoverStreak    int       `json:"recover_streak"`
+	LastProbeAt      time.Time `json:"last_probe_at,omitempty"`
+	LastSwitchReason string    `json:"last_switch_reason,omitempty"`
+	LastSwitchAt     time.Time `json:"last_switch_at,omitempty"`
+	ActiveSince      time.Time `json:"active_since,omitempty"`
+	LastSwitch       time.Time `json:"last_switch,omitempty"` // deprecated alias
+	LastError        string    `json:"last_error,omitempty"`
 }
 
 // Controller enforces outage-only / prefer-primary policies via Clash API.
@@ -72,13 +74,14 @@ type Controller struct {
 }
 
 type sectionState struct {
-	mode          string
-	failStreak    int
-	recoverStreak int
-	lastActive    string
-	lastMember    string
-	activeSince   time.Time
-	lastSwitchAt  time.Time
+	mode             string
+	failStreak       int
+	recoverStreak    int
+	lastActive       string
+	lastMember       string
+	activeSince      time.Time
+	lastSwitchReason string
+	lastSwitchAt     time.Time
 }
 
 func DefaultController(uciPath string) *Controller {
@@ -119,17 +122,19 @@ func (c *Controller) Run(ctx context.Context) {
 		c.states = make(map[string]*sectionState)
 	}
 	c.hydrateStatesOnStart()
-	go c.runSwitchIPC(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); c.runSwitchIPC(ctx) }()
+	defer func() { <-done }()
 	interval := c.Interval
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	c.pollOnce()
+	c.pollOnce(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			c.pollOnce()
+			c.pollOnce(ctx)
 			if c.Interval != interval {
 				interval = c.Interval
 				ticker.Reset(interval)
@@ -152,26 +157,34 @@ func (c *Controller) runSwitchIPC(ctx context.Context) {
 			if err != nil {
 				continue
 			}
-			c.processEngineIPC(pkg)
+			c.processEngineIPC(ctx, pkg)
 		}
 	}
 }
 
-func (c *Controller) pollOnce() {
+func (c *Controller) pollOnce(parent context.Context) {
 	pkg, err := uci.Load(c.UCIPath)
-	if err != nil {
+	if err != nil || !pkg.ServiceEnabled() {
 		return
 	}
-	c.processEngineIPC(pkg)
+	c.processEngineIPC(parent, pkg)
 	c.reloadSettings(pkg)
 	c.syncStatesFromDisk()
 	c.sections = loadManagedSections(pkg)
+	for name := range c.states {
+		if sec := pkg.Section(name); sec == nil || !sec.GetBool("enabled", true) {
+			delete(c.states, name)
+		}
+	}
 	if len(c.sections) == 0 {
+		if old, err := ReadRuntimeState(); err == nil && len(old) > 0 {
+			_ = writeRuntimeState([]SectionRuntime{})
+		}
 		return
 	}
 
 	cli := c.backendFor(pkg)
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
 	runtimes := make([]SectionRuntime, 0, len(c.sections))
@@ -189,8 +202,8 @@ func (c *Controller) pollOnce() {
 	_ = writeRuntimeState(runtimes)
 }
 
-func (c *Controller) processEngineIPC(pkg *uci.Package) {
-	if pkg == nil || !plan.NativeEnabled(pkg) {
+func (c *Controller) processEngineIPC(parent context.Context, pkg *uci.Package) {
+	if pkg == nil || !pkg.ServiceEnabled() || !plan.NativeEnabled(pkg) {
 		return
 	}
 	ipc.ProcessPendingSwitch(func(section, outbound string) (string, error) {
@@ -199,7 +212,7 @@ func (c *Controller) processEngineIPC(pkg *uci.Package) {
 		}
 		backend := NewEngineBackend()
 		selector := singbox.OutboundTag(section)
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 		defer cancel()
 		prev, _ := backend.ActiveOutbound(ctx, selector)
 		if err := backend.SwitchProxy(ctx, selector, outbound); err != nil {
@@ -343,6 +356,7 @@ func (c *Controller) pollSection(ctx context.Context, backend Backend, sec Secti
 		c.observeChannel(sec, st, &rt, snapshot, observed)
 	} else {
 		st.lastMember = ""
+		rt.LastSwitchReason = st.lastSwitchReason
 		rt.ActiveSince, rt.LastSwitchAt, rt.LastSwitch = st.activeSince, st.lastSwitchAt, st.lastSwitchAt
 	}
 	return rt
@@ -359,6 +373,7 @@ func (c *Controller) switchTo(ctx context.Context, backend Backend, sec SectionC
 	st := c.stateFor(sec.Section)
 	st.lastActive = target
 	st.lastMember = ""
+	st.lastSwitchReason = reason
 	st.lastSwitchAt = time.Now().UTC()
 	st.activeSince = st.lastSwitchAt
 	_ = notify.RecordFailover(sec.Section, prev, target, reason)
@@ -379,6 +394,7 @@ func (c *Controller) switchTo(ctx context.Context, backend Backend, sec SectionC
 func (c *Controller) observeChannel(sec SectionConfig, st *sectionState, rt *SectionRuntime, snapshot engine.SectionRuntime, valid bool) {
 	st.lastActive = rt.Active
 	defer func() {
+		rt.LastSwitchReason = st.lastSwitchReason
 		rt.ActiveSince, rt.LastSwitchAt, rt.LastSwitch = st.activeSince, st.lastSwitchAt, st.lastSwitchAt
 	}()
 	member := rt.Active
@@ -423,7 +439,11 @@ func (c *Controller) observeChannel(sec SectionConfig, st *sectionState, rt *Sec
 		return
 	}
 	st.activeSince, st.lastSwitchAt = since, since
-	ev := notify.Event{Time: since, Section: sec.Section, From: prev, To: member, Reason: "urltest failover", Policy: string(sec.Policy)}
+	st.lastSwitchReason = "urltest failover"
+	if switched && snapshot.Selection.Reason != "" {
+		st.lastSwitchReason = snapshot.Selection.Reason
+	}
+	ev := notify.Event{Time: since, Section: sec.Section, From: prev, To: member, Reason: st.lastSwitchReason, Policy: string(sec.Policy)}
 	_ = notify.RecordEvent(ev)
 	_ = notify.SendWebhook(c.Webhook, ev)
 }
@@ -451,10 +471,7 @@ func loadManagedSections(pkg *uci.Package) []SectionConfig {
 	var out []SectionConfig
 	for _, name := range pkg.SectionNames("section") {
 		sec := pkg.Section(name)
-		if sec == nil {
-			continue
-		}
-		if sec.Get("connection_type", "") != "vpn" {
+		if sec == nil || !sec.GetBool("enabled", true) || sec.Get("connection_type", "") != "vpn" {
 			continue
 		}
 		if !sec.GetBool("failover_vpn_enabled", false) {
@@ -487,16 +504,16 @@ func loadManagedSections(pkg *uci.Package) []SectionConfig {
 	}
 	for _, name := range pkg.SectionNames("section") {
 		sec := pkg.Section(name)
-		if sec == nil || sec.Get("connection_type", "") != "proxy" {
+		if sec == nil || !sec.GetBool("enabled", true) || sec.Get("connection_type", "") != "proxy" {
 			continue
 		}
 		if sec.Get("proxy_config_type", "") != "urltest" {
 			continue
 		}
-		if len(sec.GetList("urltest_proxy_links")) == 0 {
+		backupCount := len(channels.URLTestLinks(sec))
+		if backupCount == 0 {
 			continue
 		}
-		backupCount := len(sec.GetList("urltest_proxy_links"))
 		backups := make([]string, 0, backupCount)
 		for i := 1; i <= backupCount; i++ {
 			backups = append(backups, singbox.PeerTag(name, i))
@@ -562,7 +579,22 @@ func writeRuntimeState(sections []SectionRuntime) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(paths.FailoverStateFile, data, 0o644)
+	// LuCI and the controller read this snapshot concurrently with writes.
+	f, err := os.CreateTemp(dir, ".failover-state-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if err = f.Chmod(0o644); err == nil {
+		_, err = f.Write(data)
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), paths.FailoverStateFile)
 }
 
 // ReadRuntimeState loads last controller snapshot written by the background loop.

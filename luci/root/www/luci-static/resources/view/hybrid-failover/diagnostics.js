@@ -11,31 +11,14 @@ function rpcCall(method, params) {
 	return rpc.declare(decl);
 }
 
-// health/global-check can exceed LuCI's default 20s XHR timeout.
-function withRpcTimeout(seconds, fn) {
-	var prev = L.env.rpctimeout;
-	L.env.rpctimeout = seconds;
-	return Promise.resolve().then(fn).finally(function() {
-		if (prev == null)
-			delete L.env.rpctimeout;
-		else
-			L.env.rpctimeout = prev;
-	});
-}
-
 var callValidate = rpcCall('validate');
 var callCheckNft = rpcCall('check_nft');
 var callCheckFakeip = rpcCall('check_fakeip');
-var callGlobalCheck = rpcCall('global_check');
 var callBackupUCI = rpcCall('backup_uci');
 var callBackupDownload = rpcCall('backup_download');
 var callRestoreUCI = rpcCall('restore_uci', [ 'path' ]);
 
 var DEFAULT_BACKUP = '/tmp/hybrid-failover-uci-backup.tar.gz';
-
-function callGlobalCheckLong() {
-	return withRpcTimeout(60, function() { return callGlobalCheck(); });
-}
 
 function formatResult(res) {
 	if (!res)
@@ -57,8 +40,8 @@ return view.extend({
 	handleReset: null,
 
 	setResult: function(title, res, fallbackText) {
-		var ok = resultOk(res);
 		var items = hfui.parseChecklist(res);
+		var ok = resultOk(res) && items.every(function(item) { return item.ok; });
 		if (!items.length)
 			items = [ { ok: ok, text: fallbackText || (ok ? _('Готово') : (res && (res.error || res.output)) || _('Ошибка')) } ];
 		this._resultTitle.textContent = title;
@@ -67,14 +50,29 @@ return view.extend({
 		this._resultState.style.display = '';
 		hfui.emptyNode(this._checklistEl);
 		this._checklistEl.appendChild(hfui.renderChecklist(items));
+		if (!ok) {
+			var report = (res && res.data) || res || {};
+			report = report.report || report;
+			var help = [];
+			if (hfui.failedChannels(report).length)
+				help.push(_('Откройте «Обзор», выберите «Со сбоями» и проверьте резерв для этих каналов.'));
+			if (!report.service_disabled && (report.engine_running === false || report.singbox_running === false && !report.engine_running))
+				help.push(_('Проверьте, включён ли движок, и запустите проверку конфигурации.'));
+			if (!report.service_disabled && report.nft_ok === false) help.push(_('Проверьте выбранные сетевые интерфейсы и правила перехвата.'));
+			if (report.fakeip_ok === false) help.push(_('Проверьте DNS в настройках маршрутизации и пересылку запросов клиентов.'));
+			if (!help.length) help.push(_('Откройте подробности проверки и сверьте настройки с сообщением об ошибке.'));
+			this._checklistEl.appendChild(E('div',{'class':'hf-explain'},help.join(' ')));
+		}
 		this._rawEl.textContent = formatResult(res);
 		this._rawWrap.style.display = '';
-		this._resultPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+		this._resultPanel.scrollIntoView({ behavior: 'auto', block: 'nearest' });
 	},
 
 	run: function(fn, title) {
 		var self = this;
 		this._resultTitle.textContent = title;
+		this._rawWrap.style.display = 'none';
+		this._checklistEl.replaceChildren();
 		this._resultState.className = 'hf-pill';
 		this._resultState.textContent = _('выполняется…');
 		this._resultState.style.display = '';
@@ -114,7 +112,8 @@ return view.extend({
 				a.href = URL.createObjectURL(blob);
 				a.download = d.filename;
 				a.click();
-				self.setResult(_('Резервная копия'), res, _('Файл %s скачан').format(d.filename));
+				URL.revokeObjectURL(a.href);
+				self.setResult(_('Резервная копия'), { ok: true, message: _('Файл %s скачан').format(d.filename) });
 			} else {
 				self.setResult(_('Резервная копия'), { ok: false, data: d }, _('Роутер не отдал файл'));
 			}
@@ -125,7 +124,7 @@ return view.extend({
 		var self = this;
 
 		this._resultTitle = E('h3', { 'class': 'hf-panel__title' }, _('Результат'));
-		this._resultState = E('span', { 'class': 'hf-pill', 'style': 'display:none;' }, '');
+		this._resultState = E('span', { role:'status', 'class': 'hf-pill', 'style': 'display:none;' }, '');
 		this._checklistEl = E('div', {}, [
 			E('div', { 'class': 'hf-checks__empty' }, _('Запустите проверку, и здесь появится результат.'))
 		]);
@@ -140,7 +139,7 @@ return view.extend({
 			this._rawWrap
 		]);
 
-		var pathInput = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'value': DEFAULT_BACKUP });
+		var pathInput = E('input', { id:'hf-backup-file','aria-describedby':'hf-backup-warning', 'class': 'cbi-input-text', 'type': 'text', 'value': DEFAULT_BACKUP });
 
 		var header = hfui.pageHeader({
 			title: _('Диагностика'),
@@ -148,14 +147,14 @@ return view.extend({
 			actions: [
 				E('button', {
 					'class': 'btn cbi-button cbi-button-apply',
-					'click': ui.createHandlerFn(this, function() { return self.run(callGlobalCheckLong, _('Полная проверка')); })
+					'click': ui.createHandlerFn(this, function() { return self.run(hfui.rpc.globalCheck, _('Полная проверка')); })
 				}, _('Полная проверка'))
 			],
 			hint: _('Полная проверка смотрит движок, перехват трафика, DNS и конфигурацию сразу. Занимает до минуты.')
 		});
 
 		var root = E('div', { 'class': 'hf-page hf-mon' }, [
-			header,
+			header,hfui.routeLookup(),
 			E('div', { 'class': 'hf-panels' }, [
 				hfui.panel(_('Отдельные проверки'), _('Если полная проверка нашла проблему, здесь можно перепроверить одну часть.'), [
 					this.checkButton(_('Конфигурация'), _('Собирает конфигурацию из настроек и проверяет, что движок её примет.'), callValidate),
@@ -180,9 +179,9 @@ return view.extend({
 					E('details', { 'class': 'hf-details' }, [
 						E('summary', {}, _('Восстановить из копии')),
 						E('div', { 'class': 'hf-field' }, [
-							E('label', {}, _('Файл копии на роутере')),
+							E('label', {for:'hf-backup-file'}, _('Файл копии на роутере')),
 							pathInput,
-							E('div', { 'class': 'hf-field__hint' }, _('Текущие настройки будут заменены настройками из файла.'))
+							E('div', { 'class': 'hf-field__hint',id:'hf-backup-warning' }, _('Текущие настройки будут заменены настройками из файла.'))
 						]),
 						E('button', {
 							'class': 'btn cbi-button cbi-button-negative',

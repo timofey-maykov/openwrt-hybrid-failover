@@ -18,7 +18,7 @@ var PALETTE = [
 var CSS = [
 	'.hfc-panel { position: relative; border-radius: 6px; border: 1px solid var(--hfc-border); background: var(--hfc-bg); color: var(--hfc-text); padding: 10px 12px 8px; box-sizing: border-box; min-width: 0; }',
 	'.hfc-panel__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; min-height: 22px; }',
-	'.hfc-panel__title { font-size: 13px; font-weight: 600; letter-spacing: .01em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+	'.hfc-panel__title { font-size: 13px; font-weight: 600; letter-spacing: .01em; margin: 0; white-space: normal; overflow-wrap: anywhere; }',
 	'.hfc-panel__desc { font-size: 11px; color: var(--hfc-muted); margin-left: 6px; font-weight: 400; }',
 	'.hfc-panel__tools { display: flex; gap: 4px; }',
 	'.hfc-tool { appearance: none; border: 1px solid var(--hfc-border); background: transparent; color: var(--hfc-muted); border-radius: 4px; font-size: 11px; padding: 2px 7px; cursor: pointer; line-height: 16px; }',
@@ -60,6 +60,8 @@ function injectCSS() {
 
 /* Theme: follow the LuCI theme, dark or light, read from the page background. */
 function isDark() {
+	var page = document.querySelector('.hft[data-hf-theme]');
+	if (page && page.dataset.hfTheme !== 'auto') return page.dataset.hfTheme === 'dark';
 	var el = document.querySelector('#maincontent') || document.body;
 	var bg = '';
 	while (el && el !== document.documentElement) {
@@ -264,6 +266,8 @@ TimeSeries.prototype.build = function() {
 
 	this.wrap = E('div', { 'class': 'hfc-canvas-wrap', 'style': 'height:' + this.opts.height + 'px' });
 	this.canvas = document.createElement('canvas');
+	this.canvas.setAttribute('role','img');
+	this.canvas.setAttribute('aria-label',this.opts.title);
 	this.canvas.style.height = this.opts.height + 'px';
 	this.wrap.appendChild(this.canvas);
 	this.tip = E('div', { 'class': 'hfc-tip' });
@@ -523,6 +527,11 @@ TimeSeries.prototype.render = function() {
 		ctx.setLineDash([]);
 	}
 
+	ctx.fillStyle = th.accentText;
+	for (var at of this.data.markers || []) {
+		var pixel = this.tToX(at);
+		if (pixel >= p.x && pixel <= p.x + p.w) ctx.fillRect(Math.round(pixel),p.y,1.5,p.h);
+	}
 	// annotations: shaded regions (e.g. a channel down)
 	var regions = this.data.regions || [];
 	for (var r = 0; r < regions.length; r++) {
@@ -715,11 +724,12 @@ TimeSeries.prototype.renderLegend = function(fmt) {
 	if (sig === this._legendSig)
 		return;
 	this._legendSig = sig;
+	var focused = this.legendEl.contains(document.activeElement) ? document.activeElement.dataset.key : null;
 	var body = [];
 	for (var i = 0; i < this.data.series.length; i++) {
 		(function(s) {
 			var st = seriesStats(s.values, self.data.t, self.data.from);
-			var cells = [E('td', {}, E('span', { 'class': 'hfc-legend__name' }, [
+			var cells = [E('td', {}, E('button', { type:'button','data-key':s.key, 'aria-pressed':self.group.hidden[s.key] ? 'false' : 'true', 'class': 'hfc-legend__name',style:'background:none;color:inherit;border:0;text-align:left;white-space:normal;max-width:100%' }, [
 				E('span', { 'class': 'hfc-sw', 'style': 'background:' + s.color }), s.name
 			]))];
 			for (var c = 0; c < cols.length; c++)
@@ -737,6 +747,7 @@ TimeSeries.prototype.renderLegend = function(fmt) {
 	while (this.legendEl.firstChild)
 		this.legendEl.removeChild(this.legendEl.firstChild);
 	this.legendEl.appendChild(E('table', {}, [E('thead', {}, E('tr', {}, head)), E('tbody', {}, body)]));
+	if (focused) Array.from(this.legendEl.querySelectorAll('button')).forEach(function(btn){ if (btn.dataset.key === focused) btn.focus({preventScroll:true}); });
 };
 
 function hexA(hex, alpha) {

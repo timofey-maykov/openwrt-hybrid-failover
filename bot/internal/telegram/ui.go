@@ -211,6 +211,9 @@ func (h CommandHandler) mainScreen(ctx context.Context, userID int64, rt routing
 }
 
 func engineLines(rep diag.Report) []string {
+	if rep.ServiceDisabled {
+		return []string{"⚪ Hybrid Failover выключен в настройках"}
+	}
 	running := rep.EngineRunning || rep.SingboxRunning
 	var lines []string
 	switch {

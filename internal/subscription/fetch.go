@@ -45,9 +45,11 @@ type Source struct {
 	Title      string `json:"title,omitempty"`
 	SupportURL string `json:"support_url,omitempty"`
 	// Expire is the Unix time the panel reports in Subscription-Userinfo, 0 when none.
-	Expire  int64  `json:"expire,omitempty"`
-	Servers int    `json:"servers"`
-	Error   string `json:"error,omitempty"`
+	Used    *uint64 `json:"used,omitempty"`
+	Total   uint64  `json:"total,omitempty"`
+	Expire  int64   `json:"expire,omitempty"`
+	Servers int     `json:"servers"`
+	Error   string  `json:"error,omitempty"`
 }
 
 // Result is what a refresh learned from every configured URL.
@@ -280,7 +282,9 @@ func fetchWithClient(ctx context.Context, client *http.Client, subURL string, he
 	}
 	src.Title = profileTitle(resp.Header.Get("Profile-Title"))
 	src.SupportURL = strings.TrimSpace(resp.Header.Get("Support-Url"))
-	src.Expire = parseExpire(resp.Header.Get("Subscription-Userinfo"))
+	header := resp.Header.Get("Subscription-Userinfo")
+	src.Expire = parseExpire(header)
+	src.Used, src.Total = trafficQuota(header)
 
 	entries, err := parseSubscription(body)
 	if err != nil {
@@ -319,4 +323,26 @@ func parseExpire(h string) int64 {
 		}
 	}
 	return 0
+}
+
+// Preserve an explicit zero but never report unknown traffic as zero.
+func trafficQuota(header string) (*uint64, uint64) {
+	fields := make(map[string]uint64)
+	for _, part := range strings.Split(header, ";") {
+		k, v, ok := strings.Cut(part, "=")
+		if !ok {
+			continue
+		}
+		n, err := strconv.ParseUint(strings.TrimSpace(v), 10, 64)
+		if err == nil {
+			fields[strings.ToLower(strings.TrimSpace(k))] = n
+		}
+	}
+	up, u := fields["upload"]
+	down, d := fields["download"]
+	if !u && !d || up+down < up {
+		return nil, fields["total"]
+	}
+	used := up + down
+	return &used, fields["total"]
 }

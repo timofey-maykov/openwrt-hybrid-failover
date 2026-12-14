@@ -128,6 +128,17 @@ func Names(sec *uci.Section) map[string]string {
 	return out
 }
 
+// URLTestLinks mirrors the URLTest plan, including links left after a VPN mode change.
+func URLTestLinks(sec *uci.Section) []string {
+	if links := sec.GetList("urltest_proxy_links"); len(links) > 0 {
+		return links
+	}
+	// Left over from the VPN mode when the section was switched to
+	// proxy outside LuCI (uci set): use those channels rather than
+	// leaving the section with none.
+	return sec.GetList("failover_proxy_links")
+}
+
 // Links returns the proxy links of a section in order: urltest links of a
 // proxy section, backups of a vpn section.
 func Links(sec *uci.Section) []string {
@@ -143,13 +154,7 @@ func Links(sec *uci.Section) []string {
 	case "proxy":
 		switch sec.Get("proxy_config_type", "url") {
 		case "urltest":
-			if links := sec.GetList("urltest_proxy_links"); len(links) > 0 {
-				return links
-			}
-			// Left over from the VPN mode when the section was switched to
-			// proxy outside LuCI (uci set): use those channels rather than
-			// leaving the section with none.
-			return sec.GetList("failover_proxy_links")
+			return URLTestLinks(sec)
 		case "url":
 			if s := strings.TrimSpace(sec.Get("proxy_string", "")); s != "" {
 				return []string{s}

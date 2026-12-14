@@ -49,12 +49,13 @@ type Binding struct {
 }
 
 type Section struct {
-	Name        string            `json:"name"`
-	LinkSources map[int][]Source  `json:"link_sources,omitempty"` // 1-based, includes alternate transports
-	Type        string            `json:"type"`
-	Channels    []Channel         `json:"channels"`
-	Lists       []List            `json:"lists"`
-	Bindings    []Binding         `json:"bindings"`
-	Suggest     map[string]string `json:"suggest,omitempty"`
-	Warnings    []string          `json:"warnings,omitempty"`
+	ServiceDisabled bool              `json:"service_disabled,omitempty"`
+	Name            string            `json:"name"`
+	LinkSources     map[int][]Source  `json:"link_sources,omitempty"` // 1-based, includes alternate transports
+	Type            string            `json:"type"`
+	Channels        []Channel         `json:"channels"`
+	Lists           []List            `json:"lists"`
+	Bindings        []Binding         `json:"bindings"`
+	Suggest         map[string]string `json:"suggest,omitempty"`
+	Warnings        []string          `json:"warnings,omitempty"`
 }

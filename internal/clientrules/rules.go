@@ -28,7 +28,7 @@ func ListRules(pkg *uci.Package) []Rule {
 		return nil
 	}
 	var rules []Rule
-	for _, name := range pkg.SectionNames("client_rule") {
+	for _, name := range pkg.SectionNamesOrdered("client_rule") {
 		sec := pkg.Section(name)
 		if sec == nil {
 			continue

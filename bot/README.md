@@ -1,10 +1,20 @@
 [English](README.en.md)
 
-# Hybrid Failover Bot
+# Telegram-бот для Hybrid Failover
 
-Telegram-бот для управления Hybrid Failover и самим роутером OpenWrt (состояние, сеть, Wi-Fi, службы, проброс портов, обновления). Он показывает статус и каналы, меняет UCI `hybrid-failover` через pending, применяет изменения, присылает уведомления о переключениях, а ещё следит за роутером: при сбое перезапускает сервис и пишет, если починить не удалось. Статус, проверка каналов, история и apply идут через core RPC (`hybrid-failover rpc`), так что бот работает одинаково на локальном роутере и на удалённом по SSH.
+Если хотите узнать, на какой сервер переключился роутер, не обязательно каждый раз заходить в LuCI. Бот может прислать уведомление. Из меню можно проверить каналы, обновить подписку и изменить правила.
 
-Для каждой установки создаётся свой бот, токен выдаёт [@BotFather](https://t.me/BotFather). В LuCI настройки находятся в **Сервисы → Hybrid Failover → Telegram**. Установка описана в [docs/INSTALL.md](../docs/INSTALL.md), пакеты лежат в [Releases](https://github.com/timofey-maykov/openwrt-hybrid-failover/releases).
+## Как запустить бота
+
+1. [Установите пакет](../docs/INSTALL.md) в режиме `full` или добавьте его через `HF_MODE=bot`, если основной сервис уже стоит.
+2. Создайте бота у [@BotFather](https://t.me/BotFather) командой `/newbot`. Скопируйте токен и откройте **Сервисы → Hybrid Failover → Telegram**.
+3. Введите **Токен бота** и свой числовой Telegram ID в **Администраторы**. У администратора есть доступ к управлению роутером. Для просмотра состояния без права менять настройки есть поле **Только просмотр**.
+4. Если нужны уведомления, включите **Сообщать о переключениях каналов**. Нажмите **Сохранить настройки бота**.
+5. Внизу включите **Запускать бота вместе с роутером** и примените изменения. Откройте личный чат с ботом, отправьте `/menu`, затем `/status`. Сверьте имя роутера и канал с [Обзором](../docs/LUCI.md#обзор).
+
+![Где указать токен, доступ и уведомления. Поля на стенде пустые](../docs/img/luci-telegram.png)
+
+Если вкладки нет, проверьте установку пакета `hybrid-failover-bot` и обновите страницу. Если бот молчит, проверьте `/etc/init.d/hybrid-failover-bot status` и свой ID. Токен, ID и файл настроек в обсуждение не отправляйте.
 
 Бот состоит из одного бинарника `/usr/bin/hybrid-failover-bot` без Python и Node. Кроме стандартной библиотеки Go он использует telegram-bot-api и `x/crypto/ssh`.
 
@@ -114,16 +124,18 @@ Telegram отдаёт обновления одного токена тольк�
 Бот ставится на один хост с сетевым доступом к остальным роутерам. На остальных бот выключен (`uci set hybrid-failover-bot.main.enabled=0`), там нужен только core. Полный пример конфига лежит в [examples/hybrid-failover-bot.multi-router.json](../examples/hybrid-failover-bot.multi-router.json).
 
 ```json
-"routers": [
-  { "id": "home", "name": "Дом", "local": true },
-  {
-    "id": "office",
-    "name": "Офис",
-    "host": "192.168.11.1",
-    "user": "root",
-    "identity_file": "/etc/hybrid-failover-bot/id_office"
-  }
-]
+{
+  "routers": [
+    { "id": "home", "name": "Дом", "local": true },
+    {
+      "id": "office",
+      "name": "Офис",
+      "host": "192.0.2.1",
+      "user": "root",
+      "identity_file": "/etc/hybrid-failover-bot/id_office"
+    }
+  ]
+}
 ```
 
 - `local: true` обозначает роутер, где запущен бот. Команды идут в локальный `hybrid-failover`.
@@ -264,20 +276,9 @@ Telegram отдаёт обновления одного токена тольк�
 
 Команда на роутере по умолчанию ограничена 30 секундами. Долгим операциям бот даёт больше времени. На перезапуск службы уходит до 2 минут, на apply до 3, на проверку каналов до 1, на обновление списков до 5 и на обновление подписок до 3 минут. Ответы длиннее лимита Telegram бот режет на несколько сообщений.
 
-## LuCI
+## Запуск по SSH
 
-Страница **Сервисы → Hybrid Failover → Telegram** находится по адресу `/cgi-bin/luci/admin/services/hybrid-failover/bot`. На ней есть поля конфига бота с теми же ключами, что у `/config_set`. Сохранение пишет их в pending, отдельные кнопки проверяют, применяют и откатывают pending и перезапускают бота. Ниже идут настройки UCI `hybrid-failover-bot`, то есть включение службы и пути к бинарнику, конфигу и логу. Полей `allow_shell_ids`, `watchdog_*`, `routers`, `uci_package` и `main_section` в форме нет, они правятся в JSON.
-
-## Установка
-
-Бот входит в полную установку:
-
-```sh
-wget -O /tmp/install.sh https://raw.githubusercontent.com/timofey-maykov/openwrt-hybrid-failover/main/scripts/install-on-router.sh
-ash /tmp/install.sh
-```
-
-На роутер, где core уже стоит, бота можно добавить командой `HF_MODE=bot ash /tmp/install.sh`. Пакет `hybrid-failover-bot` зависит от `hybrid-failover-core`. Вкладка **Telegram** в LuCI появляется, когда бот установлен. После установки заполните `token` и `admin_ids`, затем включите бота:
+Заполните `token` и `admin_ids` в `/etc/hybrid-failover-bot.json` на роутере с установленным ботом. Для нескольких роутеров список `routers` тоже задаётся в этом файле. Затем включите службу.
 
 ```sh
 uci set hybrid-failover-bot.main.enabled=1

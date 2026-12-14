@@ -9,10 +9,19 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
 )
 
-// Status is what the last refresh learned, kept for the bot and LuCI. URLs in
-// it are masked; it holds no secret.
+// Refresh summarizes an attempt without storing provider details.
+type Refresh struct {
+	At      time.Time `json:"at"`
+	OK      bool      `json:"ok"`
+	Applied int       `json:"applied"`
+}
+
+// Status is what the last refresh learned, kept for the bot and LuCI.
+// URLs are masked.
 type Status struct {
-	UpdatedAt time.Time `json:"updated_at"`
+	History     []Refresh  `json:"history,omitempty"`
+	LastSuccess *time.Time `json:"last_success,omitempty"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 	// OK is true only after the channels have been applied successfully.
 	OK       bool     `json:"ok"`
 	Error    string   `json:"error,omitempty"`
@@ -25,6 +34,18 @@ type Status struct {
 func WriteStatus(st Status) error {
 	if err := os.MkdirAll(filepath.Dir(paths.SubscriptionStatus), 0o755); err != nil {
 		return err
+	}
+	old, _ := ReadStatus()
+	st.History = append([]Refresh{{At: st.UpdatedAt, OK: st.OK, Applied: st.Applied}}, old.History...)
+	if len(st.History) > 10 {
+		st.History = st.History[:10]
+	}
+	st.LastSuccess = old.LastSuccess
+	if old.OK {
+		st.LastSuccess = &old.UpdatedAt
+	}
+	if st.OK {
+		st.LastSuccess = &st.UpdatedAt
 	}
 	raw, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {

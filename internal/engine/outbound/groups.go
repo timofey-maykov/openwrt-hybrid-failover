@@ -33,15 +33,62 @@ func memberDown(ctrl *control.Control, tag string) bool {
 // then what the binding falls back to (the section pool or direct). A dial
 // error on one member moves on to the next.
 type fallbackHandler struct {
-	tag      string
-	members  []string
-	registry *Registry
+	tunnelOnly bool
+	preferred  string
+	tag        string
+	members    []string
+	registry   *Registry
 }
 
 func (f *fallbackHandler) Tag() string  { return f.tag }
 func (f *fallbackHandler) Close() error { return nil }
 
+// tunnelOrder takes one delay snapshot per candidate. Never retry the
+// same pinned member through a selector, or dial a known failed member.
+func (f *fallbackHandler) tunnelOrder(ctrl *control.Control) []string {
+	type candidate struct {
+		tag      string
+		delay    time.Duration
+		unstable bool
+	}
+	var live []candidate
+	for _, tag := range f.members {
+		if tag == plan.DirectTag {
+			continue
+		}
+		var d plan.DelaySample
+		if ctrl != nil {
+			d = ctrl.Delay(tag)
+		}
+		if !d.OK && d.Error != "" {
+			continue
+		}
+		live = append(live, candidate{tag, d.Delay, d.Unstable})
+	}
+	sort.SliceStable(live, func(i, j int) bool {
+		a, b := live[i], live[j]
+		if (a.tag == f.preferred) != (b.tag == f.preferred) {
+			return a.tag == f.preferred
+		}
+		if a.unstable != b.unstable {
+			return !a.unstable
+		}
+		if a.delay == 0 || b.delay == 0 {
+			return a.delay > 0
+		}
+		return a.delay < b.delay
+	})
+	tags := make([]string, len(live))
+	for i, c := range live {
+		tags[i] = c.tag
+	}
+	return tags
+}
+
 func (f *fallbackHandler) order() []string {
+	if f.tunnelOnly {
+		return f.tunnelOrder(f.registry.control())
+	}
 	ctrl := f.registry.control()
 	var live, down []string
 	for _, m := range f.members {
@@ -152,19 +199,23 @@ func classifyTier(delay, best time.Duration, prev int, hasPrev bool) int {
 }
 
 type balanceMember struct {
-	tag   string
-	down  bool
-	delay time.Duration
+	tag      string
+	down     bool
+	unstable bool
+	delay    time.Duration
 }
 
 func (b *balanceHandler) snapshot() []balanceMember {
 	ctrl := b.registry.control()
 	out := make([]balanceMember, 0, len(b.members))
 	for _, m := range b.members {
-		bm := balanceMember{tag: m, down: memberDown(ctrl, m)}
+		bm := balanceMember{tag: m}
 		if ctrl != nil {
-			if d := ctrl.Delay(m); d.OK {
+			d := ctrl.Delay(m)
+			bm.down = !d.OK && d.Error != ""
+			if d.OK {
 				bm.delay = d.Delay
+				bm.unstable = d.Unstable
 			}
 		}
 		out = append(out, bm)
@@ -182,7 +233,7 @@ func (b *balanceHandler) order(address string) []string {
 func (b *balanceHandler) rank(key string, members []balanceMember) []string {
 	var best time.Duration
 	for _, m := range members {
-		if !m.down && m.delay > 0 && (best == 0 || m.delay < best) {
+		if !m.down && !m.unstable && m.delay > 0 && (best == 0 || m.delay < best) {
 			best = m.delay
 		}
 	}
@@ -194,10 +245,14 @@ func (b *balanceHandler) rank(key string, members []balanceMember) []string {
 		tag   string
 		score float64
 	}
-	var picked, slow, down []scored
+	var picked, slow, unstable, down []scored
 	for _, m := range members {
 		if m.down {
 			down = append(down, scored{m.tag, float64(rendezvous(key, m.tag))})
+			continue
+		}
+		if m.unstable {
+			unstable = append(unstable, scored{m.tag, float64(rendezvous(key, m.tag))})
 			continue
 		}
 		prev, ok := b.tiers[m.tag]
@@ -214,7 +269,7 @@ func (b *balanceHandler) rank(key string, members []balanceMember) []string {
 	b.mu.Unlock()
 
 	out := make([]string, 0, len(members))
-	for _, group := range [][]scored{picked, slow, down} {
+	for _, group := range [][]scored{picked, slow, unstable, down} {
 		sort.SliceStable(group, func(i, j int) bool { return group[i].score > group[j].score })
 		for _, s := range group {
 			out = append(out, s.tag)
@@ -363,6 +418,7 @@ func (c *countingHandler) DialTCP(ctx context.Context, network, address string) 
 	if err != nil {
 		return nil, err
 	}
+	notifyDial(ctx, c.Tag())
 	c.ctr.conns.Add(1)
 	c.ctr.active.Add(1)
 	if tc, ok := conn.(*net.TCPConn); ok && !c.countBytes {
@@ -377,6 +433,7 @@ func (c *countingHandler) DialUDP(ctx context.Context, network, address string) 
 	if err != nil {
 		return nil, err
 	}
+	notifyDial(ctx, c.Tag())
 	c.ctr.conns.Add(1)
 	c.ctr.active.Add(1)
 	return &countingPacketConn{PacketConn: pc, ctr: c.ctr}, nil

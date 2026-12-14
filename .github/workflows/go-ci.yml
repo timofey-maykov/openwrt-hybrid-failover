@@ -19,6 +19,7 @@ jobs:
           node tests/luci-i18n.cjs
           node tests/routing-widgets.cjs
           node tests/disabled-section.cjs
+          node tests/luci-functional.cjs
       - name: Test core
         env:
           GOTOOLCHAIN: local

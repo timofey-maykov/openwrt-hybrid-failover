@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/amnezia"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/singbox"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 )
@@ -139,7 +140,7 @@ func bindIfaceForFailoverLink(section string, sec *uci.Section, tag string) stri
 }
 
 func bindIfaceForProxyLink(section string, sec *uci.Section, tag string) string {
-	links := sec.GetList("urltest_proxy_links")
+	links := channels.URLTestLinks(sec)
 	for i, link := range links {
 		if singbox.PeerTag(section, i+1) != tag {
 			continue

@@ -60,7 +60,7 @@ func TestURLTestTiming(t *testing.T) {
 	if r = poll(outbound.URLTestSelection{}); r.URLTestMember != a || !r.ActiveSince.Equal(start) {
 		t.Fatal(r)
 	}
-	second := outbound.URLTestSelection{Member: z, Previous: a, Since: switched, LastSwitch: switched}
+	second := outbound.URLTestSelection{Member: z, Previous: a, Reason: "urltest faster", Since: switched, LastSwitch: switched}
 	b.unavailable = true
 	if r = poll(second); !r.LastSwitchAt.IsZero() || r.URLTestMember != a {
 		t.Fatal(r)
@@ -77,7 +77,7 @@ func TestURLTestTiming(t *testing.T) {
 	}
 	c = &Controller{}
 	c.hydrateStatesOnStart()
-	if r = poll(second); !r.ActiveSince.Equal(switched) || !r.LastSwitchAt.Equal(switched) {
+	if r = poll(second); r.LastSwitchReason != "urltest faster" || !r.ActiveSince.Equal(switched) || !r.LastSwitchAt.Equal(switched) {
 		t.Fatal(r)
 	}
 	// A second switch back to z can happen between controller polls.
@@ -87,7 +87,7 @@ func TestURLTestTiming(t *testing.T) {
 		t.Fatal(r)
 	}
 	history, err := notify.ReadHistory(0)
-	if err != nil || len(history) != 2 || history[0].From != a || history[0].To != z || !history[0].Time.Equal(switched) {
+	if err != nil || len(history) != 2 || history[0].Reason != "urltest faster" || history[0].From != a || history[0].To != z || !history[0].Time.Equal(switched) {
 		t.Fatal(history, err)
 	}
 	// Legacy API returns the member in a separate group lookup.

@@ -10,9 +10,11 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/control"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/outbound"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/listroutes"
 )
 
 type Router struct {
+	observer
 	mu            sync.RWMutex
 	plan          *plan.Plan
 	registry      *outbound.Registry
@@ -31,8 +33,10 @@ type Router struct {
 // route is where a connection goes, and the section whose direct_when_down
 // may take over when that fails.
 type route struct {
-	tag     string
-	section string
+	matched        *compiledRule
+	defaultSection string
+	tag            string
+	section        string
 }
 
 type compiledRule struct {
@@ -118,7 +122,7 @@ func (c *FakeIPCache) NewRouter(p *plan.Plan, reg *outbound.Registry, ctrl *cont
 				cr.sourceNets = append(cr.sourceNets, n)
 			}
 		}
-		cr.catchAll = len(cr.domainSuffix) == 0 && len(cr.subnets) == 0 && len(cr.sourceNets) == 0 && !rule.Reject
+		cr.catchAll = len(cr.domainSuffix) == 0 && len(cr.subnets) == 0 && len(cr.sourceNets) == 0 && len(rule.RuleSetTags) == 0 && !rule.Reject
 		r.rules = append(r.rules, cr)
 	}
 	return r, nil
@@ -138,27 +142,30 @@ func (r *Router) route(meta plan.ConnMeta) (route, error) {
 		return rt, err
 	}
 	if r.sectionDown(rt.section) {
-		return route{tag: plan.DirectTag}, nil
+		rt.tag, rt.section = plan.DirectTag, ""
+		return rt, nil
 	}
 	return rt, nil
 }
 
 func (r *Router) match(meta plan.ConnMeta) (route, error) {
 	domain := meta.Domain
-	if domain == "" && meta.DstIP != "" {
+	// Match the same destination that dialTarget will actually use.
+	if meta.DstIP != "" {
 		if d, ok := r.fakeIP.LookupDomain(meta.DstIP); ok {
 			domain = d
 		}
 	}
 	dstIP := net.ParseIP(meta.DstIP)
 	srcIP := net.ParseIP(meta.SrcIP)
-	for _, cr := range r.rules {
+	for i := range r.rules {
+		cr := r.rules[i]
 		if cr.rule.Network != "" && meta.Network != "" && cr.rule.Network != meta.Network {
 			continue
 		}
 		if cr.rule.Reject {
 			if ruleMatches(cr, domain, dstIP, srcIP) {
-				return route{}, fmt.Errorf("rejected")
+				return route{matched: &r.rules[i]}, fmt.Errorf("rejected")
 			}
 			continue
 		}
@@ -166,7 +173,7 @@ func (r *Router) match(meta plan.ConnMeta) (route, error) {
 			continue
 		}
 		tag, err := r.resolveOutbound(cr.rule.Section, cr.rule.OutboundTag)
-		return route{tag: tag, section: r.directSection(cr.rule)}, err
+		return route{tag: tag, section: r.directSection(cr.rule), matched: &r.rules[i]}, err
 	}
 	// List-based sections: sing-box final=direct. Do not catch-all to VPN/proxy
 	// or Russian sites (Yandex Music, etc.) leak into the tunnel via tproxy.
@@ -182,19 +189,19 @@ func (r *Router) match(meta plan.ConnMeta) (route, error) {
 		if _, ok := r.downDirect[sec.Name]; ok {
 			section = sec.Name
 		}
-		return route{tag: tag, section: section}, err
+		return route{tag: tag, section: section, defaultSection: sec.Name}, err
 	}
 	return route{tag: plan.DirectTag}, nil
 }
 
 // directSection returns the section whose direct_when_down covers rule, or
 // "" when the rule must not go direct: a section without the option, or a
-// list bound with on_down block (the user chose blocked over direct).
+// list bound with on_down block or tunnel (the user chose blocked over direct).
 func (r *Router) directSection(rule plan.RouteRule) string {
 	section := rule.Section
 	if rule.Binding != "" {
 		b, ok := r.bindingSection[rule.Binding]
-		if !ok || b.OnDown == "block" {
+		if !ok || b.OnDown == listroutes.DownBlock || b.OnDown == listroutes.DownTunnel {
 			return ""
 		}
 		section = b.Section
@@ -314,9 +321,10 @@ func (r *Router) Dial(meta plan.ConnMeta) (net.Conn, error) {
 		return nil, err
 	}
 	target := r.dialTarget(meta)
-	c, err := r.registry.DialTCP(context.Background(), rt.tag, "tcp", target)
+	ctx := r.observe(context.Background(), target, "tcp", meta.Domain)
+	c, err := r.registry.DialTCP(ctx, rt.tag, "tcp", target)
 	if err != nil && rt.section != "" {
-		if dc, derr := r.registry.DialTCP(context.Background(), plan.DirectTag, "tcp", target); derr == nil {
+		if dc, derr := r.registry.DialTCP(ctx, plan.DirectTag, "tcp", target); derr == nil {
 			return dc, nil
 		}
 	}
@@ -329,6 +337,7 @@ func (r *Router) DialUDP(ctx context.Context, meta plan.ConnMeta) (net.PacketCon
 		return nil, err
 	}
 	target := r.dialTarget(meta)
+	ctx = r.observe(ctx, target, "udp", meta.Domain)
 	c, err := r.registry.DialUDP(ctx, rt.tag, "udp", target)
 	if err != nil && rt.section != "" && ctx.Err() == nil {
 		if dc, derr := r.registry.DialUDP(ctx, plan.DirectTag, "udp", target); derr == nil {
@@ -387,8 +396,8 @@ func (r *Router) ShouldFakeIP(domain string) bool {
 
 func domainMatches(domain, suffix string) bool {
 	suffix = strings.TrimPrefix(suffix, ".")
-	domain = strings.ToLower(domain)
-	suffix = strings.ToLower(suffix)
+	domain = strings.TrimSuffix(strings.ToLower(domain), ".")
+	suffix = strings.TrimSuffix(strings.ToLower(suffix), ".")
 	return domain == suffix || strings.HasSuffix(domain, "."+suffix)
 }
 

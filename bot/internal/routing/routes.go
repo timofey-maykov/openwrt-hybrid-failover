@@ -79,7 +79,7 @@ func (s Service) SetListRoute(ctx context.Context, section, listKey, channel, on
 	cmds := []string{
 		fmt.Sprintf("uci set %s=list_route", key),
 		fmt.Sprintf("uci set %s.section=%s", key, shellQuote(section)),
-		fmt.Sprintf("uci -q delete %s.lists", key),
+		fmt.Sprintf("(uci -q delete %s.lists || true)", key),
 		fmt.Sprintf("uci add_list %s.lists=%s", key, shellQuote(listKey)),
 		fmt.Sprintf("uci set %s.channel=%s", key, shellQuote(channel)),
 		fmt.Sprintf("uci set %s.on_down=%s", key, shellQuote(listroutes.NormalizeOnDown(onDown))),
@@ -149,6 +149,16 @@ func FormatRoutes(secs []routesreport.Section) string {
 			line := "• " + title + " → " + target
 			if bd, ok := live[l.Key]; ok && l.Channel != listroutes.ChannelAuto {
 				switch {
+				case bd.OnDown == listroutes.DownTunnel:
+					if bd.Missing {
+						line = "• " + title + " → канал удалён"
+					}
+					line += " (только через туннели)"
+					if bd.Via == "block" {
+						line += " доступ закрыт"
+					} else if bd.Via == "pool" {
+						line += " через " + bd.Current
+					}
 				case bd.Missing:
 				case bd.Via == "pool":
 					line += " (канал упал, сейчас через пул)"
@@ -160,6 +170,6 @@ func FormatRoutes(secs []routesreport.Section) string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("Привязать: /route <список> <номер канала|pool|balance|direct|block> [pool|direct|block]\nПример: /route youtube 2")
+	b.WriteString("Привязать: /route <список> <номер канала|pool|balance|direct|block> [pool|tunnel|direct|block]\nПример: /route youtube 2")
 	return b.String()
 }

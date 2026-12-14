@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/amnezia"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/policy"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uri"
@@ -54,7 +55,7 @@ func (b *Builder) configureProxy(section string, sec *uci.Section) error {
 		}
 		return b.addProxyLink(section, link, udpOverTCP)
 	case "urltest":
-		links := sec.GetList("urltest_proxy_links")
+		links := channels.URLTestLinks(sec)
 		if len(links) == 0 {
 			return fmt.Errorf("urltest_proxy_links is not set")
 		}

@@ -82,7 +82,16 @@ return view.extend({
 	_polling: false,
 
 	load: function() {
-		return callStatus().then(dataOf).catch(function() { return {}; });
+		var self = this;
+		self._verified = null;
+		return callStatus().then(dataOf).then(function(s) {
+			if (!s.state || s.state.state !== 'done') return s;
+			return hfui.rpc.status('').then(function(res) {
+				var d = dataOf(res);
+				if (res.ok !== false && d.ok !== false && d.nft_ok != null)
+					self._verified = d;
+			}).catch(function() { self._verified = null; }).then(function() { return s; });
+		}).catch(function() { return {}; });
 	},
 
 	state: function() {
@@ -94,7 +103,7 @@ return view.extend({
 			s: s,
 			chk: chk,
 			st: s.state || { state: 'idle' },
-			available: !!(chk && chk.available && newer !== false),
+			available: !!(chk && !chk.error && chk.available && newer),
 			ahead: !!ahead
 		};
 	},
@@ -154,8 +163,9 @@ return view.extend({
 					cls = st.state === 'failed' ? 'hf-steps--fail' : 'hf-steps--now';
 				return E('li', { 'class': cls }, stepNames[k]);
 			}));
+			var matches = !!st.to && !!x.s.installed && String(st.to).replace(/^v/,'') === String(x.s.installed).replace(/^v/,'');
 			var title = st.state === 'running' ? _('Идёт обновление') :
-				st.state === 'done' ? _('Обновление до %s установлено').format(st.to || '') :
+				st.state === 'done' ? (matches ? _('Обновление до %s установлено').format(st.to) : _('Не удалось подтвердить установку %s').format(st.to || '?')) :
 				_('Обновление не удалось');
 			// Keep package names and errors, but use translated labels for progress.
 			var message = st.message || '';
@@ -164,7 +174,13 @@ return view.extend({
 			else if (st.state === 'running' && st.step !== 'download' && st.step !== 'install')
 				message = stepNames[st.step] || message;
 			panels.push(hfui.panel(title, message, [
+				E('progress', { 'aria-label':_('Этапы установки'), max:STEPS.length-1, value:Math.min(STEPS.length-1,Math.max(0,cur)), style:'width:100%' }),
 				steps,
+				st.state === 'done' ? hfui.kvList([
+					[_('Установлена'), x.s.installed || '?'],
+					[_('Состояние после обновления'), hfui.buildStatusPill(hfui.overallState(this._verified))],
+					[_('Сейчас через'), this._verified && hfui.proxyRunning(this._verified) ? hfui.tagTitle(hfui.activeChannelTag(this._verified),this._verified) : '—']
+				]) : '',
 				(st.log && st.log.length) ? E('details', { 'class': 'hf-details' }, [
 					E('summary', {}, _('Журнал')),
 					E('pre', { 'class': 'hf-result hf-result--info' }, st.log.join('\n'))
@@ -172,7 +188,7 @@ return view.extend({
 			]));
 		}
 
-		if (x.available && chk.notes)
+		if (chk && chk.latest && chk.notes)
 			panels.push(hfui.panel(_('Что нового в %s').format(chk.latest), '', [
 				E('pre', { 'class': 'hf-notes' }, chk.notes)
 			], { wide: true }));
@@ -206,9 +222,11 @@ return view.extend({
 		this._polling = true;
 		var tick = function() {
 			return callStatus().then(dataOf).then(function(s) {
+				var state = s.state && s.state.state;
+				if (!s.installed || ['running', 'done', 'failed'].indexOf(state) < 0)
+					return;
 				self._status = s;
 				self.refresh();
-				var state = s.state && s.state.state;
 				if (state !== 'running') {
 					poll.remove(tick);
 					self._polling = false;
@@ -226,9 +244,14 @@ return view.extend({
 
 	handleCheck: function() {
 		var self = this;
-		return withRpcTimeout(100, function() { return callCheck(); }).then(function() {
+		return withRpcTimeout(100, function() { return callCheck(); }).then(function(res) {
+			var check = dataOf(res);
+			if (!res || (res.ok === false && !check.error) || !(check.latest || check.error))
+				throw new Error(check.output || _('Ошибка'));
 			return callStatus();
 		}).then(dataOf).then(function(s) {
+			if (!s.installed || !s.check)
+				throw new Error(s.output || s.error || _('Ошибка'));
 			self._status = s;
 			self.refresh();
 			var chk = s.check || {};
@@ -246,8 +269,8 @@ return view.extend({
 		if (!confirm(_('Установить Hybrid Failover %s? Службы будут перезапущены, связь с роутером может пропасть на несколько секунд.').format(to)))
 			return Promise.resolve();
 		return callApply().then(dataOf).then(function(r) {
-			if (r && r.started === false) {
-				ui.addNotification(null, E('p', {}, _('Обновление не запущено: %s').format(r.error || '')), 'danger');
+			if (r.started !== true) {
+				ui.addNotification(null, E('p', {}, _('Обновление не запущено: %s').format(r.error || r.output || _('Ошибка'))), 'danger');
 				return;
 			}
 			self._status.state = { state: 'running', step: 'start' };
@@ -281,7 +304,7 @@ return view.extend({
 		var node = E('div', { 'class': 'hf-page hf-mon' }, [
 			E('style', { 'type': 'text/css' }, UPDATE_CSS),
 			this._header,
-			E('div', { 'id': 'hf-update-info' }, this.renderInfo())
+			E('div', { 'id': 'hf-update-info', 'aria-live':'polite' }, this.renderInfo())
 		]);
 		hfui.injectStyles(node);
 		window.setTimeout(function() {

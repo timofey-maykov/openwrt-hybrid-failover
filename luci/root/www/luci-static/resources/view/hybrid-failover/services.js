@@ -48,7 +48,13 @@ var CSS = [
 	'.hfs-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }',
 	'.hfs-chip { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(41,128,185,.14); }',
 	'.hfs-table td, .hfs-table th { vertical-align: middle; }',
+	'.hf-page .hfs-table th:nth-child(2) { white-space:nowrap; }',
+	'.hf-page .hfs-actions + details.hf-sheet { margin-top:12px; }',
+	'.hf-page .hfs-table button.hfs-icon-btn { min-width:32px; min-height:32px; border-radius:6px; font-size:16px; color:var(--hf-ink,inherit); opacity:1 }',
+	'@media (max-width:720px) { .hf-page .hfs-table button.hfs-icon-btn { min-width:44px; min-height:44px } }',
+	'.hf-page .hfs-table button.hfs-icon-btn:hover { background:var(--hf-acc-soft); color:var(--hf-acc) }',
 	'.hfs-table select { min-width: 150px; width: 100%; }',
+	'@media (max-width:720px) { .hf-page .hfs-table.hf-stack tbody td:has(select) { grid-template-columns: minmax(0,1fr); gap: 4px; } }',
 	'.hfs-table tr.hfs-row--changed { background: rgba(240,173,78,.10) !important; }',
 	'.hfs-w { letter-spacing: 1px; font-size: 10px; color: #2980b9; white-space: nowrap; }',
 	'.hfs-w i { opacity: .25; font-style: normal; }',
@@ -62,10 +68,9 @@ var CSS = [
 	'.hfs-icon-btn { appearance: none; border: 0; background: transparent; cursor: pointer; color: inherit; opacity: .6; padding: 0 4px; }',
 	'.hfs-icon-btn:hover { opacity: 1; }',
 	'.hfs-form label { display: block; font-size: 12px; font-weight: 600; margin: 10px 0 4px; }',
-	'.hfs-form input, .hfs-form textarea { width: 100%; box-sizing: border-box; }',
+	'.hfs-form input, .hfs-form textarea, .hfs-form select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }',
 	'.hfs-form textarea { min-height: 110px; font-family: ui-monospace, monospace; font-size: 12px; }',
 	'.hfs-form .hfs-help { font-size: 11px; opacity: .7; margin-top: 3px; }',
-	'.hfs-dirty { font-size: 12px; color: #b8860b; }'
 ].join('\n');
 
 function weightDots(w) {
@@ -95,6 +100,34 @@ function routeSectionName(section, key) {
 	return ('lr_' + section + '_' + key).replace(/[^a-zA-Z0-9_]/g, '_');
 }
 
+function validSubnet(value) {
+	var parts = value.split('/');
+	if (parts.length > 2 || (parts.length === 2 && (!/^\d{1,2}$/.test(parts[1]) || +parts[1] > 32)))
+		return false;
+	var octets = parts[0].split('.');
+	return octets.length === 4 && octets.every(function(o) {
+		return /^(0|[1-9]\d{0,2})$/.test(o) && +o <= 255;
+	});
+}
+
+function listText(name, key) {
+	if (!name) return '';
+	return [uci.get(PKG, name, key + '_text')].concat(uci.get(PKG, name, key) || []).filter(Boolean).join('\n');
+}
+
+function routeChanges(st) {
+	var init = JSON.parse(st.initial);
+	var changes = Object.create(null);
+	Object.keys(Object.assign({}, init.lists, st.lists)).forEach(function(key) {
+		var ch = st.lists[key] || 'auto';
+		var down = ['auto', 'balance', 'direct', 'block'].indexOf(ch) < 0 ? st.onDown[key] || 'pool' : 'pool';
+		if (!st.lists[key] || ch !== (init.lists[key] || 'auto') ||
+			(ch !== 'auto' && down !== (init.onDown[key] || 'pool')))
+			changes[key] = { channel: ch, down: down };
+	});
+	return changes;
+}
+
 return view.extend({
 	handleSave: null,
 	handleReset: null,
@@ -109,26 +142,68 @@ return view.extend({
 	render: function(res) {
 		var self = this;
 		this.report = (hfui.unwrapData(res[1]) || {}).sections || (res[1] && res[1].sections) || [];
-		this.state = {};
+		this.state = Object.create(null);
 		this.root = E('div', { 'class': 'hfs' });
 		hfui.injectStyles(this.root);
 		this.root.appendChild(E('style', { 'type': 'text/css' }, CSS));
 		this.root.classList.add('hf-page');
 		this.root.appendChild(hfui.pageHeader({
 			title: _('Сервисы и каналы'),
-			hint: _('Привяжите списки сервисов к своим каналам, чтобы тяжелый трафик не шел через один туннель. Список без привязки идет через пул секции, как раньше: самый быстрый живой канал. «Делить по каналам» закрепляет каждый сайт за одним из живых каналов: быстрые получают больше сайтов, а канал намного медленнее лучшего новых сайтов не получает. Видео YouTube, Instagram и Telegram делится по серверам, один ролик целиком идет через один канал. Если выбранный канал упал, список временно уходит туда, что указано в колонке «Если канал упал».')
+			hint: _('Выберите канал и действие при его отказе. До применения действуют прежние правила.')
 		}));
+		this.root.appendChild(hfui.routeLookup());
+		hfui.setChannelNames(hfui.channelNamesFrom(res[1]));
+		window.addEventListener('beforeunload',function(ev) {
+			if (self.applying || !self.root.isConnected || !self.pending()) return;
+			ev.preventDefault();
+			ev.returnValue = '';
+		});
+		if (!res[1] || res[1].ok === false || (res[1].data && res[1].data.ok === false)) {
+			this.root.appendChild(hfui.buildErrorBanner(_('не удалось получить статус')));
+			return this.root;
+		}
 		if (!this.report.length) {
 			this.root.appendChild(E('div', { 'class': 'hfs-warn' }, _('Нет секций vpn или proxy с каналами. Добавьте секцию на вкладке «Маршрутизация».')));
 			return this.root;
 		}
+		this.redraws = [];
+		var count = E('span', {role:'status'});
+		var bar = E('div',{'class':'hf-flex hf-sticky',hidden:''},[
+			count,
+			E('button',{type:'button','class':'btn cbi-button',click:function() {
+				Object.values(self.state).forEach(function(st) { Object.assign(st,JSON.parse(st.initial)); });
+				self.redraws.forEach(function(redraw) { redraw(); });
+			}},_('Отмена')),
+			E('button',{type:'button','class':'btn cbi-button cbi-button-apply',
+				click:ui.createHandlerFn(this,'handleSaveApply')},_('Сохранить и применить'))
+		]);
+		this.refreshBar = function() {
+			var n = self.pending();
+			var changed = Object.keys(self.state).filter(function(k) { return Object.keys(routeChanges(self.state[k])).length; });
+			count.textContent = _('Изменений — %d').format(n) + ' · ' + changed.join(', ');
+			bar.hidden = n === 0;
+		};
 		this.report.forEach(function(sec) {
 			sec.channels = sec.channels || [];
 			sec.lists = sec.lists || [];
 			sec.bindings = sec.bindings || [];
 			self.root.appendChild(self.renderSection(sec));
 		});
+		this.root.appendChild(bar);
 		return this.root;
+	},
+
+	pending: function() {
+		var self = this;
+		return Object.keys(this.state).reduce(function(total,k) { return total + Object.keys(routeChanges(self.state[k])).length; },0);
+	},
+
+	commit: function() {
+		var self = this;
+		return uci.save().then(function() {
+			self.applying = true;
+			return ui.changes.apply(true);
+		}).catch(function(err) { self.applying = false; throw err; });
 	},
 
 	channelLabel: function(sec, id) {
@@ -142,13 +217,13 @@ return view.extend({
 	stateFor: function(sec) {
 		if (this.state[sec.name])
 			return this.state[sec.name];
-		var st = { lists: {}, onDown: {} };
+		var st = { lists: Object.create(null), onDown: Object.create(null) };
 		sec.lists.forEach(function(l) {
 			st.lists[l.key] = l.channel || 'auto';
 		});
 		(sec.bindings || []).forEach(function(b) {
 			(b.lists || []).forEach(function(k) {
-				if (st.onDown[k] == null)
+				if (b.channel && b.channel !== 'auto' && st.onDown[k] == null)
 					st.onDown[k] = b.on_down || 'pool';
 			});
 		});
@@ -162,37 +237,63 @@ return view.extend({
 		var st = this.stateFor(sec);
 		var box = E('div', { 'class': 'hfs-sec hf-ent-card' });
 
+		var enabled = uci.get(PKG, sec.name, 'enabled');
+		sec.disabled = sec.service_disabled || (!!enabled && !/^(1|yes|true)$/i.test(enabled));
 		var warns = (sec.warnings || []).map(function(w) {
 			var p = w.split(':');
+			if (p[0] === 'missing_channel' && (sec.bindings || []).some(function(b) { return b.name === p[1] && b.on_down === 'tunnel'; }))
+				return _('Привязка «%s» потеряла основной канал. Разрешены только резервные туннели.').format(p[1]);
 			if (p[0] === 'missing_channel')
 				return _('Привязка «%s» указывает на канал, которого больше нет. Ее списки сейчас идут через пул.').format(p[1]);
 			if (p[0] === 'unknown_list')
-				return _('В привязке «%s» есть список «%s», которого нет в секции.').format(p[1], p[2]);
+				return _('В привязке «%s» есть список «%s», которого нет в секции.').format(p[1], p.slice(2).join(':'));
 			if (p[0] === 'single_channel')
 				return _('В секции один канал: привязки к каналу не разгрузят его. Добавьте ссылки в urltest или резервные каналы.');
 			return w;
 		});
 
-		var dirty = E('span', { 'class': 'hfs-dirty', 'style': 'display:none' }, _('Есть несохраненные изменения'));
 		var table = E('table', { 'class': 'table hf-mon-table hfs-table' });
 		var chansEl = E('div', { 'class': 'hfs-chans' });
 
-		var redraw = function() {
-			self.renderChannels(sec, chansEl);
-			self.renderTable(sec, table, function() {
-				dirty.style.display = JSON.stringify({ lists: st.lists, onDown: st.onDown }) !== JSON.stringify({ lists: JSON.parse(st.initial).lists, onDown: JSON.parse(st.initial).onDown }) ? '' : 'none';
-				self.renderChannels(sec, chansEl);
+		var search = E('input',{type:'search','class':'cbi-input-text','aria-label':_('Поиск сервиса'),placeholder:_('Сервис или домен…')});
+		function filter() {
+			var text = search.value.toLowerCase().trim();
+			var found = 0;
+			Array.from(table.tBodies[0].rows).forEach(function(row,i) {
+				var l = sec.lists[i];
+				if (!l) return;
+				var name = l.kind === 'user_list' ? l.key.slice(5) : sec.name;
+				var domains = l.kind === 'user_list' || l.kind === 'user' ? listText(name,l.kind === 'user' ? 'user_domains' : 'domains') : '';
+				row.hidden = !!text && ![l.key,self.listTitle(l),domains].join(' ').toLowerCase().includes(text);
+				if (!row.hidden) found++;
 			});
-		};
+			empty.hidden = !text || found > 0;
+		}
+		var empty = E('p',{role:'status',hidden:''},_('Сервисы не найдены'));
+		search.addEventListener('input',filter);
+		function refresh() {
+			self.refreshBar();
+			self.renderChannels(sec,chansEl);
+		}
+		function redraw() {
+			self.renderTable(sec,table,refresh);
+			filter();
+			refresh();
+		}
 		redraw();
 
 		box.appendChild(E('div', { 'class': 'hfs-sec__head' }, [
 			E('h3', {}, [_('Секция'), ' ', E('span', { 'class': 'hf-mon-tag' }, sec.name)]),
 			E('span', { 'class': 'hf-mon-chip' }, sec.type)
 		]));
+		if (sec.disabled)
+			box.appendChild(hfui.pill((sec.service_disabled ? _('Hybrid Failover выключен') : _('Секция выключена')), 'plain'));
 		warns.forEach(function(w) { box.appendChild(E('div', { 'class': 'hfs-warn' }, w)); });
-		box.appendChild(chansEl);
+		box.appendChild(E('div',{'class':'hf-flex'},[search]));
+		box.appendChild(E('p', { 'class': 'hint' }, _('Режим «Только через туннели» сначала пробует выбранный канал, затем другие туннели. Без рабочего туннеля доступ к списку закрыт.')));
 		box.appendChild(E('div', { 'class': 'hf-mon-table-wrap' }, table));
+		box.appendChild(empty);
+		this.redraws.push(redraw);
 		box.appendChild(E('div', { 'class': 'hfs-actions' }, [
 			E('button', {
 				'type': 'button',
@@ -205,21 +306,20 @@ return view.extend({
 						return;
 					}
 					Object.keys(sugg).forEach(function(k) {
+						if (st.onDown[k] === 'tunnel') return;
 						st.lists[k] = sugg[k];
 						if (!st.onDown[k])
 							st.onDown[k] = 'pool';
 					});
 					redraw();
-					dirty.style.display = '';
 				}
 			}, _('Распределить автоматически')),
 			E('button', {
 				'type': 'button',
 				'class': 'btn cbi-button',
 				'click': function() {
-					Object.keys(st.lists).forEach(function(k) { st.lists[k] = 'auto'; });
+					Object.keys(st.lists).forEach(function(k) { if (st.onDown[k] !== 'tunnel') st.lists[k] = 'auto'; });
 					redraw();
-					dirty.style.display = '';
 				}
 			}, _('Все через пул')),
 			E('button', {
@@ -227,21 +327,15 @@ return view.extend({
 				'class': 'btn cbi-button cbi-button-add',
 				'click': function() { self.editUserList(sec, null); }
 			}, _('+ Свой список')),
-			E('span', { 'class': 'hfs-spacer' }),
-			dirty,
-			E('button', {
-				'type': 'button',
-				'class': 'btn cbi-button cbi-button-apply',
-				'click': ui.createHandlerFn(this, function() { return self.saveSection(sec); })
-			}, _('Сохранить и применить'))
 		]));
+		box.appendChild(E('details',{'class':'hf-sheet'},[E('summary',{},_('Каналы и нагрузка') + ' · ' + sec.channels.length),chansEl]));
 		return box;
 	},
 
 	renderChannels: function(sec, el) {
 		var self = this;
 		var st = this.stateFor(sec);
-		var total = 0, byCh = {};
+		var total = 0, byCh = Object.create(null);
 		sec.lists.forEach(function(l) {
 			total += l.weight;
 			var ch = st.lists[l.key] || 'auto';
@@ -251,7 +345,7 @@ return view.extend({
 		while (el.firstChild)
 			el.removeChild(el.firstChild);
 		sec.channels.forEach(function(c) {
-			var state = c.up == null ? 'na' : (c.up ? 'up' : 'down');
+			var state = sec.disabled || c.up == null ? 'na' : (c.up ? 'up' : 'down');
 			var mine = byCh[c.id] || { w: 0, lists: [] };
 			var pct = total ? Math.round(mine.w / total * 100) : 0;
 			el.appendChild(E('div', { 'class': 'hfs-chan hfs-chan--' + state }, [
@@ -259,7 +353,7 @@ return view.extend({
 					E('span', { 'class': 'hfs-chan__name' }, hfui.routeLabel(sec, c)),
 					E('button', {
 						'type': 'button',
-						'class': 'hfs-chan__rename', 'title': _('Переименовать канал'),
+						'class': 'hfs-chan__rename', 'aria-label':_('Переименовать канал') + ' ' + hfui.routeLabel(sec,c), 'title': _('Переименовать канал'),
 						'click': function() { self.renameChannel(sec, c); }
 					}, '✎')
 				]),
@@ -272,7 +366,7 @@ return view.extend({
 				]),
 				E('div', { 'class': 'hfs-load' }, [
 					E('div', { 'class': 'hfs-load__bar' }, E('span', { 'style': 'width:' + pct + '%' })),
-					E('div', { 'class': 'hfs-load__txt' }, mine.lists.length ?
+					E('div', { 'class': 'hfs-load__txt' }, sec.disabled ? (sec.service_disabled ? _('Hybrid Failover выключен') : _('Секция выключена')) : mine.lists.length ?
 						_('Закреплено %d%% ожидаемой нагрузки').format(pct) : _('Списки не закреплены, работает в пуле'))
 				]),
 				E('div', { 'class': 'hfs-chips' }, mine.lists.map(function(l) {
@@ -293,6 +387,7 @@ return view.extend({
 	},
 
 	nowText: function(sec, l) {
+		if (sec.disabled) return (sec.service_disabled ? _('Hybrid Failover выключен') : _('Секция выключена'));
 		var b = null;
 		(sec.bindings || []).forEach(function(x) {
 			if ((x.lists || []).indexOf(l.key) >= 0 && !b)
@@ -300,7 +395,13 @@ return view.extend({
 		});
 		if (!b || l.channel === 'auto')
 			return E('span', { 'class': 'hfs-now' }, _('пул секции'));
-		if (b.missing)
+		if (b.on_down === 'tunnel' && b.via === 'block')
+			return E('span', { 'class': 'hfs-now hfs-now--bad' }, _('Нет доступных туннелей'));
+		if (b.on_down === 'tunnel' && b.via === 'pool') {
+			var spare = (sec.channels || []).find(function(c) { return c.tag === b.current; });
+			return E('span', { 'class': 'hfs-now hfs-now--warn' }, _('Резервный туннель %s').format(spare ? this.channelLabel(sec, spare.id) : b.current));
+		}
+		if (b.missing && b.on_down !== 'tunnel')
 			return E('span', { 'class': 'hfs-now hfs-now--warn' }, _('пул: канала нет'));
 		switch (b.via) {
 		case 'channel':
@@ -346,84 +447,114 @@ return view.extend({
 			opts.push(E('option', { 'value': 'block' }, _('Блокировать')));
 			if (cur !== 'auto' && !sec.channels.some(function(c) { return c.id === cur; }) && ['balance', 'direct', 'block'].indexOf(cur) < 0)
 				opts.push(E('option', { 'value': cur }, _('Удаленный канал %s').format(cur)));
-			var sel = E('select', { 'class': 'cbi-input-select' }, opts);
+			var sel = E('select', { 'class': 'cbi-input-select','aria-label':_('Канал') + ' · ' + self.listTitle(l) }, opts);
 			sel.value = cur;
 			var bound = sec.channels.some(function(c) { return c.id === cur; }) || (cur !== 'auto' && ['balance', 'direct', 'block'].indexOf(cur) < 0);
-			var down = E('select', { 'class': 'cbi-input-select', 'disabled': bound ? null : '' }, [
+			var down = E('select', { 'class': 'cbi-input-select', 'aria-label':_('Если канал упал') + ' · ' + self.listTitle(l), 'disabled': bound ? null : '' }, [
 				E('option', { 'value': 'pool' }, _('В пул секции')),
+				E('option', { 'value': 'tunnel' }, _('Только через туннели')),
 				E('option', { 'value': 'direct' }, _('Напрямую')),
 				E('option', { 'value': 'block' }, _('Не пускать'))
 			]);
 			down.value = st.onDown[l.key] || 'pool';
+			var summary = E('td');
+			function preview() {
+				var id = sel.value;
+				var specific = !['auto','balance','block','direct'].includes(id);
+				down.disabled = !specific;
+				var changed = (init.lists[l.key] || 'auto') !== id || (specific && (init.onDown[l.key] || 'pool') !== down.value);
+				summary.parentNode.classList.toggle('hfs-row--changed',changed);
+				summary.replaceChildren(self.nowText(sec,l));
+				if (!changed) return;
+				var direct = id === 'direct' || (specific && down.value === 'direct') ||
+					(id !== 'block' && (!specific || down.value === 'pool') && !/^(0|false|no)$/.test(uci.get(PKG,sec.name,'direct_when_down') || '1'));
+				var name = sel.options[sel.selectedIndex].textContent;
+				summary.appendChild(E('div',{'class':'hf-dim'},'→ ' + name + (specific ? ' · ' + hfui.fallbackText(down.value) : '') +
+					' · ' + _('Прямой выход') + ' — ' + (direct ? _('Разрешён') : _('Запрещён'))));
+			}
 			sel.addEventListener('change', function() {
 				st.lists[l.key] = sel.value;
-				self.renderTable(sec, table, onChange);
+				// A temporary switch to Auto must not weaken the previous fallback.
+				down.value = st.onDown[l.key] || 'pool';
+				preview();
 				onChange();
 			});
 			down.addEventListener('change', function() {
 				st.onDown[l.key] = down.value;
-				self.renderTable(sec, table, onChange);
+				preview();
 				onChange();
 			});
-			var changed = (init.lists[l.key] || 'auto') !== cur || (bound && (init.onDown[l.key] || 'pool') !== down.value);
 			var tools = '';
 			if (l.kind === 'user_list')
 				tools = E('span', {}, [
-					E('button', { 'type': 'button', 'class': 'hfs-icon-btn', 'title': _('Изменить'), 'click': function() { self.editUserList(sec, l); } }, '✎'),
-					E('button', { 'type': 'button', 'class': 'hfs-icon-btn', 'title': _('Удалить'), 'click': function() { self.deleteUserList(sec, l); } }, '✕')
+					E('button', { 'type': 'button', 'class': 'hfs-icon-btn', 'aria-label':_('Изменить') + ' ' + self.listTitle(l), 'title': _('Изменить'), 'click': function() { self.editUserList(sec, l); } }, '✎'),
+					E('button', { 'type': 'button', 'class': 'hfs-icon-btn', 'aria-label':_('Удалить') + ' ' + self.listTitle(l), 'title': _('Удалить'), 'click': function() { self.deleteUserList(sec, l); } }, '✕')
 				]);
-			body.appendChild(E('tr', { 'class': changed ? 'hfs-row--changed' : '' }, [
-				E('td', {}, [E('div', { 'style': 'font-weight:600' }, self.listTitle(l)), E('div', { 'class': 'hfs-kind' }, KIND_LABEL[l.kind] || l.kind)]),
+			body.appendChild(E('tr', {}, [
+				E('td', {}, E('div', {}, [E('div', { 'style': 'font-weight:600' }, self.listTitle(l)), E('div', { 'class': 'hfs-kind' }, KIND_LABEL[l.kind] || l.kind)])),
 				E('td', {}, weightDots(l.weight)),
 				E('td', {}, sel),
 				E('td', {}, down),
-				E('td', {}, changed ? E('span', { 'class': 'hfs-now hfs-now--warn' }, _('после применения')) : self.nowText(sec, l)),
+				summary,
 				E('td', { 'style': 'text-align:right;white-space:nowrap' }, tools)
 			]));
+			preview();
 		});
 		table.appendChild(body);
+		hfui.labelTable(table);
 	},
 
-	/* One list_route per bound list; lists in the pool have none. Sections
-	 * are updated in place: removing and re-adding one name in a single save
-	 * is applied in the wrong order by LuCI. */
+	// Only edit the affected keys. A hand-written route can also contain
+	// lists that are currently absent from the report.
 	writeRoutes: function(sec) {
-		var st = this.stateFor(sec);
-		var want = {};
-		sec.lists.forEach(function(l) {
-			var ch = st.lists[l.key] || 'auto';
-			if (ch !== 'auto')
-				want[routeSectionName(sec.name, l.key)] = { key: l.key, ch: ch, down: st.onDown[l.key] || 'pool' };
-		});
-		var have = {};
+		var changes = routeChanges(this.stateFor(sec));
+		var reserved = Object.create(null);
+		var reuse = Object.create(null);
 		uci.sections(PKG, 'list_route', function(s) {
-			if (s.section !== sec.name)
+			var name = s['.name'];
+			reserved[name] = true;
+			if (s.section !== sec.name || !Array.isArray(s.lists) ||
+				(s.enabled && !/^(1|yes|true)$/i.test(s.enabled)))
 				return;
-			if (want[s['.name']])
-				have[s['.name']] = true;
+			var keep = s.lists.filter(function(k) { return !changes[k.trim()]; });
+			if (keep.length === s.lists.length)
+				return;
+			if (keep.length) {
+				uci.set(PKG, name, 'lists', keep);
+				return;
+			}
+			var key = s.lists[0].trim();
+			if (!reuse[key] && changes[key].channel !== 'auto')
+				reuse[key] = name;
 			else
-				uci.remove(PKG, s['.name']);
+				uci.remove(PKG, name);
 		});
-		Object.keys(want).forEach(function(name) {
-			var w = want[name];
-			if (!have[name])
+		Object.keys(changes).forEach(function(key) {
+			var change = changes[key];
+			if (change.channel === 'auto')
+				return;
+			var name = reuse[key];
+			if (!name) {
+				var base = routeSectionName(sec.name, key), i = 2;
+				name = base;
+				while (reserved[name] || uci.get(PKG, name))
+					name = base + '_' + i++;
+				reserved[name] = true;
 				uci.add(PKG, 'list_route', name);
-			uci.set(PKG, name, 'section', sec.name);
-			uci.set(PKG, name, 'lists', [w.key]);
-			uci.set(PKG, name, 'channel', w.ch);
-			uci.set(PKG, name, 'on_down', w.down);
-			uci.unset(PKG, name, 'enabled');
+				uci.set(PKG, name, 'section', sec.name);
+			}
+			uci.set(PKG, name, 'lists', [key]);
+			uci.set(PKG, name, 'channel', change.channel);
+			uci.set(PKG, name, 'on_down', change.down);
 		});
 	},
 
-	saveSection: function(sec) {
-		this.writeRoutes(sec);
-		return uci.save().then(function() {
-			return ui.changes.apply(true);
-		});
+	confirmPending: function() {
+		return !this.pending() || confirm(_('При сохранении применятся и изменения в таблице сервисов. Продолжить?'));
 	},
 
 	renameChannel: function(sec, c) {
+		if (!this.confirmPending()) return;
 		var input = E('input', { 'class': 'cbi-input-text', 'value': c.name, 'maxlength': 40 });
 		var self = this;
 		hfui.showModal(_('Название канала'), [
@@ -440,24 +571,28 @@ return view.extend({
 			if (v)
 				names.push(c.id + '=' + v);
 			uci.set(PKG, sec.name, 'channel_names', names.length ? names : null);
-			self.writeRoutes(sec);
-			return uci.save().then(function() { return ui.changes.apply(true); });
+			return self.handleSaveApply();
 		});
 	},
 
 	editUserList: function(sec, l) {
+		if (!this.confirmPending()) return;
 		var self = this;
 		var existing = l ? l.key.replace(/^user:/, '') : null;
 		var title = E('input', { 'class': 'cbi-input-text', 'placeholder': _('Например: Работа'), 'value': existing ? (uci.get(PKG, existing, 'title') || '') : '' });
 		var domains = E('textarea', { 'class': 'cbi-input-textarea', 'placeholder': 'jira.example.com\ngitlab.example.com' },
-			existing ? (uci.get(PKG, existing, 'domains_text') || '') : '');
+			listText(existing, 'domains'));
 		var subnets = E('textarea', { 'class': 'cbi-input-textarea', 'placeholder': '10.20.0.0/16\n203.0.113.7' },
-			existing ? (uci.get(PKG, existing, 'subnets_text') || '') : '');
+			listText(existing, 'subnets'));
 		var chOpts = [E('option', { 'value': 'auto' }, _('Пул (самый быстрый)'))].concat(sec.channels.map(function(c) {
 			return E('option', { 'value': c.id }, hfui.routeLabel(sec, c));
-		}), [E('option', { 'value': 'balance' }, _('Делить по каналам')), E('option', { 'value': 'direct' }, _('Напрямую'))]);
+		}), [E('option', { 'value': 'balance' }, _('Делить по каналам')), E('option', { 'value': 'direct' }, _('Напрямую')),
+			E('option', { 'value': 'block' }, _('Блокировать'))]);
+		var current = l ? (this.stateFor(sec).lists[l.key] || 'auto') : 'auto';
+		if (!chOpts.some(function(opt) { return opt.value === current; }))
+			chOpts.push(E('option', { 'value': current }, _('Удаленный канал %s').format(current)));
 		var ch = E('select', { 'class': 'cbi-input-select' }, chOpts);
-		ch.value = l ? (this.stateFor(sec).lists[l.key] || 'auto') : 'auto';
+		ch.value = current;
 
 		hfui.showModal(existing ? _('Изменить список') : _('Свой список'), [
 			E('div', { 'class': 'hfs-form' }, [
@@ -475,7 +610,7 @@ return view.extend({
 				return Promise.reject();
 			}
 			var bad = subnets.value.split(/[\s,;]+/).filter(function(x) {
-				return x && !/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(x);
+				return x && x[0] !== '#' && !validSubnet(x);
 			});
 			if (bad.length) {
 				ui.addNotification(null, E('p', {}, _('Не похоже на IPv4 или CIDR: %s').format(bad.join(', '))), 'warning');
@@ -491,33 +626,39 @@ return view.extend({
 			}
 			uci.set(PKG, name, 'section', sec.name);
 			uci.set(PKG, name, 'title', t);
-			uci.set(PKG, name, 'domains_text', domains.value.trim() || null);
-			uci.set(PKG, name, 'subnets_text', subnets.value.trim() || null);
+			if (domains.value !== listText(name, 'domains')) {
+				uci.unset(PKG, name, 'domains');
+				uci.set(PKG, name, 'domains_text', domains.value.trim() || null);
+			}
+			if (subnets.value !== listText(name, 'subnets')) {
+				uci.unset(PKG, name, 'subnets');
+				uci.set(PKG, name, 'subnets_text', subnets.value.trim() || null);
+			}
 			var key = 'user:' + name;
 			var st = self.stateFor(sec);
 			if (!sec.lists.some(function(x) { return x.key === key; }))
 				sec.lists.push({ key: key, title: t, kind: 'user_list', weight: 2, channel: 'auto' });
 			st.lists[key] = ch.value;
-			self.writeRoutes(sec);
-			return uci.save().then(function() { return ui.changes.apply(true); });
+			return self.handleSaveApply();
 		}, { wide: true });
 	},
 
 	deleteUserList: function(sec, l) {
+		if (!this.confirmPending()) return;
 		var self = this;
 		var name = l.key.replace(/^user:/, '');
 		hfui.showModal(_('Удалить список'), [E('p', {}, _('Удалить список «%s» и его привязку?').format(self.listTitle(l)))], function() {
+			var st = self.stateFor(sec);
 			uci.remove(PKG, name);
 			sec.lists = sec.lists.filter(function(x) { return x.key !== l.key; });
-			delete self.stateFor(sec).lists[l.key];
-			self.writeRoutes(sec);
-			return uci.save().then(function() { return ui.changes.apply(true); });
+			delete st.lists[l.key];
+			return self.handleSaveApply();
 		});
 	},
 
 	handleSaveApply: function() {
 		var self = this;
 		this.report.forEach(function(sec) { self.writeRoutes(sec); });
-		return uci.save().then(function() { return ui.changes.apply(true); });
+		return self.commit();
 	}
 });

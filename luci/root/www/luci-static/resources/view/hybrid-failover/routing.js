@@ -39,56 +39,12 @@ var callSubscriptionRefresh = rpc.declare({
 	method: 'subscription_refresh'
 });
 
-var callSubscriptionStatus = hfui.rpc.subscriptionStatus;
-
-// subscriptionStatusNode renders what the last refresh learned about each
-// subscription: the panel's title, servers, expiry and errors, plus where to
-// renew. With nothing configured it says where a subscription can be obtained.
-function subscriptionStatusNode(st) {
-	if (!st || typeof st !== 'object')
-		return E('span', { 'class': 'hf-muted' }, _('Статус подписок недоступен: обновите core.'));
-	var box = E('div', { 'class': 'hf-subs' });
-	var sources = Array.isArray(st.sources) ? st.sources : [];
-	if (!st.configured) {
-		box.appendChild(E('div', {}, _('Подписок нет.')));
-		if (st.partner_url)
-			box.appendChild(E('div', { 'style': 'margin-top:6px' }, [
-				_('Нет своего сервера?'), ' ',
-				E('a', { 'href': st.partner_url, 'target': '_blank', 'rel': 'noopener' }, _('PulseVPN выдаёт ссылку подписки')),
-				', ', _('роутер читает её как есть.')
-			]));
-		return box;
-	}
-	if (!st.refreshed) {
-		box.appendChild(E('div', {}, _('Ещё не обновлялись: нажмите «Обновить подписки».')));
-		return box;
-	}
-	sources.forEach(function(src, i) {
-		var parts = [];
-		if (src.title) parts.push(src.title);
-		if (src.servers) parts.push(_('серверов: %d').format(src.servers));
-		if (src.expire) {
-			var exp = new Date(src.expire * 1000);
-			var days = Math.floor((exp.getTime() - Date.now()) / 86400000);
-			parts.push(days < 0 ? _('закончилась %s').format(exp.toLocaleDateString()) : _('до %s (%d дн.)').format(exp.toLocaleDateString(), days));
-		}
-		var row = E('div', { 'style': 'margin:4px 0' }, [ E('span', {}, (i + 1) + '. ' + (parts.join(' · ') || src.url)) ]);
-		if (src.support_url)
-			row.appendChild(E('a', { 'href': src.support_url, 'target': '_blank', 'rel': 'noopener', 'style': 'margin-left:8px' }, _('Продлить или спросить')));
-		if (src.error)
-			row.appendChild(E('div', { 'class': 'hf-bad', 'style': 'font-size:12px' }, '⚠ ' + src.error));
-		box.appendChild(row);
-	});
-	if (st.applied || st.excluded)
-		box.appendChild(E('div', {}, _('Добавлено каналов: %d; исключено по словам: %d').format(st.applied || 0, st.excluded || 0)));
-	if (st.error)
-		box.appendChild(E('div', { 'class': 'hf-bad', 'style': 'margin-top:4px' }, _('Последнее обновление не удалось: %s').format(st.error)));
-	else if (st.updated_at)
-		box.appendChild(E('div', { 'class': 'hf-muted', 'style': 'font-size:12px;margin-top:4px' }, _('Обновлено: %s').format(new Date(st.updated_at).toLocaleString())));
-	return box;
-}
 
 var ROUTING_CSS = [
+	'.hf-simple .cbi-tabmenu li:is([data-tab=clash],[data-tab=extra],[data-tab=ext],[data-tab=check],[data-tab=lists]) {display:none!important}',
+	'.hf-rt .cbi-tabmenu{display:flex;flex-wrap:wrap;row-gap:6px}',
+	'.hf-rt .cbi-tabmenu li a{display:inline-flex;align-items:center;min-height:36px}',
+
 	'.hf-chl { width: 100%; }',
 	'.cbi-value:has(.hf-chl) { display: block; }',
 	'.cbi-value:has(.hf-chl) > .cbi-value-title { display: block; width: auto; float: none; text-align: left; margin: 0 0 10px; padding: 0; }',
@@ -217,7 +173,7 @@ var ChannelListWidget = ui.AbstractElement.extend({
 		var self = this;
 		this.listEl = E('div', { 'class': 'hf-chl__list' });
 		this.summaryEl = E('p', { 'class': 'hf-chl__summary' });
-		var addArea = E('textarea', {
+		var addArea = E('textarea', { 'aria-label':_('Каналы'),
 			'class': 'cbi-input-textarea',
 			'rows': 1,
 			'spellcheck': 'false',
@@ -307,7 +263,7 @@ var ChannelListWidget = ui.AbstractElement.extend({
 			meta.push(E('code', {}, addr));
 		facts.forEach(function(f) { meta.push(E('span', {}, f)); });
 
-		var rawArea = E('textarea', { 'class': 'cbi-input-textarea', 'spellcheck': 'false' }, link);
+		var rawArea = E('textarea', { 'aria-label':_('Ссылка'), 'class': 'cbi-input-textarea', 'spellcheck': 'false' }, link);
 
 		var item = E('div', {
 			'class': 'hf-chl__item' + (live && live.selected ? ' hf-chl__item--active' : '') + (this.open[idx] ? ' hf-chl__item--open' : ''),
@@ -629,13 +585,13 @@ return view.extend({
 		var data = status ? hfui.unwrapData(status) : null;
 		var pills = [];
 
-		if (!data) {
+		if (!data || status.ok === false || data.ok === false) {
 			pills.push(hfui.pill(_('Состояние недоступно'), ''));
 		} else {
 			var running = data.engine_running || data.singbox_running;
-			pills.push(hfui.pill(running ? _('Движок работает') : _('Движок остановлен'), running ? 'ok' : 'bad'));
+			pills.push(data.service_disabled ? hfui.buildStatusPill(hfui.overallState(data)) : hfui.pill(running ? _('Движок работает') : _('Движок остановлен'), running ? 'ok' : 'bad'));
 			var tag = hfui.activeChannelTag(data);
-			if (tag) {
+			if (tag && running) {
 				var active = null;
 				(data.channels || []).forEach(function(c) { if (c.name === tag) active = c; });
 				pills.push(hfui.pill(_('Сейчас через: %s').format(hfui.tagTitle(tag, data, names)) +
@@ -677,7 +633,7 @@ return view.extend({
 		return this.map.save(false).then(function() {
 			return callValidateConfig();
 		}).then(function(res) {
-			var ok = res && res.ok !== false;
+			var ok = res && res.ok !== false && !(res.data && res.data.ok === false);
 			self.setStepResult(ok ? _('Сохранённая конфигурация в порядке.') + '\n' + formatStepOutput(res) : formatStepOutput(res), ok);
 			if (!ok)
 				notifyRpcResult(_('Проверка'), res);
@@ -698,12 +654,16 @@ return view.extend({
 		], function() {
 			var from = fromInput.value.trim();
 			var to = toInput.value.trim();
-			if (!from || !to)
-				return;
-			callDuplicateSection(from, to).then(function(res) {
+			if (!from || !to) {
+				(!from ? fromInput : toInput).focus();
+				return Promise.reject();
+			}
+			return callDuplicateSection(from, to).then(function(res) {
 				notifyRpcResult(_('Копирование секции'), res);
-				if (res && res.ok !== false)
+				if (res && res.ok !== false && !(res.data && res.data.ok === false))
 					location.reload();
+				else
+					return Promise.reject();
 			});
 		});
 		return Promise.resolve();
@@ -728,13 +688,14 @@ return view.extend({
 		st = m.section(form.NamedSection, 'settings', 'settings', _('Общие настройки'));
 		st.tab('main', _('Основное'));
 		st.tab('dns', _('DNS'));
-		st.tab('subs', _('Подписки'));
 		st.tab('lists', _('Списки'));
 		st.tab('clash', _('Clash API'));
 		st.tab('extra', _('Дополнительно'));
 
 		o = st.taboption('main', form.Flag, 'enabled', _('Hybrid Failover включён'));
 		o.default = '1';
+		o.rmempty = false;
+		o.description = _('При отключении движок остановится и перехват трафика прекратится для всех секций. Если DNS настроен вручную, смените его до отключения.');
 
 		o = st.taboption('main', form.Flag, 'disable_quic', _('Отключить QUIC'));
 		o.description = _('Приложения перейдут с QUIC на обычный HTTPS. Через туннель так обычно стабильнее.');
@@ -772,74 +733,6 @@ return view.extend({
 		o = st.taboption('dns', form.Value, 'dns_rewrite_ttl', _('Время жизни DNS-ответов, сек'));
 		o.placeholder = '60';
 		o.datatype = 'uinteger';
-
-		o = st.taboption('subs', form.DynamicList, 'subscription_urls', _('Ссылки на подписки'));
-		o.placeholder = 'https://…';
-		o.write = function(sectionid, value) {
-			var urls = L.toArray(value).map(function(v) { return String(v).trim(); }).filter(function(v, i, all) { return v && all.indexOf(v) === i; });
-			if (urls.length)
-				uci.set('hybrid-failover', sectionid, 'subscription_urls', urls);
-			else
-				uci.unset('hybrid-failover', sectionid, 'subscription_urls');
-		};
-		o.validate = function(sectionid, value) {
-			var valid = L.toArray(value).every(function(v) {
-				v = String(v).trim();
-				if (!v) return true;
-				try {
-					var url = new URL(v);
-					return (url.protocol === 'http:' || url.protocol === 'https:') && !!url.hostname;
-				} catch (e) { return false; }
-			});
-			return valid || _('Укажите полный адрес подписки с http:// или https://');
-		};
-		o.description = _('Каналы из подписки добавляются в основную секцию. Для VPN включите резервные каналы. Для работы только через подписку выберите «Через прокси-каналы» и «Несколько ссылок, работает самая быстрая».');
-
-		o = st.taboption('subs', form.DynamicList, 'subscription_exclude_keywords', _('Исключить серверы по словам'));
-		o.placeholder = _('Например: Россия');
-		o.description = _('Сервер не добавляется, если его название содержит хотя бы одно из этих слов или фраз. Регистр не учитывается. Фильтр применяется при обновлении подписки; каналы, добавленные вручную, остаются. Если исключены все серверы, текущие каналы сохраняются и появляется ошибка.');
-		o.rmempty = true;
-
-        [
-            ['subscription_user_agent', _('Клиент подписки (User-Agent)'), _('Автоматический подбор')],
-            ['subscription_hwid', _('ID устройства (HWID)'), _('Автоматически, постоянный ID роутера')],
-            ['subscription_device_os', _('Операционная система клиента'), 'OpenWrt Linux'],
-            ['subscription_os_version', _('Версия ОС клиента'), _('Версия ядра роутера')],
-            ['subscription_device_model', _('Модель устройства клиента'), _('Модель роутера')]
-        ].forEach(function(field) {
-            var option = st.taboption('subs', form.Value, field[0], field[1]);
-            option.placeholder = field[2];
-            option.rmempty = true;
-            option.password = field[0] === 'subscription_hwid';
-            option.validate = function(sectionid, value) {
-                return !/[\r\n\x00]/.test(String(value || '')) || _('Значение должно занимать одну строку');
-            };
-            if (field[0] === 'subscription_user_agent')
-                option.description = _('Для всех ссылок подписок. Свой User-Agent отключает автоматический подбор.');
-            if (field[0] === 'subscription_hwid')
-                option.description = _('Если подписка привязана к приложению, укажите его ID и параметры клиента. Пустые поля заполняются данными роутера.');
-        });
-
-		o = st.taboption('subs', form.DummyValue, '_sub_status', _('Состояние подписок'));
-		o.renderWidget = function() {
-			var node = E('div', {}, _('Загрузка…'));
-			L.resolveDefault(callSubscriptionStatus(), null).then(function(res) {
-				// rpcd parses core's JSON into data; an old core answers with an error.
-				var st = res && res.ok && res.data && typeof res.data === 'object' ? res.data : null;
-				dom.content(node, subscriptionStatusNode(st));
-			});
-			return node;
-		};
-
-		o = st.taboption('subs', form.ListValue, 'subscription_update_interval', _('Обновлять подписки'));
-		o.value('off', _('вручную'));
-		o.value('1h', _('раз в час'));
-		o.value('3h', _('каждые 3 часа'));
-		o.value('6h', _('каждые 6 часов'));
-		o.value('12h', _('каждые 12 часов'));
-		o.value('1d', _('раз в сутки'));
-		o.default = 'off';
-		o.description = _('Заменяются только каналы из подписки. Добавленные вручную остаются.');
 
 		o = st.taboption('lists', form.Value, 'update_interval', _('Как часто обновлять списки сервисов'));
 		o.placeholder = '1d';
@@ -894,7 +787,7 @@ return view.extend({
 
 		o = st.taboption('extra', form.Value, 'delay_history_points', _('Точек на графике задержек'));
 		o.placeholder = '50';
-		o.datatype = 'uinteger';
+		o.datatype = 'range(10,200)';
 
 		o = st.taboption('extra', form.Value, 'cache_path', _('Файл кэша'));
 		o.placeholder = '/etc/sing-box/cache.db';
@@ -1103,7 +996,36 @@ return view.extend({
 		var style = E('style', { 'type': 'text/css' }, ROUTING_CSS);
 
 		return m.render().then(function(mapEl) {
+			hfui.guardForm(m,mapEl);
 			var root = E('div', { 'class': 'hf-page hf-rt' }, [ style, header, mapEl ]);
+			var mode = E('select',{'class':'cbi-input-select','aria-label':_('Режим настроек')},[
+				E('option',{value:'simple'},_('Простой режим')),E('option',{value:'advanced'},_('Расширенный режим'))
+			]);
+			mode.value = hfui.preference('routing.mode') === 'advanced' ? 'advanced' : 'simple';
+			header.querySelector('.hf-head__actions').prepend(mode);
+			function updateTabs(restore) {
+				var simple = mode.value === 'simple';
+				root.classList.toggle('hf-simple',simple);
+				root.querySelectorAll('.cbi-tabmenu').forEach(function(menu,i) {
+					var container = menu.nextElementSibling;
+					var id = 'routing.tab.' + (container && container.id || i);
+					var selected = menu.querySelector('.cbi-tab');
+					var desired = restore && hfui.preference(id);
+					var tab = Array.from(menu.children).find(function(t) { return t.dataset.tab === desired; }) || selected;
+					if (!tab) return;
+					if (simple && ['extra','ext','clash','check','lists'].includes(tab.dataset.tab)) tab = menu.firstElementChild;
+					if (tab !== selected) tab.querySelector('a').click();
+					menu.onclick = function(ev) {
+						var item = ev.target.closest('li[data-tab]');
+						if (item) hfui.preference(id,item.dataset.tab);
+					};
+				});
+			}
+			mode.addEventListener('change',function() {
+				hfui.preference('routing.mode',mode.value);
+				updateTabs(true);
+			});
+			requestAnimationFrame(function(){updateTabs(true);});
 			hfui.injectStyles(root);
 			return root;
 		});
@@ -1118,7 +1040,7 @@ return view.extend({
 		if (!this.map)
 			return Promise.resolve();
 		return this.map.save().then(function() {
-			return L.resolveDefault(uci.changes(), {});
+			return uci.changes();
 		}).then(function(changes) {
 			var n = 0;
 			for (var cfg in changes)
@@ -1129,12 +1051,12 @@ return view.extend({
 			}
 			self.setStepResult(_('Изменений нет. Проверяю и применяю сохранённую конфигурацию…'), true);
 			return callValidateConfig().then(function(vres) {
-				if (!vres || vres.ok === false) {
+				if (!vres || vres.ok === false || (vres.data && vres.data.ok === false)) {
 					self.setStepResult(_('Сохранённая конфигурация с ошибкой, ничего не применено.') + '\n' + formatStepOutput(vres), false);
 					return null;
 				}
 				return callApplyConfig().then(function(res) {
-					var good = res && res.ok !== false;
+					var good = res && res.ok !== false && !(res.data && res.data.ok === false);
 					self.setStepResult((good ? _('Применено.') : _('Не удалось применить.')) + '\n' + formatStepOutput(res), good);
 					return res;
 				});

@@ -28,7 +28,7 @@ func recoverStaleTunnels(uciPath string, hooks *tunnelRecoverHooks) bool {
 		uciPath = paths.UCIConfig
 	}
 	pkg, err := uci.Load(uciPath)
-	if err != nil {
+	if err != nil || !pkg.ServiceEnabled() {
 		return false
 	}
 

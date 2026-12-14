@@ -29,6 +29,9 @@ func runRPCListRoutes() int {
 // buildRoutesReport assembles the report from UCI, the engine snapshot and the channel metrics.
 func buildRoutesReport(pkg *uci.Package, snap engine.RuntimeSnapshot, metrics chanmetrics.File) []routesreport.Section {
 	var out []routesreport.Section
+	if !pkg.ServiceEnabled() {
+		snap, metrics = engine.RuntimeSnapshot{}, chanmetrics.File{}
+	}
 	for _, name := range pkg.SectionNamesOrdered("section") {
 		sec := pkg.Section(name)
 		if sec == nil {
@@ -39,7 +42,7 @@ func buildRoutesReport(pkg *uci.Package, snap engine.RuntimeSnapshot, metrics ch
 			continue
 		}
 		rs := routesreport.Section{
-			Name: name, Type: typ,
+			Name: name, Type: typ, ServiceDisabled: !pkg.ServiceEnabled(),
 			Channels: []routesreport.Channel{},
 			Lists:    []routesreport.List{},
 			Bindings: []routesreport.Binding{},

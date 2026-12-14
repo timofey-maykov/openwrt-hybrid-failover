@@ -10,35 +10,22 @@ Curfew состоит из двух пакетов: `curfew` (скрипты, in
 
 ## Установка
 
-`install-on-router.sh` не ставит curfew ни в одном режиме `HF_MODE` (`full`, `core`, `bot`). Пакеты нужно поставить вручную.
+Curfew ставится отдельно. Если хотите только направлять сайты через туннели, этот пакет можно пропустить.
 
-Оба пакета общие для всех архитектур (`all`). Их можно скачать со страницы [релизов на GitHub](https://github.com/timofey-maykov/openwrt-hybrid-failover/releases). Имена файлов для версии 1.7.74:
-
-| Пакет | OpenWrt 24.x (opkg) | OpenWrt 25.12+ (apk) |
-|-------|---------------------|----------------------|
-| `curfew` | `curfew_1.7.74-1_all.ipk` | `curfew-1.7.74-r1.apk` |
-| `luci-app-curfew` | `luci-app-curfew_1.7.74-1_all.ipk` | `luci-app-curfew-1.7.74-r1.apk` |
+Скачайте `curfew` и `luci-app-curfew` из [одного релиза](https://github.com/timofey-maykov/openwrt-hybrid-failover/releases). Оба пакета подходят для всех архитектур. Перенесите их на роутер в пустой каталог `/tmp/hf-curfew`. Для OpenWrt 24.x нужны файлы `.ipk`, для 25.12 и новее `.apk`.
 
 ### OpenWrt 24.x (opkg)
 
 ```sh
-cd /tmp
-wget https://github.com/timofey-maykov/openwrt-hybrid-failover/releases/download/v1.7.74/curfew_1.7.74-1_all.ipk
-wget https://github.com/timofey-maykov/openwrt-hybrid-failover/releases/download/v1.7.74/luci-app-curfew_1.7.74-1_all.ipk
-opkg update
-opkg install /tmp/curfew_1.7.74-1_all.ipk
-opkg install /tmp/luci-app-curfew_1.7.74-1_all.ipk
+opkg update &&
+  opkg install /tmp/hf-curfew/curfew_*.ipk /tmp/hf-curfew/luci-app-curfew_*.ipk
 ```
 
 ### OpenWrt 25.12+ (apk)
 
 ```sh
-cd /tmp
-wget https://github.com/timofey-maykov/openwrt-hybrid-failover/releases/download/v1.7.74/curfew-1.7.74-r1.apk
-wget https://github.com/timofey-maykov/openwrt-hybrid-failover/releases/download/v1.7.74/luci-app-curfew-1.7.74-r1.apk
-apk update
-apk add --allow-untrusted /tmp/curfew-1.7.74-r1.apk
-apk add --allow-untrusted /tmp/luci-app-curfew-1.7.74-r1.apk
+apk update &&
+  apk add --allow-untrusted /tmp/hf-curfew/curfew-*.apk /tmp/hf-curfew/luci-app-curfew-*.apk
 ```
 
 Пакеты не подписаны ключом OpenWrt, поэтому нужен `--allow-untrusted`.
@@ -158,7 +145,7 @@ config curfew
 
 config device
 	option name 'iPhone'
-	option ip '192.168.1.123'
+	option ip '192.0.2.50'
 	option rate_limit '64kbit'
 ```
 

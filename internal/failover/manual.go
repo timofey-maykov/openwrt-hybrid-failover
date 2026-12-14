@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/clash"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/policy"
@@ -17,9 +18,15 @@ func SelectorMembers(pkg *uci.Package, section string) ([]string, error) {
 	if pkg == nil {
 		return nil, fmt.Errorf("uci package required")
 	}
+	if !pkg.ServiceEnabled() {
+		return nil, fmt.Errorf("hybrid-failover is disabled")
+	}
 	sec := pkg.Section(section)
 	if sec == nil {
 		return nil, fmt.Errorf("section %q not found", section)
+	}
+	if !sec.GetBool("enabled", true) {
+		return nil, fmt.Errorf("section %q is disabled", section)
 	}
 	conn := sec.Get("connection_type", "")
 	switch conn {
@@ -44,7 +51,7 @@ func SelectorMembers(pkg *uci.Package, section string) ([]string, error) {
 		if sec.Get("proxy_config_type", "") != "urltest" {
 			return nil, fmt.Errorf("section %q is not urltest proxy", section)
 		}
-		links := sec.GetList("urltest_proxy_links")
+		links := channels.URLTestLinks(sec)
 		members := []string{singbox.URLTestTag(section)}
 		for i := range links {
 			members = append(members, singbox.PeerTag(section, i+1))
@@ -103,6 +110,7 @@ func NoteManualSwitch(section, outbound string) error {
 		states[i].Mode = mode
 		states[i].FailStreak = 0
 		states[i].RecoverStreak = 0
+		states[i].LastSwitchReason = "manual"
 		states[i].LastSwitchAt = now
 		states[i].ActiveSince = now
 		states[i].LastSwitch = now
@@ -112,15 +120,16 @@ func NoteManualSwitch(section, outbound string) error {
 	}
 	if !found {
 		states = append(states, SectionRuntime{
-			Section:       section,
-			Policy:        pol,
-			Mode:          mode,
-			Active:        outbound,
-			FailStreak:    0,
-			RecoverStreak: 0,
-			LastSwitchAt:  now,
-			ActiveSince:   now,
-			LastSwitch:    now,
+			Section:          section,
+			Policy:           pol,
+			Mode:             mode,
+			Active:           outbound,
+			FailStreak:       0,
+			RecoverStreak:    0,
+			LastSwitchReason: "manual",
+			LastSwitchAt:     now,
+			ActiveSince:      now,
+			LastSwitch:       now,
 		})
 	}
 	return writeRuntimeState(states)
@@ -146,6 +155,7 @@ func (c *Controller) syncStatesFromDisk() {
 				st.lastActive = rt.Active
 				st.lastMember = runtimeMember(rt)
 			}
+			st.lastSwitchReason = rt.LastSwitchReason
 			st.lastSwitchAt = rt.LastSwitchAt
 			if !rt.ActiveSince.IsZero() {
 				st.activeSince = rt.ActiveSince
@@ -171,6 +181,7 @@ func (c *Controller) hydrateStatesOnStart() {
 			st.lastMember = runtimeMember(rt)
 		}
 		if !rt.LastSwitchAt.IsZero() {
+			st.lastSwitchReason = rt.LastSwitchReason
 			st.lastSwitchAt = rt.LastSwitchAt
 		}
 		if !rt.ActiveSince.IsZero() {

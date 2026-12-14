@@ -102,3 +102,25 @@ config section 'main'
 		t.Fatalf("failover policy: %+v", r.Failover)
 	}
 }
+
+func TestHealthDoesNotSelectFastestProbe(t *testing.T) {
+	const group = "main-urltest-out"
+	r := Report{
+		ActiveOutbound: group, Failover: &FailoverInfo{Section: "main", URLTestNow: "main-25-out"},
+		Controller: []ControllerSection{{Section: "extra", Active: "extra-1-out"}, {Section: "main", Active: group, URLTestMember: "main-9-out"}},
+		Channels: []ChannelStatus{
+			{Name: group, Type: "urltest"},
+			{Name: "main-9-out", DelayMs: 120, Available: true, Probed: true},
+			{Name: "main-25-out", DelayMs: 85, Available: true, Selected: true, Probed: true},
+		},
+	}
+	got := WithNativeSelection(r, "main")
+	if !got.Channels[1].Selected || got.Channels[2].Selected || got.Failover.URLTestNow != "main-9-out" || got.Channels[0].DelayMs != 120 || !got.Channels[0].Available {
+		t.Fatalf("health changed selection: %+v", got)
+	}
+	got.Controller[1].Active = "main-25-out"
+	got = WithNativeSelection(got, "main")
+	if got.Channels[1].Selected || !got.Channels[2].Selected || got.Channels[0].Selected || got.Failover.SelectorNow != "main-25-out" {
+		t.Fatalf("lost pinned channel: %+v", got)
+	}
+}

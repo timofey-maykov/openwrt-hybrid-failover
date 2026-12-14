@@ -109,6 +109,11 @@ func (p *Package) Section(name string) *Section {
 	return p.Sections[name]
 }
 
+// ServiceEnabled reads the global switch. Older installations omit it.
+func (p *Package) ServiceEnabled() bool {
+	return p.Section("settings").GetBool("enabled", true)
+}
+
 func (s *Section) Get(key, def string) string {
 	if s == nil {
 		return def

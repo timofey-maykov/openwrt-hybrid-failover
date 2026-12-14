@@ -11,7 +11,7 @@
 //		list lists 'youtube'
 //		list lists 'user:work'
 //		option channel 'a1b2c3d4'   # channel id, auto, balance, direct, block
-//		option on_down 'pool'       # pool, direct, block
+//		option on_down 'pool'       # pool, tunnel, direct, block
 //
 // A list that no binding names stays with its section as before: the
 // section's selector (urltest pool) carries it.
@@ -36,6 +36,7 @@ const (
 // on_down values: what a list bound to one channel does when that channel is down.
 const (
 	DownPool   = "pool"
+	DownTunnel = "tunnel" // try other channels, never use the WAN fallback
 	DownDirect = "direct"
 	DownBlock  = "block"
 )
@@ -136,6 +137,8 @@ func Routes(pkg *uci.Package, section string) []Route {
 // NormalizeOnDown maps unknown values to the default, pool.
 func NormalizeOnDown(v string) string {
 	switch strings.TrimSpace(v) {
+	case DownTunnel:
+		return DownTunnel
 	case DownDirect:
 		return DownDirect
 	case DownBlock:
@@ -233,8 +236,8 @@ func Validate(pkg *uci.Package) []error {
 		if sec := s.Get("section", ""); !sections[sec] {
 			errs = append(errs, fmt.Errorf("list_route %s: секция %q не найдена", name, sec))
 		}
-		if v := strings.TrimSpace(s.Get("on_down", DownPool)); v != DownPool && v != DownDirect && v != DownBlock {
-			errs = append(errs, fmt.Errorf("list_route %s: on_down %q, ожидается pool, direct или block", name, v))
+		if v := strings.TrimSpace(s.Get("on_down", DownPool)); v != DownPool && v != DownTunnel && v != DownDirect && v != DownBlock {
+			errs = append(errs, fmt.Errorf("list_route %s: on_down %q, ожидается pool, tunnel, direct или block", name, v))
 		}
 	}
 	return errs

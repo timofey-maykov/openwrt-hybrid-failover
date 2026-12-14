@@ -15,9 +15,9 @@ func BuildDryRunHints(states []SectionRuntime) []DryRunHint {
 		if st.Policy == string(policy.Fastest) {
 			h := DryRunHint{Section: st.Section}
 			if st.Active != "" {
-				h.Suggestion = "fastest: urltest inside sing-box picks member; controller passive (active: " + st.Active + ")"
+				h.Suggestion = "fastest: URLTest selects the channel (active: " + st.Active + ")"
 			} else {
-				h.Suggestion = "fastest: urltest inside sing-box picks member; controller passive"
+				h.Suggestion = "fastest: URLTest selects the channel"
 			}
 			hints = append(hints, h)
 			continue

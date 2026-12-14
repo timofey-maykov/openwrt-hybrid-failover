@@ -2,6 +2,8 @@
 
 # Пакеты OpenWrt
 
+Если нужно просто поставить сервис, начните с [установки на роутер](../docs/INSTALL.md). Здесь разберём, как собрать пакеты из своих исходников и где искать результат.
+
 Пакеты собираются на ПК или в CI без OpenWrt SDK. Нужны Go и tar, для `.apk` ещё apk-tools 3.x или Docker.
 
 ```sh
@@ -39,8 +41,8 @@ chmod +x scripts/build-packages.sh scripts/lib/*.sh
 
 | opkg (24.x) | apk (25.12+) |
 |-------------|--------------|
-| `hybrid-failover-core_1.7.74-1_aarch64_cortex-a53.ipk` | `hybrid-failover-core-1.7.74-r1_aarch64_cortex-a53.apk` |
-| `luci-app-hybrid-failover_1.7.74-1_all.ipk` | `luci-app-hybrid-failover-1.7.74-r1.apk` |
+| `hybrid-failover-core_X.Y.Z-1_aarch64_cortex-a53.ipk` | `hybrid-failover-core-X.Y.Z-r1_aarch64_cortex-a53.apk` |
+| `luci-app-hybrid-failover_X.Y.Z-1_all.ipk` | `luci-app-hybrid-failover-X.Y.Z-r1.apk` |
 
 Версия в apk следует [схеме OpenWrt](https://git.openwrt.org/?p=openwrt/openwrt.git;a=commit;h=e8725a932e16eaf6ec51add8c084d959cbe32ff2), ревизия пишется как `-rN`. У пакетов без архитектуры (`all` в ipk, `noarch` в apk) суффикса архитектуры в имени apk нет.
 
@@ -66,3 +68,14 @@ chmod +x scripts/build-packages.sh scripts/lib/*.sh
 ## OpenWrt SDK
 
 Makefile в `hybrid-failover-core/`, `hybrid-failover-bot/` и `luci-app-hybrid-failover-bot/` оставлены для сборки в дереве OpenWrt, но они отстают от `build-packages.sh`. Версия в них зашита как `1.0.0`, Makefile core ставит только бинарник, init-скрипт и hotplug, в Makefile бота нет зависимости от `hybrid-failover-core`, а `luci-app-hybrid-failover-bot` описывает старую отдельную страницу бота, которой нет в релизах. Бинарники в любом случае собираются снаружи. Сначала выполните `scripts/build-packages.sh`, затем положите бота в `packages/hybrid-failover-bot/binaries/<ARCH>/`. Makefile core читает бинарник из `dist/binaries/<ARCH>/`.
+
+## Структура репозитория
+
+| Что ищете | Где лежит |
+| --- | --- |
+| Команды и движок маршрутизации | [core](../core/) и [internal](../internal/) |
+| Веб-интерфейс и бот | [luci](../luci/README.md) и [bot](../bot/README.md) |
+| Шаблон настроек и запуск на роутере | [openwrt](../openwrt/) |
+| Ограничение скорости по расписанию | [curfew](../curfew/) и [luci-curfew](../luci-curfew/) |
+| Сборка и публикация | [scripts](../scripts/), [packages](./), [packaging](../packaging/) и [workflow релиза](../.github/workflows/release.yml) |
+| Примеры и инструкции | [examples](../examples/) и [docs](../docs/HOWTO.md) |

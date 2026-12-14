@@ -2,9 +2,13 @@
 
 # LuCI (`luci-app-hybrid-failover`)
 
-The Hybrid Failover web interface for OpenWrt.
+For router setup see the [walkthrough](../docs/en/HOWTO.md) or [LuCI reference](../docs/en/LUCI.md). This page covers source files, data flow and testing.
 
-**User guide (tabs, buttons, when changes take effect):** [docs/en/LUCI.md](../docs/en/LUCI.md)
+## Refresh the screenshots
+
+Use a separate test instance. The [guide example](../docs/en/HOWTO.md#lists) uses channels North and West, custom lists Video and Music and a TV-Demo client. Use `.example` domains. Keep real tokens, IDs and subscriptions off the test instance.
+
+Capture the relevant panel. Russian PNG files go in `docs/img` and English files with matching names in `docs/en/img`. Review both chart themes, channel labels, tooltips and addresses before publishing.
 
 ---
 
@@ -17,6 +21,7 @@ The Hybrid Failover web interface for OpenWrt.
 | `/dashboard` | `dashboard.js` |
 | `/routing` | `routing.js` |
 | `/services` | `services.js` |
+| `/subscriptions` | `subscriptions.js` |
 | `/tunnels` | `tunnels.js` |
 | `/diagnostics` | `diagnostics.js` |
 | `/clients` | `clients.js` |
@@ -70,8 +75,9 @@ The reply is `{ ok, data }` when the core printed JSON, otherwise `{ ok, output 
 
 | ubus | Arguments | Core command | Called by |
 |------|-----------|--------------|-----------|
-| `status` | | `rpc Status` | Overview, Routing, Clients |
-| `health` | | `rpc Health` | Overview ("Check channels now"), 60 s timeout |
+| `status` | section (optional) | `rpc Status [section]` | Overview, Routing, Clients |
+| `explain_route` | domain, mode | `rpc ExplainRoute <domain> [watch]` | Overview, Services, Diagnostics |
+| `health` | section (optional) | `rpc Health [section]` | Overview ("Check channels now"), 60 s timeout |
 | `history` | | `rpc History` | Overview |
 | `export_history` | | `rpc ExportHistory` | Overview ("Export history") |
 | `delay_history` | | `rpc DelayHistory` | Overview |
@@ -86,8 +92,8 @@ The reply is `{ ok, data }` when the core printed JSON, otherwise `{ ok, output 
 | `apply` | | `hybrid-failover apply` | Routing (when the form has no changes) |
 | `reload` | | `hybrid-failover reload` | Not called by the pages |
 | `list_update` | | `rpc ListUpdate` | Routing |
-| `subscription_refresh` | | `rpc SubscriptionRefresh` | Routing |
-| `subscription_status` | | `rpc SubscriptionStatus` | Routing (Subscriptions tab) |
+| `subscription_refresh` | | `rpc SubscriptionRefresh` | Subscriptions |
+| `subscription_status` | | `rpc SubscriptionStatus` | Subscriptions |
 | `duplicate_section` | `from`, `to` | `rpc DuplicateSection <from> <to>` | Routing ("Copy section…") |
 | `list_clients` | | `rpc ListClients` | Clients |
 | `dhcp_leases` | | No core call, see below | Clients |

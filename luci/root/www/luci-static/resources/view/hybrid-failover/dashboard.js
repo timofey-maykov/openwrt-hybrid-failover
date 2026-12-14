@@ -25,8 +25,10 @@ function subscriptionWarnings(status, now) {
 function exportHistoryFile() {
 	return hfui.rpc.exportHistory().then(function(res) {
 		var data = hfui.unwrapData(res);
-		if (data == null)
-			data = res;
+		if (!res || res.ok === false || (data && data.ok === false))
+			throw new Error((data && data.error) || (res && res.output) || _('Ошибка'));
+		if (!Array.isArray(data))
+			data = [];
 		var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
 		var a = document.createElement('a');
 		a.href = URL.createObjectURL(blob);
@@ -61,21 +63,36 @@ return view.extend({
 	_loadError: null,
 	_channelData: null,
 	_channelsProbed: false,
-	_healthStarted: false,
 	_pollCountdown: 5,
 	_lastRefreshTime: '',
 	_sectionFilter: '',
+	_requestId: 0,
+	_switchTarget: '',
 	_historyLimit: 15,
 	_activeTab: 'overview',
 	_monRoot: null,
-	_monUpdated: null,
 	_switchSectionEl: null,
 	_switchOutboundEl: null,
 
+	saveLocation: function() {
+		var params = new URLSearchParams({ tab:this._activeTab, section:this._sectionFilter });
+		hfui.preference('monitor',params.toString());
+		window.history.replaceState(null,'','#' + params);
+	},
+
 	load: function() {
+		if (!this._restored) {
+			this._restored = true;
+			var params = new URLSearchParams(location.hash.slice(1) || hfui.preference('monitor'));
+			if (['overview','channels','events','tools'].includes(params.get('tab'))) this._activeTab = params.get('tab');
+			this._sectionFilter = params.get('section') || '';
+		}
 		return Promise.all([
-			hfui.rpc.status().then(function(res) {
-				return { ok: true, data: hfui.unwrapData(res) };
+			hfui.rpc.status(this._sectionFilter).then(function(res) {
+				var data = hfui.unwrapData(res);
+				if (!data || res.ok === false || data.ok === false || data.nft_ok == null)
+					return { ok: false, error: (data && data.error) || (res && res.output) };
+				return { ok: true, data: data };
 			}).catch(function(err) {
 				return { ok: false, error: err };
 			}),
@@ -90,7 +107,7 @@ return view.extend({
 				return { ok: false, error: err };
 			}),
 			hfui.rpc.listRoutes().then(function(res) {
-				return { ok: true, data: hfui.channelNamesFrom(res) };
+				return { ok: true, data: hfui.channelNamesFrom(res), routes:(hfui.unwrapData(res) || {}).sections };
 			}).catch(function() {
 				return { ok: false };
 			}),
@@ -103,29 +120,29 @@ return view.extend({
 
 	buildSwitchCard: function() {
 		var self = this;
+		if (this._lastStatus && this._lastStatus.service_disabled)
+			return hfui.buildStatusPill(hfui.overallState(this._lastStatus));
 		if (hfui.sectionDisabled(this._lastStatus, this._sectionFilter))
 			return E('div', { 'class': 'hf-ent-card' }, _('Секция выключена. Включите её перед переключением каналов.'));
 		return E('div', { 'class': 'hf-ent-card', 'id': 'hf-switch-block' }, [
 			E('p', { 'class': 'hf-ent-card__title' }, _('Переключить вручную')),
 			E('div', { 'class': 'hf-mon-switch' }, [
 				E('div', {}, [
-					E('label', {}, _('Секция')),
+					E('label', {for:'hf-switch-section'}, _('Секция')),
 					E('select', { 'id': 'hf-switch-section', 'class': 'cbi-input-select',
 						'change': ui.createHandlerFn(self, function(ev) {
-							self._sectionFilter = ev.target.value;
-							var picker = document.getElementById('hf-section-picker');
-							if (picker)
-								picker.value = ev.target.value;
-							self.renderMonitor();
+							return self.selectSection(ev.target.value);
 						})
 					})
 				]),
 				E('div', {}, [
-					E('label', {}, _('Канал')),
-					E('select', { 'id': 'hf-switch-outbound', 'class': 'cbi-input-select' })
+					E('label', {for:'hf-switch-outbound'}, _('Канал')),
+					E('select', { 'id': 'hf-switch-outbound', 'class': 'cbi-input-select',
+						'change': function(ev) { self._switchTarget = ev.target.value; }
+					})
 				]),
 				E('button', {
-					'class': 'btn cbi-button cbi-button-apply',
+					'id': 'hf-switch-apply', 'class': 'btn cbi-button cbi-button-apply',
 					'click': ui.createHandlerFn(self, function() {
 						var section = document.getElementById('hf-switch-section');
 						var outbound = document.getElementById('hf-switch-outbound');
@@ -140,10 +157,10 @@ return view.extend({
 							E('p', {}, _('Направить трафик секции «%s» через:').format(section.value)),
 							E('p', {}, E('strong', {}, hfui.tagTitle(outbound.value, self._lastStatus)))
 						], function() {
-							hfui.rpc.switchProxy(section.value, outbound.value).then(function(res) {
+							return hfui.rpc.switchProxy(section.value, outbound.value).then(function(res) {
 								var ok = res && res.ok !== false && !(res.data && res.data.ok === false);
 								ui.addNotification(null, E('p', {},
-									ok ? _('Переключено') : (res.data && res.data.error) || _('Ошибка')),
+									ok ? _('Переключено') : (res && res.data && res.data.error) || _('Ошибка')),
 									ok ? 'info' : 'danger');
 								if (ok)
 									return self.refreshAll();
@@ -166,6 +183,7 @@ return view.extend({
 				E('button', {
 					'class': 'btn cbi-button cbi-button-save',
 					'id': 'hf-btn-probe',
+					'disabled': hfui.sectionDisabled(self._lastStatus, self._sectionFilter) ? '' : null,
 					'click': ui.createHandlerFn(self, function() { return self.runHealthProbe(); })
 				}, _('Проверить каналы сейчас')),
 				E('button', {
@@ -174,7 +192,7 @@ return view.extend({
 						return hfui.rpc.globalCheck().then(function(res) {
 							var items = hfui.parseChecklist(res);
 							ui.addNotification(null, hfui.renderChecklist(items),
-								items.every(function(x) { return x.ok; }) ? 'info' : 'danger');
+								items.length && res && res.ok !== false && items.every(function(x) { return x.ok; }) ? 'info' : 'danger');
 						});
 					})
 				}, _('Полная проверка')),
@@ -199,19 +217,181 @@ return view.extend({
 				E('button', {
 					'class': 'btn cbi-button cbi-button-neutral',
 					'click': ui.createHandlerFn(self, function() {
-						hfui.clearDelayHistoryLocal();
-						ui.addNotification(null, E('p', {}, _('Графики задержек сброшены')), 'info');
+						try {
+							hfui.clearDelayHistoryLocal();
+						} catch (err) {
+							ui.addNotification(null, E('p', {}, String(err.message || err)), 'danger');
+							return Promise.resolve();
+						}
+						ui.addNotification(null, E('p', {}, _('История в браузере очищена. Замеры на роутере сохранены.')), 'info');
 						return Promise.resolve();
 					})
-				}, _('Сбросить графики'))
+				}, _('Очистить историю задержек в браузере'))
 			])
 		]);
+	},
+
+	buildBoard: function(section) {
+		var self = this, compact = this._activeTab === 'overview';
+		var key = 'board.' + section + '.' + this._activeTab;
+		function select(name, label, items) {
+			var el = E('select', { 'class':'cbi-input-select', 'aria-label':label }, items.map(function(pair) {
+				return E('option', { value:pair[0] }, pair[1]);
+			}));
+			el.value = hfui.preference(key + name);
+			if (el.selectedIndex < 0) el.selectedIndex = 0;
+			el.addEventListener('change', function() { hfui.preference(key + name, el.value); draw(); });
+			return el;
+		}
+		var search = E('input', { type:'search', 'class':'cbi-input-text', 'aria-label':_('Поиск канала'), placeholder:_('Канал или сервис…') });
+		search.value = hfui.preference(key + '.search');
+		search.addEventListener('input', function() { hfui.preference(key + '.search', search.value); draw(); });
+		var groups = [['all',_('Все каналы')],['bad',_('Со сбоями')],['bound',_('Для сервисов')],['up',_('На связи')],['na',_('Не проверены')]];
+		if (compact) groups.unshift(['top',_('Важные')]);
+		var group = select('.group',_('Показать'),groups);
+		var sort = select('.sort',_('Сортировка'),[['priority',_('По важности')],['delay',_('По задержке')],['stability',_('По стабильности')],['name',_('По названию')]]);
+		var source = select('.source',_('Подписки'),[['all',_('Все подписки')]]);
+		var stats = E('div', { 'class':'hf-statline' });
+		var warning = E('div', { 'class':'hf-explain', role:'status' });
+		var technical = E('div'), rows = E('div', { 'class':'hf-rows' }), count = E('span', { 'class':'hf-dim','aria-live':'polite' });
+		var probe = E('button', { type:'button', 'class':'btn cbi-button cbi-button-action', id:'hf-btn-probe-overview',
+			click:ui.createHandlerFn(self,function() { return self.runHealthProbe(); }) }, _('Проверить сейчас'));
+		var more = E('button', { type:'button','class':'btn cbi-button',click:function() {
+			group.value = 'all'; group.dispatchEvent(new Event('change')); group.focus();
+		} },_('Все каналы'));
+		var index = new Map(), entries = [], sourceStamp = '';
+		function draw() {
+			var needle = search.value.trim().toLowerCase();
+			var filtered = entries.filter(function(x) {
+				if (source.value !== 'all' && !x.sources.some(function(src) { return String(src.number) === source.value; })) return false;
+				if (needle && x.text.toLowerCase().indexOf(needle) < 0) return false;
+				switch (group.value) {
+				case 'bound': return x.bound;
+				case 'bad': return x.bad;
+				case 'up': return x.status === 'up';
+				case 'na': return x.status === 'unknown';
+				default: return true;
+				}
+			}).sort(function(a,b) {
+				if (sort.value === 'delay') return a.delay === b.delay ? 0 : a.delay - b.delay;
+				if (sort.value === 'stability') return b.score - a.score;
+				if (sort.value === 'name') return a.name.localeCompare(b.name);
+				return a.rank - b.rank;
+			});
+			// Keep expanded channels visible when polling changes the ranking.
+			var shown = group.value === 'top' ? filtered.filter(function(x,i) {
+				var row = index.get(x.key);
+				return i < 5 || (row && (row.open || row.contains(document.activeElement)));
+			}) : filtered;
+			more.hidden = shown.length === filtered.length;
+			var text = _('Показано %d из %d').format(shown.length,entries.length);
+			if (text !== count.textContent) count.textContent = text;
+			var visible = new Set(shown.map(function(x) { return x.key; }));
+			index.forEach(function(node,id) { if (!visible.has(id)) node.remove(); });
+			shown.forEach(function(x,i) {
+				var node = index.get(x.key);
+				if (!node) {
+					node = E('details',{},[E('summary'), E('div',{'class':'hf-row-detail'})]);
+					node.dataset.channel = x.key;
+					index.set(x.key,node);
+				}
+				if (node.stamp !== x.stamp) {
+					node.firstChild.replaceChildren(E('strong',{},x.name),E('span',{},x.role),E('span',{},x.ms),
+						E('span',{'class':'hf-dim','data-label':_('Успешные проверки')},x.percent),E('span',{'class':'hf-' + x.color},x.state));
+					node.lastChild.replaceChildren(E('span',{},x.detail),E('span',{},x.history),hfui.buildSparklineSVG(x.key,self._lastDelayHistory));
+					node.stamp = x.stamp;
+				}
+				if (rows.children[i] !== node) {
+					var focused = document.activeElement === node.firstChild;
+					rows.insertBefore(node,rows.children[i] || null);
+					if (focused) node.firstChild.focus({preventScroll:true});
+				}
+			});
+		}
+		this._updateBoard = function() {
+			var data = self._lastStatus, ctrl = hfui.controllerForSection(data,section) || {};
+			var active = hfui.activeChannelTag(data,section);
+			var sec = (self._routes || []).find(function(s) { return s.name === section; }) || {};
+			var sources = new Map(), up = 0, down = 0, impacted = new Set();
+			entries = (self._channelData || data.channels || []).filter(function(ch) { return ch.type !== 'urltest'; }).map(function(ch) {
+				var c = (sec.channels || []).find(function(item) { return item.tag === ch.name; }) || {};
+				var pos = /-(\d+)-out$/.exec(ch.name);
+				var src = (sec.link_sources || {})[c.index || (pos && pos[1])] || [];
+				src.forEach(function(s) { sources.set(s.number,hfui.subscriptionLabel(s.number,s.title)); });
+				var lists = (sec.lists || []).filter(function(l) { return c.id && l.channel === c.id; }).map(function(l) { return l.title || l.key; });
+				var status = hfui.channelAliveState(ch,self._channelsProbed,ctrl,data);
+				if (status === 'up') up++;
+				if (status === 'down') { down++; lists.forEach(function(l) { impacted.add(l); }); }
+				var history = hfui.channelStats(self._lastDelayHistory,ch.name);
+				var delay = ch.delay_ms > 0 ? ch.delay_ms : Infinity;
+				var current = hfui.proxyRunning(data) && active === ch.name;
+				var name = c.name ? (c.index ? '№' + c.index + ' · ' : '') + c.name : hfui.channelTitle(ch);
+				var role = [current ? _('Активный') : '',lists.join(', ')].filter(Boolean).join(' · ') || _('Пул секции');
+				var x = { key:ch.name, name:name, role:role, bound:!!lists.length, status:status,
+					bad:status === 'down' || !!(history && history.outages), sources:src,
+					rank:current ? 0 : lists.length && status === 'down' ? 1 : lists.length ? 2 : status === 'down' ? 3 : 4,
+					state:status === 'up' ? _('на связи') : status === 'down' ? _('нет связи') : _('не проверен'),
+					color:status === 'up' ? 'good' : status === 'down' ? 'fail' : 'unknown',
+					text:[name,role,ch.name,hfui.sourceLabel(src)].join(' '), delay:delay, ms:isFinite(delay) ? delay + ' ' + _('мс') : '—',
+					score:history ? history.percent : -1, percent:history ? history.percent + '% · ' + history.passed + '/' + history.total : _('Нет замеров'),
+					detail:[hfui.sourceLabel(src),ch.name,hfui.protoLabel(ch.type),ch.detail ? hfui.statusMessage(ch.detail) : ''].filter(Boolean).join(' · '),
+					history:history ? history.text : '' };
+				var points = hfui.delayPointsFromServer(self._lastDelayHistory,ch.name);
+				x.stamp = JSON.stringify([x,points && points[points.length - 1]]);
+				return x;
+			});
+			var ids = new Set(entries.map(function(x) { return x.key; }));
+			index.forEach(function(node,id) { if (!ids.has(id)) { node.remove(); index.delete(id); } });
+			var stamp = JSON.stringify(Array.from(sources));
+			if (sourceStamp !== stamp) {
+				var val = sourceStamp ? source.value : hfui.preference(key + '.source');
+				sourceStamp = stamp;
+				while (source.options.length > 1) source.remove(1);
+				sources.forEach(function(label,id) { source.appendChild(E('option',{value:String(id)},label)); });
+				source.value = val;
+				if (source.selectedIndex < 0) source.selectedIndex = 0;
+				source.hidden = !sources.size;
+			}
+			var current = entries.find(function(x) { return x.key === active && hfui.proxyRunning(data); });
+			function metric(label,value,hint) {
+				return E('div',{},[E('small',{},label),E('strong',{},value),E('small',{},hint)]);
+			}
+			var event = (self._lastHistory || []).slice().reverse().find(function(ev) { return (ev.section || ev.Section) === section; });
+			var when = ctrl.last_switch_at || (event && (event.time || event.Time));
+			var reason = ctrl.last_switch_reason || (event && (event.reason || event.Reason));
+			stats.replaceChildren(metric(_('Сейчас через'),current ? current.name : (hfui.proxyRunning(data) && hfui.tagTitle(active,data)) || _('Нет данных'),
+				[hfui.policyName(ctrl.policy || (data.failover || {}).policy),current && current.ms].filter(Boolean).join(' · ')),
+				metric(_('Каналы на связи'),up + ' / ' + entries.length,_('Нет связи — %d, без проверки — %d').format(down,entries.length-up-down)),
+				metric(_('Последнее переключение'),when ? hfui.formatEventTime(when) : _('не было'),reason ? hfui.switchReason(reason) : ''));
+			var note = '';
+			if (impacted.size) note = _('Проверьте резерв для сервисов') + ' — ' + Array.from(impacted).join(', ');
+			if (warning.textContent !== note) warning.textContent = note;
+			warning.hidden = !note;
+			if (technical.parentNode && technical.parentNode.open) updateTechnical();
+			draw();
+		};
+		function updateTechnical() {
+			var focused = Array.from(technical.querySelectorAll('summary')).indexOf(document.activeElement);
+			var expanded = Array.from(technical.querySelectorAll('details')).map(function(node){return node.open;});
+			technical.replaceChildren(hfui.buildMetricCards(self._lastStatus,section),hfui.buildFailoverPanels(self._lastStatus,section));
+			Array.from(technical.querySelectorAll('details')).forEach(function(node,i){node.open = !!expanded[i];});
+			var target = technical.querySelectorAll('summary')[focused];
+			if (target) target.focus({preventScroll:true});
+		}
+		this._updateBoard();
+		return E('div',{},[stats,warning,hfui.routeLookup(),
+			E('div',{'class':'hf-sheet'},[
+				E('div',{'class':'hf-flex'},[search,group,source,sort,probe]),
+				E('div',{'class':'hf-colheads hf-dim'},[_('Канал'),_('Назначение'),_('Задержка'),_('Успешные проверки'),_('Состояние')].map(function(t){return E('span',{},t);})),
+				rows,E('div',{'class':'hf-flex'},[count,more])
+			]),
+			E('details',{'class':'hf-sheet',toggle:function(ev){if(ev.target.open)updateTechnical();}},[E('summary',{},_('Подробная диагностика')),technical])]);
 	},
 
 	renderMonitor: function() {
 		var self = this;
 		var root = this._monRoot;
-		var updated = this._monUpdated;
+
 		if (!root)
 			return;
 
@@ -225,10 +405,10 @@ return view.extend({
 
 		var content;
 		if (this._loadError) {
+			self._layout = null;
 			content = hfui.buildErrorBanner(this._loadError);
 		} else {
 			var disabled = hfui.sectionDisabled(this._lastStatus, section);
-			var channels = disabled ? [] : (this._channelData || (this._lastStatus && this._lastStatus.channels) || []);
 			var tabs = [
 				{ id: 'overview', label: _('Сводка') },
 				{ id: 'channels', label: _('Каналы') },
@@ -237,7 +417,9 @@ return view.extend({
 			];
 			var tabBar = hfui.buildTabBar(tabs, self._activeTab, function(id) {
 				self._activeTab = id;
+				self.saveLocation();
 				self.renderMonitor();
+				root.querySelector('#hf-tab-' + id).focus({preventScroll:true});
 			});
 			var hero = hfui.buildStatusHero(this._lastStatus, {
 				section: section,
@@ -245,19 +427,23 @@ return view.extend({
 			});
 			var tabBody;
 
-			if (self._activeTab === 'channels') {
-				tabBody = E('div', { 'class': 'hf-mon-section' }, [
-					E('div', { 'class': 'hf-ent-section-head' }, [
-						E('h3', {}, _('Каналы и задержки')),
-						E('button', {
-							'class': 'btn cbi-button cbi-button-action',
-							'click': ui.createHandlerFn(self, function() { return self.runHealthProbe(); })
-						}, _('Проверить сейчас'))
-					]),
-					hfui.buildChannelsTable(channels, this._channelsProbed, this._lastDelayHistory,
-						hfui.isNativeEngine(this._lastStatus), this._lastStatus)
-				]);
-			} else if (self._activeTab === 'events') {
+			var state = hfui.overallState(self._lastStatus,section);
+			var showHero = !disabled && (state === 'down' || state === 'unknown' || (state === 'degraded' &&
+				((self._lastStatus.errors || []).length || self._lastStatus.fakeip_ok === false || primaryErrorForSection(self._lastStatus,section))));
+			var signature = [section, disabled ? state : '', self._activeTab, (self._lastStatus.failover || {}).policy].join('/');
+			if (self._layout === signature && root.firstChild) {
+				var banner = root.querySelector('.hf-banner-slot');
+				banner.replaceChildren();
+				if (showHero) banner.appendChild(hero);
+				if (self._updateBoard) self._updateBoard();
+				if (self._activeTab === 'events')
+					root.querySelector('.hf-event-list').replaceChildren(hfui.buildHistoryTable(self._lastHistory || [],section,self._historyLimit,self._lastStatus));
+				if (self._header) self._header.setPills(self.headerPills());
+				return;
+			}
+			self._updateBoard = null;
+			self._layout = signature;
+			if (self._activeTab === 'events') {
 				tabBody = E('div', { 'class': 'hf-mon-section' }, [
 					E('div', { 'class': 'hf-ent-section-head' }, [
 						E('h3', {}, _('Последние переключения')),
@@ -270,48 +456,32 @@ return view.extend({
 									self.renderMonitor();
 								})
 							}, [
-								E('option', { 'value': '15', 'selected': self._historyLimit === 15 }, '15'),
-								E('option', { 'value': '50', 'selected': self._historyLimit === 50 }, '50')
+								E('option', { 'value': '15', 'selected': self._historyLimit === 15 ? '' : null }, '15'),
+								E('option', { 'value': '50', 'selected': self._historyLimit === 50 ? '' : null }, '50')
 							])
 						])
 					]),
-					hfui.buildHistoryTable(this._lastHistory || [], section, self._historyLimit, this._lastStatus)
+					E('div',{'class':'hf-event-list'},hfui.buildHistoryTable(this._lastHistory || [], section, self._historyLimit, this._lastStatus))
 				]);
 			} else if (self._activeTab === 'tools') {
 				tabBody = E('div', {}, [
 					self.buildToolsPanel(),
-					E('div', { 'style': 'margin-top:16px;' }, self.buildSwitchCard())
+					((self._lastStatus.failover || {}).policy === 'fastest' ? E('p',{},_('В режиме «Самый быстрый канал» канал выбирается сам, вручную переключить нельзя.')) : self.buildSwitchCard())
 				]);
 			} else {
-				tabBody = E('div', { 'class': 'hf-ent-layout' }, [
-					E('div', {}, [
-						hfui.buildMetricCards(this._lastStatus, section),
-						hfui.buildChannelsOverview(channels, this._lastStatus, this._channelsProbed, {
-							section: section,
-							onProbe: ui.createHandlerFn(self, function() {
-								return self.runHealthProbe();
-							})
-						}),
-						hfui.buildFailoverPanels(this._lastStatus, section)
-					]),
-					E('div', { 'class': 'hf-ent-sidebar' }, [
-						self.buildSwitchCard()
-					])
-				]);
+				tabBody = self._lastStatus.service_disabled ? hero : disabled ? E('div', { 'class': 'hf-panel' }, _('Каналы выключенной секции не проверяются и не учитываются как недоступные.')) : self.buildBoard(section);
 			}
-
-			if (disabled && (self._activeTab === 'overview' || self._activeTab === 'channels'))
-				tabBody = E('div', { 'class': 'hf-panel' }, _('Каналы выключенной секции не проверяются и не учитываются как недоступные.'));
-			content = E('div', {}, [hero, tabBar, tabBody]);
+			var banner = E('div', { 'class':'hf-banner-slot' });
+			if (showHero) banner.appendChild(hero);
+			content = E('div', {}, [tabBar,banner,E('div', { id:'hf-monitor-panel',role:'tabpanel','aria-labelledby':'hf-tab-' + self._activeTab }, tabBody)]);
 		}
 
 		hfui.emptyNode(root);
 		root.appendChild(content);
 		if (self._activeTab === 'overview' || self._activeTab === 'tools')
 			self.updateSwitchPanel();
-		if (updated)
-			self._lastRefreshTime = new Date().toLocaleTimeString();
-		if (self._header && !self._loadError)
+
+		if (self._header)
 			self._header.setPills(self.headerPills());
 	},
 
@@ -320,11 +490,13 @@ return view.extend({
 		if (!el || !this._lastStatus)
 			return;
 		var opts = hfui.sectionOptions(this._lastStatus.controller,
-			this._lastStatus.failover && this._lastStatus.failover.section);
+			this._lastStatus.failover && this._lastStatus.failover.section, this._lastStatus.sections);
+		if (el.dataset.options === JSON.stringify(opts) && el.value === this._sectionFilter) return;
+		el.dataset.options = JSON.stringify(opts);
 		while (el.firstChild)
 			el.removeChild(el.firstChild);
 		opts.forEach(function(s) {
-			el.appendChild(E('option', { 'value': s, 'selected': s === this._sectionFilter }, s));
+			el.appendChild(E('option', { 'value': s, 'selected': s === this._sectionFilter ? '' : null }, s));
 		}.bind(this));
 		if (!this._sectionFilter && opts.length)
 			this._sectionFilter = opts[0];
@@ -339,11 +511,14 @@ return view.extend({
 		this._switchSectionEl = secEl;
 		this._switchOutboundEl = outEl;
 		var data = this._lastStatus;
-		var opts = hfui.sectionOptions(data && data.controller, data && data.failover && data.failover.section);
+		var opts = hfui.sectionOptions(data && data.controller, data && data.failover && data.failover.section, data && data.sections);
+		var stamp = JSON.stringify([opts,this._sectionFilter,data && data.failover && data.failover.policy,(data && data.channels || []).map(function(c) {return [c.name,hfui.channelTitle(c)];})]);
+		if (secEl.dataset.options === stamp) return;
+		secEl.dataset.options = stamp;
 		while (secEl.firstChild)
 			secEl.removeChild(secEl.firstChild);
 		opts.forEach(function(s) {
-			secEl.appendChild(E('option', { 'value': s, 'selected': s === this._sectionFilter }, s));
+			secEl.appendChild(E('option', { 'value': s, 'selected': s === this._sectionFilter ? '' : null }, s));
 		}.bind(this));
 		if (!this._sectionFilter && opts.length)
 			this._sectionFilter = opts[0];
@@ -358,14 +533,25 @@ return view.extend({
 				continue;
 			outEl.appendChild(E('option', { 'value': ch.name }, hfui.channelTitle(ch)));
 		}
-		outEl.disabled = fastest;
+		if (this._switchTarget && channels.some(function(ch) { return ch.name === this._switchTarget; }, this))
+			outEl.value = this._switchTarget;
+		outEl.disabled = fastest || !outEl.value;
+		var apply = document.getElementById('hf-switch-apply');
+		if (apply) {
+			apply.disabled = outEl.disabled;
+			if (fastest)
+				apply.title = _('В режиме «Самый быстрый канал» канал выбирается сам, вручную переключить нельзя.');
+		}
 	},
 
 	applyLoadResults: function(results) {
 		if (results[0] && results[0].ok) {
 			this._lastStatus = results[0].data;
+			this._lastRefreshTime = new Date().toLocaleTimeString();
+			if (this._lastStatus.failover && this._lastStatus.failover.section)
+				this._sectionFilter = this._lastStatus.failover.section;
 			this._channelData = null;
-			if (hfui.sectionDisabled(this._lastStatus)) this._channelsProbed = false;
+			this._channelsProbed = false;
 			this._loadError = null;
 			hfui.recordDelayHistoryLocal(this._lastStatus.channels || []);
 		} else {
@@ -380,8 +566,10 @@ return view.extend({
 			this._lastHistory = [];
 		if (results[2] && results[2].ok)
 			this._lastDelayHistory = results[2].data;
-		if (results[3] && results[3].ok)
+		if (results[3] && results[3].ok && Array.isArray(results[3].routes)) {
+			this._routes = results[3].routes;
 			hfui.setChannelNames(results[3].data);
+		}
 		if (results[4] && results[4].ok) {
 			this._subscriptions = results[4].data;
 			this._subscriptionsAt = Date.now();
@@ -393,7 +581,7 @@ return view.extend({
 		var pills = [ hfui.buildStatusPill(hfui.overallState(data, this._sectionFilter)) ];
 		pills = pills.concat(subscriptionWarnings(this._subscriptions, Date.now()));
 		var tag = hfui.activeChannelTag(data, this._sectionFilter);
-		if (tag)
+		if (tag && (!this._monRoot || this._activeTab === 'tools' || this._activeTab === 'events') && hfui.proxyRunning(data))
 			pills.push(hfui.pill(_('Сейчас через: %s').format(hfui.tagTitle(tag, data)), 'plain'));
 		var meta = hfui.buildEnterpriseMeta(data);
 		if (meta)
@@ -403,15 +591,36 @@ return view.extend({
 		return pills;
 	},
 
+	selectSection: function(name) {
+		this._sectionFilter = name;
+		this.saveLocation();
+		this._switchTarget = '';
+		this._channelsProbed = false;
+		this._channelData = null;
+		this._lastStatus = null;
+		hfui.emptyNode(this._monRoot);
+		this._header.setPills([]);
+		var picker = document.getElementById('hf-section-picker');
+		if (picker)
+			picker.value = name;
+		return this.refreshAll();
+	},
+
 	refreshAll: function() {
 		var self = this;
+		var id = ++self._requestId;
 		return self.load().then(function(results) {
+			if (id !== self._requestId)
+				return;
+			if (!results[0].ok && self._sectionFilter && /section .* not found/.test(results[0].error || ''))
+				return self.selectSection('');
 			self.applyLoadResults(results);
 			self.renderMonitor();
 			self.updateSectionPicker();
 			self.updateSwitchPanel();
 			// Live probe only on user action (saves RAM on low-memory routers).
 		}).catch(function(err) {
+			if (id !== self._requestId) return;
 			self._loadError = String(err.message || err);
 			self.renderMonitor();
 		});
@@ -419,7 +628,7 @@ return view.extend({
 
 	runHealthProbe: function() {
 		var self = this;
-		if (hfui.sectionDisabled(self._lastStatus, self._sectionFilter))
+		if (!self._lastStatus || hfui.sectionDisabled(self._lastStatus, self._sectionFilter))
 			return Promise.resolve();
 		if (self.healthBusy)
 			return Promise.resolve();
@@ -428,30 +637,28 @@ return view.extend({
 			document.getElementById('hf-btn-probe-overview');
 		if (btn)
 			btn.disabled = true;
-		return hfui.rpc.health().then(function(res) {
+		var section = self._sectionFilter;
+		var id = ++self._requestId;
+		return hfui.rpc.health(section).then(function(res) {
+			if (id !== self._requestId || section !== self._sectionFilter)
+				return;
 			var data = hfui.unwrapData(res);
+			if (!data || res.ok === false || data.ok === false || data.nft_ok == null)
+				throw new Error((data && data.error) || (res && res.output) || _('не удалось получить статус'));
+			self._lastStatus = data;
+			self._lastRefreshTime = new Date().toLocaleTimeString();
 			self._channelData = data && data.channels;
-			self._channelsProbed = true;
-			self._healthStarted = true;
-			if (data && self._lastStatus) {
-				if (data.channels) {
-					self._lastStatus.channels = data.channels;
-					hfui.recordDelayHistoryLocal(data.channels);
-				}
-				if (data.controller)
-					self._lastStatus.controller = data.controller;
-				if (data.failover)
-					self._lastStatus.failover = data.failover;
-				if (data.active_outbound)
-					self._lastStatus.active_outbound = data.active_outbound;
-			}
+			self._channelsProbed = !hfui.sectionDisabled(data, section);
+			hfui.recordDelayHistoryLocal(data.channels || []);
 			return hfui.rpc.delayHistory().then(function(dh) {
-				self._lastDelayHistory = hfui.unwrapData(dh);
+				if (id === self._requestId) self._lastDelayHistory = hfui.unwrapData(dh);
 			}).catch(function() {});
 		}).then(function() {
+			if (id !== self._requestId) return;
 			self.renderMonitor();
 			self.updateSwitchPanel();
 		}).catch(function(err) {
+			if (id !== self._requestId) return;
 			ui.addNotification(null, E('p', {}, String(err.message || err)), 'danger');
 		}).finally(function() {
 			self.healthBusy = false;
@@ -462,6 +669,11 @@ return view.extend({
 
 	render: function(loadResults) {
 		var self = this;
+		if (self._sectionFilter && loadResults && !loadResults[0].ok && /section .* not found/.test(loadResults[0].error || '')) {
+			self._sectionFilter = '';
+			self.saveLocation();
+			return self.load().then(function(res){return self.render(res);});
+		}
 		self.applyLoadResults(loadResults || [{ ok: false }, { ok: false }, { ok: false }]);
 
 		var root = E('div', { 'id': 'hf-mon-root' });
@@ -473,14 +685,12 @@ return view.extend({
 			pills: [],
 			actions: [
 				E('select', {
-					'id': 'hf-section-picker',
+					'id': 'hf-section-picker', 'aria-label':_('Секция маршрутизации'),
 					'class': 'cbi-input-select',
 					'title': _('Секция маршрутизации'),
 					'style': 'width:auto;',
 					'change': ui.createHandlerFn(self, function(ev) {
-						self._sectionFilter = ev.target.value;
-						self.renderMonitor();
-						self.updateSwitchPanel();
+						return self.selectSection(ev.target.value);
 					})
 				}),
 				E('button', {
@@ -491,7 +701,7 @@ return view.extend({
 			]
 		});
 		self._header.setPills(self.headerPills());
-		self._monUpdated = true;
+
 		// The selects are looked up by id, so fill them once the page is in the DOM.
 		window.setTimeout(function() {
 			self.updateSectionPicker();
@@ -504,6 +714,7 @@ return view.extend({
 		self.updateSwitchPanel();
 
 		poll.add(function() {
+			if (self.healthBusy) return Promise.resolve();
 			self._pollCountdown = 5;
 			return self.refreshAll().then(function() {
 				self._pollCountdown = 5;

@@ -82,7 +82,7 @@ func ProbeNativeChannels(r Report, mainSection string, sec *uci.Section) Report 
 		r = probeNativeWithRegistry(r, mainSection, sec)
 	}
 	overlayReportAWG2(r.Channels, mainSection, sec)
-	return r
+	return WithNativeSelection(r, mainSection)
 }
 
 func probeNativeFromEngine(r Report, mainSection string, sec *uci.Section) Report {
@@ -117,15 +117,7 @@ func probeNativeFromEngine(r Report, mainSection string, sec *uci.Section) Repor
 			continue
 		}
 		if ch.Type == "urltest" {
-			if snap, ok := delays[ch.Name]; ok && snap.OK && snap.DelayMs > 0 {
-				ch.Probed = true
-				ch.DelayMs = snap.DelayMs
-				ch.Available = true
-				ch.Detail = ""
-			} else {
-				reprobe = append(reprobe, i)
-			}
-			continue
+			continue // the group uses its selected member's measurement
 		}
 		if snap, ok := delays[ch.Name]; ok && snap.OK && snap.DelayMs > 0 {
 			ch.Probed = true
@@ -139,11 +131,6 @@ func probeNativeFromEngine(r Report, mainSection string, sec *uci.Section) Repor
 	wg.Wait()
 	if len(reprobe) > 0 {
 		r = probeNativeChannelsActive(r, mainSection, sec, reprobe)
-	}
-	if r.Failover != nil {
-		if member := engine.URLTestMemberFromSnapshot(mainSection); member != "" {
-			r.Failover.URLTestNow = member
-		}
 	}
 	return r
 }
@@ -167,16 +154,14 @@ func probeNativeChannelsActive(r Report, mainSection string, sec *uci.Section, i
 
 	testURL := sec.Get("urltest_testing_url", "https://www.gstatic.com/generate_204")
 
-	var (
-		mu         sync.Mutex
-		wg         sync.WaitGroup
-		bestMember string
-		bestDelay  = -1
-	)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
 	for _, i := range indices {
 		i := i
 		name := r.Channels[i].Name
-		chType := r.Channels[i].Type
+		if r.Channels[i].Type == "urltest" {
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -184,12 +169,9 @@ func probeNativeChannelsActive(r Report, mainSection string, sec *uci.Section, i
 			var delay int
 			var ok bool
 			var detail string
-			var member string
 			if name == singbox.AWGTag(mainSection) {
 				iface := sec.Get("interface", "")
 				delay, ok, detail = probe.PrimaryVPN(pctx, registryDelayer{reg: reg}, name, testURL, iface)
-			} else if chType == "urltest" {
-				delay, ok, detail, member = probeURLTestGroup(pctx, reg, p, name, testURL)
 			} else {
 				delay, ok, detail = probeRegistryOutbound(pctx, reg, name, testURL)
 			}
@@ -199,23 +181,10 @@ func probeNativeChannelsActive(r Report, mainSection string, sec *uci.Section, i
 			r.Channels[i].DelayMs = delay
 			r.Channels[i].Available = ok
 			r.Channels[i].Detail = detail
-			if member != "" && (bestDelay < 0 || delay < bestDelay) {
-				bestMember = member
-				bestDelay = delay
-			}
 			mu.Unlock()
 		}()
 	}
 	wg.Wait()
-	if bestMember != "" {
-		urltestGroup := singbox.URLTestTag(mainSection)
-		for i := range r.Channels {
-			r.Channels[i].Selected = channelSelected(r.Channels[i].Name, r.ActiveOutbound, bestMember, urltestGroup)
-		}
-		if r.Failover != nil {
-			r.Failover.URLTestNow = bestMember
-		}
-	}
 	return r
 }
 
@@ -261,48 +230,43 @@ func probeRegistryOutbound(ctx context.Context, reg *outbound.Registry, tag, tes
 	return ms, true, ""
 }
 
-func probeURLTestGroup(ctx context.Context, reg *outbound.Registry, p *engine.Plan, tag, testURL string) (delay int, ok bool, detail, bestMember string) {
-	for _, ob := range p.Outbounds {
-		if ob.Tag != tag || ob.Kind != engine.OutboundURLTest {
+// WithNativeSelection keeps probe results separate from routing decisions.
+// The fastest response to a diagnostic probe may differ from the member
+// the engine retained due to tolerance, or a manually pinned outbound.
+func WithNativeSelection(r Report, section string) Report {
+	if r.Failover == nil || r.SectionDisabled || len(r.Channels) == 0 {
+		return r
+	}
+	group := singbox.URLTestTag(section)
+	member := r.Failover.URLTestNow
+	for _, ctrl := range r.Controller {
+		if ctrl.Section != section {
 			continue
 		}
-		type memberResult struct {
-			tag    string
-			ms     int
-			ok     bool
-			detail string
+		if active := normalizeSectionActive(section, ctrl.Active); active != "" {
+			r.ActiveOutbound, r.Failover.SelectorNow = active, active
 		}
-		results := make([]memberResult, len(ob.Members))
-		var wg sync.WaitGroup
-		for i, member := range ob.Members {
-			i, member := i, member
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				ms, memberOK, memberDetail := probeRegistryOutbound(ctx, reg, member, testURL)
-				results[i] = memberResult{tag: member, ms: ms, ok: memberOK, detail: memberDetail}
-			}()
+		if ctrl.URLTestMember != "" {
+			member = ctrl.URLTestMember
+			r.Failover.URLTestNow = member
 		}
-		wg.Wait()
-		bestMs := -1
-		for _, res := range results {
-			if !res.ok {
-				continue
-			}
-			if bestMs < 0 || res.ms < bestMs {
-				bestMs = res.ms
-				bestMember = res.tag
-				delay = res.ms
-				ok = true
-				detail = ""
-			}
-		}
-		if !ok {
-			return 0, false, "all urltest members failed", ""
-		}
-		return delay, ok, detail, bestMember
+		break
 	}
-	return 0, false, "urltest group not found", ""
+	var groupRow, winner *ChannelStatus
+	for i := range r.Channels {
+		ch := &r.Channels[i]
+		ch.Selected = channelSelected(ch.Name, r.ActiveOutbound, member, group)
+		if ch.Name == group {
+			groupRow = ch
+		} else if ch.Name == member {
+			winner = ch
+		}
+	}
+	if groupRow != nil && winner != nil {
+		groupRow.Available, groupRow.DelayMs = winner.Available, winner.DelayMs
+		groupRow.Detail, groupRow.Probed = winner.Detail, winner.Probed
+	}
+	return r
 }
 
 func normalizeSectionActive(section, active string) string {
@@ -317,9 +281,6 @@ func activeFromController(states []failover.SectionRuntime, section string) stri
 		if st.Section == section && st.Active != "" {
 			return st.Active
 		}
-	}
-	if len(states) == 1 && states[0].Active != "" {
-		return states[0].Active
 	}
 	return ""
 }
@@ -388,7 +349,7 @@ func nativeProxyURLTestChannels(section string, sec *uci.Section, activeOutbound
 	urltestGroup := singbox.URLTestTag(section)
 	channels = append(channels, nativeChannel(urltestGroup, "URLTest", "urltest", activeOutbound, urltestMember, urltestGroup, probed, delays[urltestGroup]))
 	seenAWG := make(map[string]struct{})
-	links := sec.GetList("urltest_proxy_links")
+	links := chanlist.URLTestLinks(sec)
 	names := chanlist.Names(sec)
 	first := make(map[string]string)
 	for i, link := range links {

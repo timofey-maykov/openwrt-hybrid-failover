@@ -23,6 +23,9 @@ config client_rule 'full'
 	if len(rules) != 2 {
 		t.Fatalf("rules: %+v", rules)
 	}
+	if rules[0].Name != "phone" || rules[1].Name != "full" {
+		t.Fatalf("wrong UCI order: %+v", rules)
+	}
 	byName := make(map[string]Rule, len(rules))
 	for _, r := range rules {
 		byName[r.Name] = r

@@ -22,7 +22,10 @@ var callRcInit = rpc.declare({
 });
 
 function restartBot() {
-	return callRcInit(BOT_SERVICE, 'restart');
+	return callRcInit(BOT_SERVICE, 'restart').then(function(res) {
+		if (res && (res.code || res.result === false))
+			throw new Error(res.stderr || res.error || _('Ошибка'));
+	});
 }
 
 var BOT_SERVICE = 'hybrid-failover-bot';
@@ -58,7 +61,7 @@ return view.extend({
 	serviceState: function(res) {
 		var svc = res && res[BOT_SERVICE];
 		if (!svc)
-			return null;
+			return res ? false : null;
 		for (var k in (svc.instances || {}))
 			if (svc.instances[k].running)
 				return true;
@@ -82,7 +85,9 @@ return view.extend({
 	refreshStatus: function() {
 		var self = this;
 		return L.resolveDefault(callServiceList(BOT_SERVICE), null).then(function(res) {
-			self.header.setPills(self.statusPills(self.serviceState(res)));
+			var running = self.serviceState(res);
+			self.header.setPills(self.statusPills(running));
+			return running;
 		});
 	},
 
@@ -115,6 +120,7 @@ return view.extend({
 		}
 
 		this.header.setResult(_('Сохраняю настройки бота…'), 'info');
+		var applied = false;
 		var chain = Promise.resolve();
 		tasks.forEach(function(kv) {
 			chain = chain.then(function() {
@@ -124,14 +130,23 @@ return view.extend({
 		return chain.then(function() {
 			return self.exec([ '-mode', 'apply-config' ]);
 		}).then(function() {
-			return restartBot();
-		}).then(function() {
-			document.querySelectorAll('[data-initial]').forEach(function(el) {
+			applied = true;
+			document.querySelectorAll('[id^="hfbot-"][data-initial]').forEach(function(el) {
 				el.setAttribute('data-initial', el.type === 'checkbox' ? String(el.checked) : el.value);
 			});
-			self.header.setResult(_('Настройки бота сохранены, бот перезапущен.'), true);
+			return restartBot();
+		}).then(function() {
 			return self.refreshStatus();
+		}).then(function(running) {
+			if (running === true)
+				self.header.setResult(_('Настройки бота сохранены, бот перезапущен.'), true);
+			else
+				self.header.setResult(_('Настройки бота сохранены.') + ' ' + (running === false ? _('Бот остановлен') : _('Состояние неизвестно')), 'info');
 		}).catch(function(err) {
+			if (applied) {
+				self.header.setResult(_('Настройки сохранены, но перезапустить бота не удалось. %s').format(String(err.message || err)), false);
+				return self.refreshStatus();
+			}
 			// Leave nothing half-written in the bot's draft.
 			return self.exec([ '-mode', 'rollback-config' ]).catch(function() {}).then(function() {
 				self.header.setResult(_('Не сохранено: %s').format(String(err.message || err)), false);
@@ -193,7 +208,14 @@ return view.extend({
 					'class': 'btn cbi-button cbi-button-neutral',
 					'click': ui.createHandlerFn(this, function() {
 						return restartBot().then(function() {
-							self.header.setResult(_('Бот перезапущен.'), true);
+							return self.refreshStatus();
+						}).then(function(running) {
+							if (running === true)
+								self.header.setResult(_('Бот перезапущен.'), true);
+							else
+								self.header.setResult(running === false ? _('Бот остановлен') : _('Состояние неизвестно'), false);
+						}).catch(function(err) {
+							self.header.setResult(String(err.message || err), false);
 							return self.refreshStatus();
 						});
 					})
@@ -252,6 +274,7 @@ return view.extend({
 		o.default = '/var/log/hybrid-failover-bot.log';
 
 		return m.render().then(function(mapEl) {
+			hfui.guardForm(m,mapEl);
 			var root = E('div', { 'class': 'hf-page hf-mon' }, [
 				self.header,
 				E('div', { 'class': 'hf-panels' }, [ botPanel, alertsPanel ]),

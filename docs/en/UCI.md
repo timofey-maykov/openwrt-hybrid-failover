@@ -2,7 +2,7 @@
 
 # UCI options (Hybrid Failover)
 
-The configuration lives in **`/etc/config/hybrid-failover`**, and the UCI package is called **`hybrid-failover`**. The template with default values is [openwrt/etc/config/hybrid-failover](../../openwrt/etc/config/hybrid-failover).
+The settings below live in `/etc/config/hybrid-failover`. [Back up the file](HOWTO.md#backup) before editing. Replace the server example in the [template](../../openwrt/etc/config/hybrid-failover) with your own.
 
 Routing is described by `config section '<name>'` sections. The name is free-form and the engine builds its outbound tags from it. For a section called `glob` these are `glob-out` (the section selector), `glob-urltest-out` (the urltest group), `glob-awg-out` (the primary VPN interface when failover is on) and `glob-1-out`, `glob-2-out` and so on for the individual URIs in the list.
 
@@ -20,13 +20,14 @@ The "Default" column shows what the code uses when the option is absent. If the 
 |--------|------|---------|-------------|
 | `engine_mode` | `native` | `native` | `apply` rejects any other value and asks you to run `migrate`. Migrate replaces `singbox` with `native` |
 | `config_schema_version` | int | `0` | UCI schema version. The current `migrate` raises it to `5`. The template ships `4`, and the first `migrate` after install brings it to `5` |
-| `bootstrap_dns_server` | IP | `77.88.8.8` | Upstream for the DNS server on `127.0.0.42`. Every A query that does not get a FakeIP goes here over plain UDP port 53. The same server is used when community lists are downloaded directly |
+| `bootstrap_dns_server` | IP | `77.88.8.8` | Resolver for queries outside FakeIP. The path depends on `dns_upstream_via`. Also used for direct list downloads |
 | `dns_upstream_via` | `auto` / `wan` / `tunnel` | `auto` | How queries outside fakeip reach `bootstrap_dns_server`. `wan`: plain UDP from the WAN. `tunnel`: over TCP through the main section's active channel. `auto`: both at once, first answer wins, so a provider that drops UDP/53 now and then does not leave the unlisted sites without DNS |
 | `dns_rewrite_ttl` | int, seconds | `60` | TTL in FakeIP answers. Answers from the upstream always carry TTL 60 |
 | `dns_type` | `doh` / `dot` / `udp` | `doh` | Goes into the engine plan, but the native engine DNS server does not use it at the moment |
 | `dns_server` | string | `1.1.1.1` | Same as `dns_type`. Not used by the native engine at the moment |
 | `disable_quic` | `0` / `1` | `0` | `1` rejects UDP/443 to FakeIP addresses with an nft rule and drops UDP/443 inside tproxy. Clients fall back to TCP |
 | `disable_lan_ipv6` | `0` / `1` | `1` | Turns off RA and DHCPv6 on LAN and sets `filter_aaaa` in dnsmasq. Tproxy is IPv4 only, and without this Meta and Telegram can bypass the proxy over IPv6. `0` restores the saved LAN settings |
+| `enabled` | `0` / `1` | `1` | `0` stops the engine and removes interception for all sections. The monitor waits for re-enabling. Manual DNS settings are left untouched |
 | `dont_touch_dhcp` | `0` / `1` | `0` | With `0` the monitor configures dnsmasq. With `1` it leaves dnsmasq, DHCP and LAN IPv6 unchanged even on stop. Forward to `127.0.0.42#16053` manually. The legacy listener on `127.0.0.42:53` also works if free |
 | `source_network_interfaces` | string | auto | Space-separated device or UCI network names such as `br-home eth1.20`. Selects LANs for tproxy, DNS interception and IPv6 management. Ports of `br-*` bridges are included too |
 | `source_docker` | `0` / `1` | `1` | Traffic from Docker bridges (`docker0` and `br-<hex>`) is intercepted like LAN client traffic, hotplug picks up new bridges by itself. `0` turns it off. The option is not in the template or in LuCI |
@@ -40,6 +41,11 @@ The "Default" column shows what the code uses when the option is absent. If the 
 | `delay_history_points` | int | `50` | Delay points per channel in `/var/run/hybrid-failover/delay-history.json`, from 10 to 200. A non-numeric value gives 10 |
 | `output_network_interface` | string | empty | Read into the engine plan, but the native engine does not apply it |
 | `list subscription_urls` | list | - | Subscription URLs. `hybrid-failover subscription-refresh` or LuCI write the links into `main_section` |
+| `subscription_user_agent` | string | auto | An explicit User-Agent disables automatic selection for all subscriptions |
+| `subscription_hwid` | string | auto | Device ID. Defaults to a value derived from the router MAC and model |
+| `subscription_device_os` | string | `OpenWrt Linux` | Client OS name |
+| `subscription_os_version` | string | kernel version | Client OS version |
+| `subscription_device_model` | string | router model | Device model sent to the provider |
 | `list subscription_exclude_keywords` | list | - | Ignore servers whose imported display name contains any listed substring, ignoring case. If every server is excluded, keep the existing channels |
 | `subscription_update_interval` | `off` / `1h` / `3h` / `6h` / `12h` / `1d` | `off` | Cron period for `hybrid-failover subscription-refresh`. The job exists only when `subscription_urls` is set. A refresh replaces the links the previous refresh wrote (remembered in `/etc/hybrid-failover/subscription-links.json`) and keeps the links added by hand. A subscription with no supported links changes nothing. Server names from the subscription go into the section's `channel_names`; names set by hand stay |
 | `partner_url` | URL or `off` | PulseVPN link | Where a subscription for this router can be obtained. LuCI and the bot show it when there are no channels or subscriptions. `off` hides the hint |
@@ -57,11 +63,10 @@ For startup errors, check `logread -e hybrid-failover`. If the message mentions 
 
 ### Options with no effect in the native engine
 
-These options are in the template and in LuCI, but the native engine does not use them. Apart from `enabled`, only the legacy sing-box code and the Clash API address lookup read them. The native engine has no Clash API HTTP server, and nothing listens on `:9090`.
+These options are in the template and in LuCI, but the native engine does not use them. Only the legacy sing-box code and the Clash API address lookup read them. The native engine has no Clash API HTTP server, and nothing listens on `:9090`.
 
 | Option | Template | What it used to do |
 |--------|----------|--------------------|
-| `enabled` | `1` | A flag in LuCI. The code does not read it, the service is enabled with `/etc/init.d/hybrid-failover enable` |
 | `cache_path` | `/etc/sing-box/cache.db` | sing-box cache file. Schema migration v1 sets it when the option is missing |
 | `clash_api_listen` | `127.0.0.1:9090` | sing-box Clash API address |
 | `service_listen_address` | empty | Fallback Clash API address when `clash_api_listen` is empty |
@@ -77,7 +82,7 @@ Rules for individual LAN clients. A rule sets the client IP and how its traffic 
 
 | Option | Type | Description |
 |--------|------|-------------|
-| `ip` | string | Client IP or CIDR, for example `192.168.11.236`. A rule without `ip` is skipped |
+| `ip` | string | Client IP or CIDR, for example `192.0.2.50`. A rule without `ip` is skipped |
 | `mode` | string | Mode, see the table below |
 | `section` | string | Routing section. Only needed for `full_route` |
 
@@ -87,7 +92,7 @@ Rules for individual LAN clients. A rule sets the client IP and how its traffic 
 |-------|---------|--------------|
 | `include` | `in` | All client traffic is marked and goes into tproxy. Engine rules decide where it goes next |
 | `exclude` | `out` | Client DNS is not intercepted and traffic does not enter tproxy by subnet. FakeIP addresses of community domains still go through the proxy if the client asks the router for DNS. Do not put Xbox or PS consoles here, use `subnet_bypass_ips` for them |
-| `full_route` | `full`, `fully_routed` | Client traffic is marked as with `include`, and the engine sends everything from this IP to `section`, ahead of the list rules |
+| `full_route` | `full`, `fully_routed` | The selected section applies after blocks and strict bindings, before ordinary lists |
 | `global_exclude` | `routing_excluded` | Only worked in sing-box, as a destination exclusion from routing. The native engine does not handle this mode |
 
 After changing rules LuCI reloads on its own. From the console run `hybrid-failover reload`.
@@ -180,13 +185,13 @@ Custom subnets (`user_subnets`, `user_subnets_text`, `local_subnet_lists`, `remo
 
 | Option | Type | Description |
 |--------|------|-------------|
-| `list channel_names` | list | Your own channel names as `id=Name`. The channel ids are shown on the "Сервисы и каналы" (Services and channels) tab, by `/routes` in the bot and by `hybrid-failover rpc ListRoutes` |
+| `list channel_names` | list | Your own channel names as `id=Name`. The channel ids are shown on the **Services and channels** tab, by `/routes` in the bot and by `hybrid-failover rpc ListRoutes` |
 
 ### When every channel is down
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `direct_when_down` | `1` | For `vpn` and `proxy` sections. While none of the section's channels passes its urltest probe, the traffic of its lists goes direct through the ISP instead of failing. As soon as a channel passes a probe, the traffic returns to the tunnel. When a channel counted as alive but a connection through it could not be opened, the engine tries direct right away. A `proxy` section with no link at all does not break the config with this option on, it goes direct as a whole. Lists bound with `on_down 'block'` are never sent direct. `0` restores the old behaviour: with dead channels, connections to listed sites are not established |
+| `direct_when_down` | `1` | For `vpn` and `proxy` sections. While none of the section's channels passes its urltest probe, the traffic of its lists goes direct through the ISP instead of failing. As soon as a channel passes a probe, the traffic returns to the tunnel. When a channel counted as alive but a connection through it could not be opened, the engine tries direct right away. A `proxy` section with no link at all does not break the config with this option on, it goes direct as a whole. Channel bindings with `on_down tunnel` prevent direct fallback even when a subscription is empty. `0` restores the old behaviour: with dead channels, connections to listed sites are not established |
 
 ### Section channels
 
@@ -217,12 +222,14 @@ Binds one or more lists of a section to a channel. A list with no binding goes t
 | `section` | string | Routing section |
 | `list lists` | list | List keys: a `community_lists` name (`youtube`), `user` for the section's own domains and subnets, `local` for `local_domain_lists`, `user:<name>` for a `user_list` |
 | `channel` | string | Channel id, `auto` (the pool, same as no binding), `balance` (sites shared between live channels by speed), `direct` (no tunnel) or `block` |
-| `on_down` | `pool` / `direct` / `block` | Where the lists go while the bound channel fails its urltest. Defaults to `pool` |
+| `on_down` | `pool` / `tunnel` / `direct` / `block` | Where the lists go while the bound channel fails its urltest. Defaults to `pool` |
 | `enabled` | bool | Defaults to `1` |
+
+Set `on_down tunnel` on a list pinned to a channel to try that channel first, then other available tunnels in the section. If the preferred channel is removed, the remaining tunnels can still carry the list. If none works, the engine rejects the connection. This applies to traffic handled by the engine that matches the list. In Telegram use `/route user:work 2 tunnel`.
 
 A channel counts as down when its last urltest probe failed. Before the first probe it counts as alive. When a connection through the channel cannot be opened, the engine tries the next `on_down` target right away instead of waiting for the probe.
 
-With `balance` the engine shares sites between the live channels of the section, sticky per site: every connection to one site (the registrable domain, or the IP) uses one channel while that channel lives and keeps its speed tier. Sites that check the session IP keep working. Channels up to 1.5x slower than the best one get a full share of sites, up to 2.5x a half share, slower ones get no new sites while others are up. Video CDNs (googlevideo.com, cdninstagram.com, fbcdn.net, telesco.pe, ttvnw.net, nflxvideo.net) are keyed by the full server name, so a video stream spreads over the channels while one video stays on one channel. When the bound channel is removed from the section, its lists go back to the pool, and `validate` and the services tab warn about it.
+With `balance` the engine shares sites between the live channels of the section, sticky per site: every connection to one site (the registrable domain, or the IP) uses one channel while that channel lives and keeps its speed tier. Sites that check the session IP keep working. Channels up to 1.5x slower than the best one get a full share of sites, up to 2.5x a half share, slower ones get no new sites while others are up. Video CDNs (googlevideo.com, cdninstagram.com, fbcdn.net, telesco.pe, ttvnw.net, nflxvideo.net) are keyed by the full server name, so a video stream spreads over the channels while one video stays on one channel. LuCI warns when the bound channel is removed. Ordinary bindings return to the pool. The `tunnel` mode continues to prohibit direct fallback.
 
 Example:
 

@@ -18,9 +18,9 @@ const enginePlanHashPath = "/var/run/hybrid-failover/engine-plan.sha256"
 const engineSyncRequestPath = "/var/run/hybrid-failover/engine-sync.request"
 
 var (
-	engineSyncMu        sync.Mutex
-	lastEnginePlanHash  string
-	lastUCIConfigFP     string
+	engineSyncMu       sync.Mutex
+	lastEnginePlanHash string
+	lastUCIConfigFP    string
 )
 
 func uciConfigFingerprint(path string) (string, error) {
@@ -142,7 +142,7 @@ func compileEnginePlan(uciPath string) (*plan.Plan, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	if !engine.NativeEnabled(pkg) {
+	if !pkg.ServiceEnabled() || !engine.NativeEnabled(pkg) {
 		return nil, "", nil
 	}
 	p, err := engine.CompilePlan(pkg)
@@ -161,7 +161,7 @@ func applyNativeEngine(uciPath string) (Result, error) {
 		return Result{}, err
 	}
 	if p == nil {
-		return Result{}, nil
+		return Result{Disabled: true}, nil
 	}
 	if err := os.MkdirAll("/var/run/hybrid-failover", 0o755); err != nil {
 		return Result{}, err

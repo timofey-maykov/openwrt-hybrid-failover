@@ -169,3 +169,26 @@ func TestFetchErrorsNeverCarryTheToken(t *testing.T) {
 		t.Fatalf("token in error: %v", err)
 	}
 }
+
+func TestRefreshHistoryAndQuota(t *testing.T) {
+	old := paths.SubscriptionStatus
+	paths.SubscriptionStatus = filepath.Join(t.TempDir(), "status")
+	defer func() { paths.SubscriptionStatus = old }()
+	start := time.Now().UTC()
+	for i := 0; i < 12; i++ {
+		if err := WriteStatus(Status{UpdatedAt: start.Add(time.Duration(i) * time.Minute), OK: i == 0, Applied: 12 - i}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, ok := ReadStatus()
+	if !ok || len(got.History) != 10 || got.History[0].Applied != 1 || got.LastSuccess == nil || !got.LastSuccess.Equal(start) {
+		t.Fatal(got)
+	}
+	used, total := trafficQuota("upload=2; download=20; total=100; expire=0")
+	if used == nil || *used != 22 || total != 100 {
+		t.Fatal(used, total)
+	}
+	if u, _ := trafficQuota("total=0"); u != nil {
+		t.Fatal(u)
+	}
+}

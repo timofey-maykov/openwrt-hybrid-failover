@@ -150,7 +150,7 @@ func formatEvent(ev notify.Event, router string) string {
 	if ev.Time.IsZero() {
 		when = "?"
 	}
-	reason := ev.Reason
+	reason := notify.ReasonText(ev.Reason)
 	if reason == "" {
 		reason = "-"
 	}

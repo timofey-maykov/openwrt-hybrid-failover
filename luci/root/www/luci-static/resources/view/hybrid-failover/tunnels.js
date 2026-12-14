@@ -109,9 +109,20 @@ return view.extend({
 	timer: null,
 
 	load: function() {
+		try {
+			var saved = JSON.parse(localStorage.getItem('hf-tunnels') || '{}');
+			this.section = saved.section || '';
+			if (saved.range)
+				this.range = saved.range;
+			if (saved.refresh != null)
+				this.refresh = saved.refresh;
+		}
+		catch (e) {}
+
 		return Promise.all([
 			this.readFile(FINE_FILE),
-			this.readFile(COARSE_FILE)
+			this.range > FINE_SPAN ? this.readFile(COARSE_FILE) : null,
+			L.resolveDefault(hfui.rpc.history(),null)
 		]);
 	},
 
@@ -123,17 +134,11 @@ return view.extend({
 
 	render: function(res) {
 		var self = this;
+		this.events = hfui.unwrapData(res[2]) || [];
+		this.historyAt = Date.now();
 		this.fine = res[0];
 		this.coarse = res[1];
 		this.coarseAt = Date.now();
-		try {
-			var saved = JSON.parse(localStorage.getItem('hf-tunnels') || '{}');
-			if (saved.range)
-				this.range = saved.range;
-			if (saved.refresh != null)
-				this.refresh = saved.refresh;
-		}
-		catch (e) {}
 
 		hfc.injectCSS();
 		var root = E('div', { 'class': 'hft hf-page' });
@@ -153,6 +158,7 @@ return view.extend({
 			'class': 'cbi-input-select',
 			'change': function(ev) {
 				self.section = ev.target.value;
+				self.save();
 				self.redraw(true);
 			}
 		});
@@ -201,6 +207,11 @@ return view.extend({
 			this.pauseBtn
 		]));
 
+		this.compare = E('details',{'class':'hf-sheet'});
+		this.switches = E('div',{'class':'hf-dim'});
+		root.appendChild(this.compare);
+		root.appendChild(this.switches);
+		root.addEventListener('change',function(ev) { if (ev.target.matches('.hf-theme')) self.redraw(true); });
 		this.tilesEl = E('div', { 'class': 'hft-tiles' });
 		root.appendChild(this.tilesEl);
 		this.emptyEl = E('div', { 'class': 'hft-empty', 'style': 'display:none' });
@@ -220,7 +231,7 @@ return view.extend({
 			active: mk({ title: _('Открытые соединения'), unit: 'count', height: 190, fill: true }),
 			newc: mk({ title: _('Новые соединения'), desc: _('в секунду'), unit: 'rate', height: 190, fill: false }),
 			delay: mk({
-				title: _('Задержка проверки'), desc: _('URL-тест канала, красным отмечены отказы'), unit: 'ms', height: 200, fill: false,
+				title: _('Задержка проверки'), desc: _('Красные участки показывают отказы, вертикальные линии — переключения'), unit: 'ms', height: 200, fill: false,
 				thresholds: [{ value: 300, color: 'rgb(250,222,42)' }, { value: 1000, color: 'rgb(242,73,92)' }],
 				legendCols: ['last', 'avg', 'min', 'max']
 			})
@@ -248,7 +259,7 @@ return view.extend({
 
 	save: function() {
 		try {
-			localStorage.setItem('hf-tunnels', JSON.stringify({ range: this.range, refresh: this.refresh }));
+			localStorage.setItem('hf-tunnels', JSON.stringify({ range: this.range, refresh: this.refresh, section:this.section }));
 		}
 		catch (e) {}
 	},
@@ -283,9 +294,11 @@ return view.extend({
 		var needCoarse = this.span() > FINE_SPAN && (force || Date.now() - this.coarseAt > 30000);
 		return Promise.all([
 			this.readFile(FINE_FILE),
-			needCoarse ? this.readFile(COARSE_FILE) : Promise.resolve(this.coarse)
+			needCoarse ? this.readFile(COARSE_FILE) : Promise.resolve(this.coarse),
+			Date.now() - this.historyAt > 30000 ? L.resolveDefault(hfui.rpc.history(),null) : null
 		]).then(function(r) {
 			self.fine = r[0];
+			if (r[2]) { self.events = hfui.unwrapData(r[2]) || []; self.historyAt = Date.now(); }
 			if (needCoarse) {
 				self.coarse = r[1];
 				self.coarseAt = Date.now();
@@ -316,14 +329,23 @@ return view.extend({
 	/* Channel list, colours fixed by order so a channel keeps its colour. */
 	channels: function() {
 		var src = (this.fine && this.fine.channels) || (this.coarse && this.coarse.channels) || [];
-		var sections = {};
-		src.forEach(function(c) { sections[c.section] = true; });
+		var sections = Object.create(null), counts = Object.create(null);
+		src.forEach(function(c) {
+			sections[c.section] = true;
+			var key = c.section + '/' + c.name;
+			counts[key] = (counts[key] || 0) + 1;
+		});
 		var many = Object.keys(sections).length > 1;
 		var self = this;
 		return src.map(function(c, i) {
+			var name = c.name;
+			var pos = /-(\d+)-out$/.exec(c.tag || '');
+			if (counts[c.section + '/' + name] > 1)
+				name += ' #' + (pos ? pos[1] : i + 1);
 			return Object.assign({}, c, {
+				name: name,
 				color: hfc.PALETTE[i % hfc.PALETTE.length],
-				label: many ? c.name + ' · ' + c.section : c.name
+				label: many ? name + ' · ' + c.section : name
 			});
 		}).filter(function(c) { return !self.section || c.section === self.section; });
 	},
@@ -363,13 +385,59 @@ return view.extend({
 		});
 	},
 
+	compareChannels:function(channels) {
+		var self = this;
+		var sig = JSON.stringify(channels.map(function(c){return [c.key,c.label];}));
+		if (this.compareSig !== sig) {
+			this.compareSig = sig;
+			var stored;
+			try { stored = JSON.parse(hfui.preference('compare.' + self.section)); } catch (e) {}
+			var picks = channels.filter(function(c){return Array.isArray(stored) && stored.includes(c.key);});
+			this.picked = new Set((picks.length ? picks : channels.slice(0,3)).map(function(c){return c.key;}));
+			this.group.hidden = {};
+			var title = this.compareTitle = E('summary');
+			var list = E('div',{'class':'hf-flex'});
+			function changed() {
+				hfui.preference('compare.' + self.section,JSON.stringify(Array.from(self.picked)));
+				self.group.hidden = {};
+				self.redraw(true);
+			}
+			channels.forEach(function(c) {
+				var input = E('input',{type:'checkbox',value:c.key,checked:self.picked.has(c.key) ? '' : null,change:function() {
+					if (!input.checked && self.picked.size === 1) { input.checked = true; return; }
+					if (input.checked) self.picked.add(c.key);
+					else self.picked.delete(c.key);
+					changed();
+				}});
+				list.appendChild(E('label',{'class':'hft-ctl'},[input,c.label]));
+			});
+			function pick(n) {
+				self.picked.clear();
+				Array.from(list.querySelectorAll('input')).forEach(function(el,i) {
+					el.checked = i < n;
+					if (el.checked) self.picked.add(el.value);
+				});
+				changed();
+			}
+			this.compare.replaceChildren(title,E('div',{'class':'hf-flex'},[
+				E('button',{type:'button','class':'btn cbi-button',click:function(){pick(3);}},_('Первые три')),
+				E('button',{type:'button','class':'btn cbi-button',click:function(){pick(channels.length);}},_('Все каналы'))
+			]),list);
+		}
+		this.compareTitle.textContent = _('Сравнить каналы') + ' · ' + this.picked.size + ' / ' + channels.length;
+		return channels.filter(function(c){return self.picked.has(c.key);});
+	},
+
 	redraw: function(full) {
 		var self = this;
+		this.fillSections();
 		var chans = this.channels();
 		hfc.applyTheme(this.root, hfc.theme());
-		this.fillSections();
 		this.updateLive();
+		this.compare.hidden = !chans.length;
 		if (!chans.length) {
+			this.switches.replaceChildren();
+			this.eventSig = null;
 			this.emptyEl.style.display = '';
 			this.gridEl.style.display = 'none';
 			this.tilesEl.style.display = 'none';
@@ -385,13 +453,27 @@ return view.extend({
 		this.gridEl.style.display = '';
 		this.tilesEl.style.display = '';
 
+		chans = this.compareChannels(chans);
 		var win = this.window();
 		var mk = function(field, map, nullLabel) {
 			return chans.map(function(c) {
 				return { key: c.key, name: c.label, color: c.color, values: self.pick(win, c.key, field, map), nullLabel: nullLabel };
 			});
 		};
-		var base = { t: win.t, from: win.from, to: win.to, step: win.step };
+		var events = (Array.isArray(this.events) ? this.events : []).filter(function(ev) {
+			var at = Date.parse(ev.time || ev.Time) / 1000;
+			return at >= win.from && at <= win.to && chans.some(function(c){return c.section === (ev.section || ev.Section);});
+		});
+		var markers = events.map(function(ev){return Date.parse(ev.time || ev.Time)/1000;});
+		var eventSig = JSON.stringify(events);
+		if (this.eventSig !== eventSig) {
+			this.eventSig = eventSig;
+			this.switches.replaceChildren();
+			if (events.length) this.switches.appendChild(E('details',{'class':'hf-sheet'},[
+				E('summary',{},_('Переключения за период') + ' · ' + events.length),hfui.buildHistoryTable(events,'',50)
+			]));
+		}
+		var base = { markers:markers,t: win.t, from: win.from, to: win.to, step: win.step };
 		this.charts.rx.setData(Object.assign({ series: mk('rx', bits) }, base));
 		this.charts.tx.setData(Object.assign({ series: mk('tx', bits) }, base));
 		this.charts.active.setData(Object.assign({ series: mk('active') }, base));
@@ -423,12 +505,14 @@ return view.extend({
 	},
 
 	fillSections: function() {
-		var src = (this.fine && this.fine.channels) || [];
+		var src = (this.fine && this.fine.channels) || (this.coarse && this.coarse.channels) || [];
 		var names = [];
 		src.forEach(function(c) {
 			if (names.indexOf(c.section) < 0)
 				names.push(c.section);
 		});
+		if (names.length < 2 || names.indexOf(this.section) < 0)
+			this.section = '';
 		var sig = names.join(',');
 		if (sig === this._secSig)
 			return;
@@ -494,6 +578,7 @@ return view.extend({
 		this._tilesArgs = [chans, win];
 		var totals = (this.fine && this.fine.totals) || {};
 		var keys = chans.map(function(c) { return c.key; });
+		var keysId = JSON.stringify(keys);
 		var nodes = chans.map(function(c) {
 			var tot = totals[c.key] || {};
 			var rx = self.pick(win, c.key, 'rx'), tx = self.pick(win, c.key, 'tx');
@@ -508,7 +593,7 @@ return view.extend({
 			var pill = { up: _('Работает'), down: _('Недоступен'), na: _('Нет проверки') }[state];
 			var spark = E('canvas', { 'class': 'hfc-spark' });
 			var sum = rx.map(function(v, i) { return v == null && tx[i] == null ? null : (v || 0) + (tx[i] || 0); });
-			var tile = E('div', {
+			var tile = E('button', { type:'button', 'data-key':c.key, 'aria-pressed':self.group.hidden[c.key] ? 'false' : 'true', 'style':'text-align:left;color:inherit;white-space:normal;height:auto;width:100%;',
 				'class': 'hft-tile' + (self.group.hidden[c.key] ? ' hft-tile--off' : ''),
 				'title': _('Клик: показать только этот канал. Ctrl/Cmd+клик: скрыть или показать'),
 				'click': function(ev) { self.group.toggle(c.key, !(ev.ctrlKey || ev.metaKey), keys); }
@@ -535,12 +620,21 @@ return view.extend({
 						_('всего соединений') + ' ' + (tot.conns || 0))
 				].concat((c.lists || []).map(function(l) { return E('span', { 'class': 'hft-chip' }, l.replace(/^user:/, '')); })))
 			]);
+			tile._keysId = keysId;
 			tile._spark = [spark, sum, c.color];
 			return tile;
 		});
-		while (this.tilesEl.firstChild)
-			this.tilesEl.removeChild(this.tilesEl.firstChild);
-		nodes.forEach(function(n) { self.tilesEl.appendChild(n); });
+		nodes.forEach(function(n,i) {
+			var old = self.tilesEl.children[i];
+			if (!old) self.tilesEl.appendChild(n);
+			else if (old._keysId !== keysId || old.dataset.key !== n.dataset.key) old.replaceWith(n);
+			else {
+				old.className = n.className;
+				old.setAttribute('aria-pressed',n.getAttribute('aria-pressed'));
+				old.replaceChildren.apply(old,Array.from(n.childNodes));
+			}
+		});
+		while (this.tilesEl.children.length > nodes.length) this.tilesEl.lastChild.remove();
 		nodes.forEach(function(n) { hfc.drawSpark(n._spark[0], n._spark[1], n._spark[2]); });
 	}
 });

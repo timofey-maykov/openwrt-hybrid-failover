@@ -8,6 +8,7 @@ import (
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/control"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/dns"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/ipc"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/listdownload"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/outbound"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
@@ -96,6 +97,9 @@ func (r *Runtime) Start(ctx context.Context) error {
 			_ = r.legacyDNS.Stop()
 			log.Printf("hybrid-failover: manual DNS: legacy port 53 unavailable (%v), forward to %s#%d", err, plan.DNSListenAddr, plan.DNSListenPort)
 		}
+	}
+	if err := ipc.ServeExplain(ctx, r.router.Explain); err != nil {
+		log.Printf("hybrid-failover: route preview unavailable: %v", err)
 	}
 	if err := r.subscriptionDownload.Start(ctx); err != nil {
 		// This optional download helper must not take down LAN routing.

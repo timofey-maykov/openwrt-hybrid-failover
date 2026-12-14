@@ -1,0 +1,185 @@
+// Run the same view functions LuCI loads, with UCI and RPC isolated in memory.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const cfg = {
+	lr_main_youtube: {section: 'main', lists: ['youtube'], enabled: '0', channel: 'block'},
+	group: {section: 'main', lists: ['youtube', 'unknown', 'user:work'], channel: 'block'},
+	custom: {section: 'main', lists: ['music'], channel: 'direct', note: 'keep'},
+	unrelated: {section: 'office', lists: ['youtube'], channel: 'direct'}
+};
+const calls = {};
+const ctx = vm.createContext({
+	_: s => s, view: {extend: x => x}, baseclass: {extend: x => x},
+	rpc: {declare: ({method}) => (...args) => calls[method](...args)},
+	uci: {
+		sections: (_, type, cb) => Object.keys(cfg).forEach(key => cb({...cfg[key], '.name': key})),
+		get: (_, name) => cfg[name],
+		set: (_, name, key, val) => cfg[name][key] = structuredClone(val),
+		remove: (_, name) => delete cfg[name],
+		add: (_, type, name) => { assert(!cfg[name]); cfg[name] = {}; }
+	},
+	ui: {addNotification() {}}, L: {env: {}}, confirm: () => true,
+	E: (tag, attrs, children) => ({tag, attrs, children, appended:[], appendChild(child) {this.appended.push(child);}})
+});
+vm.runInContext('String.prototype.format = function(...args) { return this.replace(/%[sd]/g, () => args.shift()); };', ctx);
+function load(name) {
+	const file = 'luci/root/www/luci-static/resources/' + name + '.js';
+	return vm.runInContext('(function(){' + fs.readFileSync(file, 'utf8') + '\n})()', ctx);
+}
+const hf = ctx.hfui = load('hybrid-failover/hf-ui');
+const view = name => load('view/hybrid-failover/' + name);
+const services = view('services');
+const validSubnet = vm.runInContext('(' + fs.readFileSync('luci/root/www/luci-static/resources/view/hybrid-failover/services.js', 'utf8')
+	.match(/function validSubnet\(value\) \{[^]*?\n\}/)[0] + ')', ctx);
+for (const ip of ['0.0.0.0/0', '255.255.255.255/32', '192.0.2.42']) assert(validSubnet(ip));
+for (const ip of ['256.0.0.1', '192.0.2.0/33', '1.1.1.1/', '1.02.3.4','1.2.3.4/2/3']) assert(!validSubnet(ip));
+const before = structuredClone(cfg);
+const sec = {name: 'main', lists: [
+	{key: 'youtube', channel: 'block'}, {key: 'user:work', channel: 'block'}, {key: 'music', channel: 'direct'}
+]};
+services.state = {};
+const st = services.stateFor(sec);
+services.writeRoutes(sec);
+assert.deepEqual(cfg, before);
+st.lists.youtube = 'direct';
+st.lists.music = 'balance';
+services.writeRoutes(sec);
+assert.deepEqual(cfg.lr_main_youtube, before.lr_main_youtube);
+assert.deepEqual(cfg.unrelated, before.unrelated);
+assert.deepEqual(cfg.group.lists, ['unknown', 'user:work']);
+assert.deepEqual(cfg.lr_main_youtube_2.lists, ['youtube']);
+assert.equal(cfg.custom.note, 'keep');
+assert.equal(cfg.custom.channel, 'balance');
+delete st.lists['user:work'];
+st.lists.youtube = 'auto';
+services.writeRoutes(sec);
+assert.deepEqual(cfg.group.lists, ['unknown']);
+assert.deepEqual(cfg.lr_main_youtube, before.lr_main_youtube);
+assert(!cfg.lr_main_youtube_2);
+const status = {engine_mode:'native', engine_running:true, nft_ok:true, failover:{section:'main'},
+	controller:[{section:'office', active:'office-1-out'}], channels:[{type:'socks', available:false, probed:true}]};
+assert.equal(hf.controllerForSection(status,'main'), null);
+assert.equal(hf.activeChannelTag(status,'main'), '');
+assert.equal(hf.overallState(status,'main'), 'degraded');
+assert.equal(hf.overallState({...status,channels:[...status.channels,{type:'socks',available:true,delay_ms:10}]},'main'),'degraded');
+assert.equal(hf.overallState({...status,section_disabled:true},'main'),'disabled');
+assert.equal(hf.overallState({...status,engine_running:false},'main'),'down');
+assert.equal(hf.overallState(null),'unknown');
+const off = {...status, service_disabled:true, engine_running:false, nft_ok:false};
+assert.equal(hf.overallState(off),'off');
+assert.equal(hf.sectionDisabled(off,'office'),true);
+assert.equal(hf.activeChannelTag(off,'office'),'');
+assert.equal(hf.failedChannels(off).length,0);
+assert.equal(hf.overallState({...off,nft_ok:true}),'stopping');
+assert.equal(hf.overallState({...off,engine_running:true}),'stopping');
+const offChecks = hf.parseChecklist({data:{ok:true,report:off}});
+assert.equal(offChecks.length,1);
+assert(offChecks[0].ok && offChecks[0].info && offChecks[0].text.includes('выключен'));
+assert(!hf.parseChecklist({report:{...off,nft_ok:true}})[0].ok);
+assert(hf.parseChecklist({report:off,errors:['config error']}).some(item=>!item.ok));
+const checks = hf.parseChecklist({data:{ok:true,report:{...status,channels:[...status.channels,
+	{type:'urltest',available:false,probed:true},{type:'socks',available:true}]}}});
+assert(checks.some(x=>!x.ok && x.text.includes('1 из 2')));
+assert(!checks.some(x=>x.text==='Проверка пройдена'));
+assert.equal(hf.failedChannels({...status,section_disabled:true}).length,0);
+assert.equal(hf.failedChannels({...status,channels:[{available:false,detail:'no delay data'}]}).length,0);
+assert.equal(hf.delayPointsFromServer({channels:{demo:[1,2]}},'demo').length,2);
+assert.equal(hf.delayPointsFromServer({channels:[{tag:'demo',points:[1]}]},'demo').length,1);
+const subView = fs.readFileSync('luci/root/www/luci-static/resources/view/hybrid-failover/subscriptions.js','utf8');
+const renderSubscriptions = vm.runInContext('(function(){'+subView.split('return view.extend')[0]+'return subscriptionStatusNode;})()',ctx);
+const quota={configured:true,refreshed:true,sources:[{title:'Example',used:1048576,total:1073741824}],
+	history:[{at:'2026-01-01T00:00:00Z',ok:true,applied:5}]};
+const panel=JSON.stringify(renderSubscriptions(quota));
+assert.match(panel,/Использовано 1 МБ/);
+assert.match(panel,/Лимит 1 ГБ/);
+assert.match(panel,/История обновлений/);
+assert.doesNotMatch(JSON.stringify(renderSubscriptions({...quota,stale:true})),/Example/);
+assert.equal(hf.overallState({...status,channels:[{detail:'no delay data',available:false}]},'main'), 'up');
+assert.deepEqual(Array.from(hf.sectionOptions(status.controller,'main',['main','office','extra'])), ['main','office','extra']);
+assert.notEqual(...[1,2].map(index => hf.routeLabel({channels:[{index:1,name:'host'},{index:2,name:'host'}]}, {index,name:'host'})));
+async function actions() {
+	assert.equal(hf.activeChannelTag(status), '');
+	calls.global_check = async () => ({ok:true,data:{ok:true,report:status}});
+	calls.validate = async () => ({ok:false,output:'bad config'});
+	const result = await hf.rpc.globalCheck();
+	assert.equal(result.ok, false);
+	assert(hf.parseChecklist(result).some(item => !item.ok && item.text.includes('bad config')));
+	const dashboard = view('dashboard');
+	let pending;
+	dashboard.load = () => new Promise(resolve => {pending = resolve;});
+	const responses = [];
+	dashboard.applyLoadResults = results => responses.push(results[0].data);
+	dashboard.updateSectionPicker = dashboard.updateSwitchPanel = dashboard.renderMonitor = () => {};
+	const first = dashboard.refreshAll(), finish = pending;
+	const next = dashboard.refreshAll();
+	pending([{ok:true,data:'next'}]); await next;
+	finish([{ok:true,data:'old'}]); await first;
+	assert.deepEqual(responses, ['next']);
+	const update = view('update');
+	calls.update_status = async () => ({data:{installed:'1.8.0',state:{state:'done',to:'1.8.0'}}});
+	calls.status = async () => ({ok:true,data:status});
+	update._status = await update.load();
+	assert.equal(update._verified.engine_running,true);
+	calls.status = async () => {throw Error('restarting');};
+	update._status = await update.load();
+	assert.equal(update._verified,null);
+	assert.equal(update._status.installed,'1.8.0');
+	update._status = {installed:'1.7.100',check:{available:true,latest:'1.7.99'}};
+	assert(!update.state().available);
+	update._status.check.latest = '1.7.101';
+	assert(update.state().available);
+	let polling = false;
+	update.refresh = () => {};
+	update.startPolling = () => { polling = true; };
+	calls.update_apply = async () => ({ok:false,output:'failed'});
+	await update.handleApply();
+	assert(!polling);
+	calls.update_apply = async () => ({ok:true,data:{started:true}});
+	await update.handleApply();
+	assert(polling);
+	const bot = view('bot');
+	assert.equal(bot.serviceState(null), null);
+	assert.equal(bot.serviceState({}), false);
+	assert.equal(bot.serviceState({'hybrid-failover-bot':{instances:{one:{running:true}}}}),true);
+	console.log('LuCI routes, subnets, section isolation, status, polling, updates and bot state passed');
+}
+actions().catch(err => {console.error(err); process.exitCode = 1;});
+
+ctx.document = {
+	createElementNS(ns, tag) {
+		assert.equal(ns, 'http://www.w3.org/2000/svg');
+		return {tag, children: [], setAttribute(k, v) {this[k] = v;}, appendChild(el) {this.children.push(el);}};
+	}
+};
+const spark = hf.buildSparklineSVG('main-1-out', {channels:[{channel:'main-1-out',samples:[
+	{ok:true, delay_ms:50}, {ok:true,delay_ms:65}, {ok:false,delay_ms:0}, {ok:true,delay_ms:43}
+]}]});
+assert.deepEqual(spark.children.map(el=>el.tag), ['polyline','circle','circle']);
+assert.equal(spark.children[1].fill,'#dc2626');
+ctx.localStorage = {getItem: () => '{}', setItem() {throw new Error('quota');}};
+hf.recordDelayHistoryLocal([{name:'one', delay_ms:20}]);
+assert.equal(hf.buildSparklineSVG('one', null).tag,'span');
+
+const history = {channels:[{channel:'main-3-out',samples:[
+	{ok:false}, {ok:false}, {ok:true,delay_ms:50}, {ok:false}, {ok:true,delay_ms:55}
+]}]};
+const stats = hf.channelStats(history,'main-3-out');
+assert.deepEqual([stats.passed,stats.total,stats.outages,stats.percent], [2,5,2,40]);
+assert.equal(hf.channelStats(history,'absent'),null);
+assert.equal(hf.channelStats({x:[{d:3}]},'x'),null);
+for (const n of [10,50,200]) {
+	const svg = hf.buildSparklineSVG('x',{x:Array.from({length:n},(_,i)=>({ok:true,delay_ms:i+1}))});
+	assert.equal(svg.children[0].points.split(' ').length, n);
+}
+const strict = {name:'strict',channels:[{id:'spare',tag:'x',name:'backup'}],
+	lists:[{key:'work',channel:'first'}],bindings:[{name:'binding',channel:'first',lists:['work'],via:'pool',current:'x',on_down:'tunnel'}]};
+assert.match(services.nowText(strict,strict.lists[0]).children,/backup/);
+strict.bindings[0].via='block';
+assert.match(services.nowText(strict,strict.lists[0]).children,/Нет доступных/);
+const state = services.stateFor(strict);
+state.lists.work = 'spare';
+services.writeRoutes(strict);
+assert.equal(cfg.lr_strict_work.on_down,'tunnel');
+const panels=hf.buildFailoverPanels({...status,controller:[{section:'main',last_switch_at:new Date().toISOString(),last_switch_reason:'urltest faster'}]},'main');
+assert.match(JSON.stringify(panels),/ниже задержка/);

@@ -35,6 +35,9 @@ func Setup() error {
 func ApplyFromUCI(pkg *uci.Package) error {
 	nftMu.Lock()
 	defer nftMu.Unlock()
+	if !pkg.ServiceEnabled() {
+		return teardownLocked()
+	}
 
 	var last error
 	for attempt := 0; attempt < 2; attempt++ {
@@ -279,6 +282,30 @@ func teardownLocked() error {
 	_ = exec.Command("nft", "delete", "table", "inet", NFTTable).Run()
 	_ = exec.Command("ip", "rule", "del", "fwmark", FWMark, "table", RouteTable).Run()
 	_ = exec.Command("ip", "route", "flush", "table", RouteTable).Run()
+	return nil
+}
+
+// CheckStopped detects partial teardown too. Check only rules belonging to
+// this service and do not assume a failed nft invocation means no table.
+func CheckStopped() error {
+	tables, err := exec.Command("nft", "list", "tables").Output()
+	if err != nil {
+		return fmt.Errorf("nft list tables: %w", err)
+	}
+	for _, line := range strings.Split(string(tables), "\n") {
+		if strings.TrimSpace(line) == "table inet "+NFTTable {
+			return fmt.Errorf("nft table %s still present", NFTTable)
+		}
+	}
+	rules, err := exec.Command("ip", "rule", "list").Output()
+	if err != nil {
+		return fmt.Errorf("ip rule list: %w", err)
+	}
+	for _, line := range strings.Split(string(rules), "\n") {
+		if strings.Contains(line, "fwmark "+FWMark+" lookup "+RouteTable) {
+			return fmt.Errorf("policy rule %s still present", FWMark)
+		}
+	}
 	return nil
 }
 

@@ -28,3 +28,13 @@ func TestChannelRuntimeIfaceOnlyForTunnels(t *testing.T) {
 		t.Fatalf("awg channel: %+v", got[1])
 	}
 }
+
+func TestTunnelOnlyBindingState(t *testing.T) {
+	p := &plan.Plan{Bindings: []plan.BindingPlan{{Name: "work", Section: "main", OnDown: "tunnel", Channel: "preferred", ChannelTag: "main-1-out", OutboundTag: "work-group"}}}
+	for current, via := range map[string]string{"work-group": "block", "": "block", "main-1-out": "channel", "main-2-out": "pool"} {
+		got := bindingRuntime(p, func(string) string { return current })[0]
+		if got.Via != via || (via == "block" && got.Current != "") {
+			t.Fatal(got)
+		}
+	}
+}

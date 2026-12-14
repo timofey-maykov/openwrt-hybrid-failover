@@ -90,7 +90,7 @@
   <!-- title -->
   <text x="60" y="66" class="t" font-size="30" font-weight="800" letter-spacing="-0.5">Hybrid Failover</text>
   <text x="298" y="66" class="s" font-size="16" font-weight="500">как работает сервис на OpenWrt</text>
-  <text x="60" y="92" class="s" font-size="13">Каналы наружу: AmneziaWG и прокси по ссылкам, urltest держит живой по политике, свои каналы для списков сервисов, DNS с fakeip, управление из LuCI и Telegram</text>
+  <text x="60" y="92" class="s" font-size="13">Как роутер выбирает канал для сайта и что происходит, если соединение пропадает</text>
 
   <!-- ===================== CONTROL PLANE ===================== -->
   <text x="400" y="132" class="lbl">Управление</text>
@@ -112,7 +112,7 @@
   <g filter="url(#soft)">
     <rect x="830" y="142" width="240" height="70" rx="14" class="card"/>
     <rect x="830" y="142" width="240" height="3" rx="1.5" fill="url(#violet)"/>
-    <text x="850" y="170" class="cardT">Pending-конфиг</text>
+    <text x="850" y="170" class="cardT">Черновик бота</text>
     <g class="mono" font-size="11" fill="#c4b5fd">
       <text x="850" y="193">capture → validate → apply</text>
     </g>
@@ -199,7 +199,7 @@
     <rect x="650" y="444" width="3" height="80" rx="1.5" fill="url(#cyan)"/>
     <text x="670" y="472" class="cardT">Native engine</text>
     <text x="670" y="492" class="cardS">правила по доменам и подсетям</text>
-    <text x="670" y="510" class="cardS">per-client правила по IP клиента</text>
+    <text x="670" y="510" class="cardS">правила по IP устройства</text>
   </g>
   <path d="M775 524 V562" class="flow data" marker-end="url(#aData)"/>
 
@@ -207,7 +207,7 @@
     <rect x="650" y="568" width="250" height="66" rx="14" class="card"/>
     <rect x="650" y="568" width="3" height="66" rx="1.5" fill="url(#cyan)"/>
     <text x="670" y="595" class="cardT">Selector</text>
-    <text x="670" y="615" class="cardS"><tspan class="mono">glob-out</tspan> · авто или ручной пин</text>
+    <text x="670" y="615" class="cardS"><tspan class="mono">glob-out</tspan> · авто или вручную</text>
   </g>
   <path d="M775 634 V694" class="flow data" marker-end="url(#aData)"/>
   <text x="787" y="668" class="s" font-size="11">по умолчанию</text>
@@ -216,9 +216,9 @@
     <rect x="650" y="700" width="250" height="98" rx="14" class="card"/>
     <rect x="650" y="700" width="3" height="98" rx="1.5" fill="url(#cyan)"/>
     <text x="670" y="727" class="cardT">URLTest</text>
-    <text x="670" y="747" class="cardS">probe generate_204 каждые 3 мин</text>
-    <text x="670" y="765" class="cardS">tolerance 50 ms, выбирает живой</text>
-    <text x="670" y="783" class="cardS">и самый быстрый канал</text>
+    <text x="670" y="747" class="cardS">Интервал задаётся в секции</text>
+    <text x="670" y="765" class="cardS">Сравнивает задержку с учётом</text>
+    <text x="670" y="783" class="cardS">порога переключения</text>
   </g>
 
   <!-- ---- Outbounds column ---- -->
@@ -258,7 +258,7 @@
     <text x="980" y="712" class="cardS">socks4 / 4a / 5 · <tspan class="mono">glob-4-out</tspan></text>
   </g>
   <text x="960" y="756" class="s" font-size="11.5">Ссылки: vless:// ss:// trojan:// hy2:// socks5://</text>
-  <text x="960" y="775" class="s" font-size="11.5">vpn:// Amnezia декодируется в vless:// или awg2://</text>
+  <text x="960" y="775" class="s" font-size="11.5">Amnezia vpn:// → vless:// / awg2://</text>
   <text x="960" y="800" class="lbl" font-size="10">Прокси</text>
   <rect x="1010" y="792" width="200" height="1" fill="#fbbf24" fill-opacity="0.35"/>
 
@@ -301,7 +301,7 @@
     <rect x="80" y="478" width="200" height="60" rx="14" class="card"/>
     <text x="104" y="514" font-size="22">📺</text>
     <text x="140" y="505" class="cardT">Телевизор</text>
-    <text x="140" y="524" class="cardS">per-client правила</text>
+    <text x="140" y="524" class="cardS">правила устройств</text>
   </g>
   <g filter="url(#soft)">
     <rect x="80" y="552" width="200" height="60" rx="14" class="card"/>
@@ -322,7 +322,7 @@
   <path d="M322 363 H404" class="flow dns" marker-end="url(#aDns)"/>
   <text x="330" y="352" fill="#2dd4bf" font-size="10.5" font-weight="600">DNS :53</text>
   <path d="M322 296 H775 V324" class="flow data" marker-end="url(#aData)"/>
-  <text x="330" y="288" fill="#3fd0ff" font-size="10.5" font-weight="600">TCP / UDP, весь трафик</text>
+  <text x="330" y="288" fill="#3fd0ff" font-size="10.5" font-weight="600">TCP / UDP</text>
 
   <!-- ===================== INTERNET ===================== -->
   <g filter="url(#soft)">
@@ -343,10 +343,10 @@
   <g filter="url(#soft)">
     <rect x="1300" y="700" width="250" height="118" rx="16" class="card" stroke="#fbbf24" stroke-opacity="0.5"/>
     <text x="1322" y="728" class="cardT" fill="#fbbf24">Failover</text>
-    <text x="1322" y="751" class="cardS">Канал упал или не прошёл probe:</text>
-    <text x="1322" y="769" class="cardS">urltest переводит трафик на живой.</text>
-    <text x="1322" y="787" class="cardS">Политика решает: вернуться на</text>
-    <text x="1322" y="805" class="cardS">основной или держать самый быстрый.</text>
+    <text x="1322" y="751" class="cardS">При сбое роутер проверяет,</text>
+    <text x="1322" y="769" class="cardS">есть ли рабочий резерв.</text>
+    <text x="1322" y="787" class="cardS">Когда вернуть основной канал,</text>
+    <text x="1322" y="805" class="cardS">зависит от настроек секции.</text>
   </g>
 
   <!-- ===================== LEGEND ===================== -->

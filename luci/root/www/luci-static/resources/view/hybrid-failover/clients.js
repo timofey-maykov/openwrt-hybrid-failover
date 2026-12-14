@@ -85,6 +85,8 @@ return view.extend({
 		var st = statusRes ? hfui.unwrapData(statusRes) : null;
 		var running = st ? hfui.proxyRunning(st) : null;
 
+		if (!res || res.ok === false || d.ok === false)
+			return hfui.buildErrorBanner(_('не удалось получить статус'));
 		if (!rules.length) {
 			return E('div', { 'class': 'hf-empty' }, running === false ?
 				_('Движок не запущен. Правила начнут действовать после запуска.') :
@@ -92,6 +94,7 @@ return view.extend({
 		}
 		var legacy = rules.some(function(c) { return /^legacy-/.test(c.source || c.name || ''); });
 		return E('div', {}, [
+			running === false ? E('p', {}, _('Движок не запущен. Правила начнут действовать после запуска.')) : '',
 			hfui.wrapTable(E('table', { 'class': 'hf-mon-table' }, [
 				E('thead', {}, E('tr', {}, [
 					E('th', {}, _('Устройство')),
@@ -101,7 +104,7 @@ return view.extend({
 				E('tbody', {}, rules.map(function(c) {
 					return E('tr', {}, [
 						E('td', {}, self.deviceCell(c.ip || c.ipaddr)),
-						E('td', {}, MODE_SHORT[c.mode] || c.mode || '-'),
+						E('td', {}, hfui.pill(MODE_SHORT[c.mode] || c.mode || '-', c.mode === 'full_route' ? 'ok' : 'plain')),
 						E('td', {}, c.section || '-')
 					]);
 				}))
@@ -112,9 +115,14 @@ return view.extend({
 	},
 
 	addFromNetwork: function() {
+		// Parse the editable grid before rebuilding it with a new device.
+		return this.map.parse().then(this.pickDevice.bind(this));
+	},
+
+	pickDevice: function() {
 		var self = this;
 		var used = {};
-		uci.sections('hybrid-failover', 'client_rule').forEach(function(s) { used[s.ip] = true; });
+		uci.sections('hybrid-failover', 'client_rule').forEach(function(s) { used[String(s.ip || '').trim().replace(/\/32$/, '')] = true; });
 		var leases = this.leases.filter(function(l) { return !used[l.ip]; });
 		if (!leases.length) {
 			ui.addNotification(null, E('p', {}, _('Нет подключённых устройств без правила. Можно добавить строку вручную в таблице ниже.')), 'info');
@@ -128,7 +136,14 @@ return view.extend({
 			return E('option', { 'value': n }, n);
 		}));
 		var secField = E('div', { 'class': 'hf-field' }, [ E('label', {}, _('Через какую секцию')), secSel ]);
+		var preview = E('div',{role:'status','class':'hf-dim'});
+		function describe() {
+			preview.textContent = MODE_SHORT[modeSel.value] + (modeSel.value === 'full_route' ? ' → ' + (secSel.value || _('Нет данных')) : '');
+		}
+		describe();
+		secSel.addEventListener('change',describe);
 		modeSel.addEventListener('change', function() {
+			describe();
 			secField.style.display = modeSel.value === 'full_route' ? '' : 'none';
 		});
 
@@ -148,6 +163,7 @@ return view.extend({
 							uci.set('hybrid-failover', sid, 'section', secSel.value);
 						document.querySelectorAll('.hf-mon-modal-backdrop').forEach(function(el) { el.parentNode.removeChild(el); });
 						return self.map.load().then(function() { return self.map.reset(); }).then(function() {
+							self.header.setPills([hfui.pill(_('Правил: %d').format(uci.sections('hybrid-failover', 'client_rule').length), 'plain')]);
 							ui.addNotification(null, E('p', {}, _('Правило для %s добавлено. Нажмите «Применить» внизу страницы.').format(l.host || l.ip)), 'info');
 						});
 					}
@@ -158,7 +174,7 @@ return view.extend({
 		hfui.showModal(_('Добавить устройство из сети'), [
 			E('div', { 'class': 'hf-page' }, [
 				E('div', { 'class': 'hf-field' }, [ E('label', {}, _('Что делать с устройством')), modeSel ]),
-				secField,
+				secField,preview,
 				list
 			])
 		], null, { wide: true });
@@ -202,7 +218,7 @@ return view.extend({
 		o.depends('mode', 'full_route');
 		o.editable = true;
 
-		var header = hfui.pageHeader({
+		var header = this.header = hfui.pageHeader({
 			title: _('Клиенты'),
 			pills: [ hfui.pill(_('Правил: %d').format(uci.sections('hybrid-failover', 'client_rule').length), 'plain') ],
 			actions: [
@@ -215,19 +231,18 @@ return view.extend({
 		});
 
 		return m.render().then(function(mapEl) {
-			var root = E('div', { 'class': 'hf-page hf-mon' }, [
+			hfui.guardForm(m,mapEl);
+			var root = E('div', { 'class': 'hf-page hf-mon hf-clients' }, [
 				E('style', { 'type': 'text/css' }, CLIENTS_CSS),
 				header,
-				E('div', { 'class': 'hf-modes' }, [
+				hfui.panel(_('Что действует сейчас'), _('Так правила видит работающий движок. Несохранённые изменения здесь появятся после применения.'), [ effective ], { wide: true }),
+				E('details',{'class':'hf-sheet'},[E('summary',{},_('Режимы устройств')), E('div', { 'class': 'hf-modes' }, [
 					E('div', {}, [ E('strong', {}, MODES[0][1]), _('Всё, что делает устройство, идёт через выбранную секцию. Подходит для приставок и телевизоров.') ]),
 					E('div', {}, [ E('strong', {}, MODES[1][1]), _('Через туннель идут только сервисы из списков, но даже обращения напрямую по IP проходят проверку.') ]),
 					E('div', {}, [ E('strong', {}, MODES[2][1]), _('Hybrid Failover не трогает устройство: его DNS не подменяется, трафик в туннель не попадает.') ]),
 					E('div', {}, [ E('strong', {}, MODES[3][1]), _('Даже сервисы из списков идут с этого устройства напрямую, мимо туннеля.') ])
-				]),
-				mapEl,
-				E('div', { 'class': 'hf-panels', 'style': 'margin-top:18px;' }, [
-					hfui.panel(_('Что действует сейчас'), _('Так правила видит работающий движок. Несохранённые изменения здесь появятся после применения.'), [ effective ], { wide: true })
-				])
+				])]),
+				mapEl
 			]);
 			hfui.injectStyles(root);
 			return root;

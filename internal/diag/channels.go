@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	chanlist "github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/clash"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/failover"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/policy"
@@ -28,14 +29,16 @@ type ChannelStatus struct {
 
 // FailoverInfo summarizes urltest / failover UCI for the main routing section.
 type FailoverInfo struct {
-	Section       string `json:"section"`
-	Policy        string `json:"policy,omitempty"`
-	CheckInterval string `json:"check_interval,omitempty"`
-	Tolerance     string `json:"tolerance,omitempty"`
-	IdleTimeout   string `json:"idle_timeout,omitempty"`
-	TestingURL    string `json:"testing_url,omitempty"`
-	SelectorNow   string `json:"selector_now,omitempty"`
-	URLTestNow    string `json:"urltest_now,omitempty"`
+	FailThreshold    int    `json:"fail_threshold,omitempty"`
+	RecoverThreshold int    `json:"recover_threshold,omitempty"`
+	Section          string `json:"section"`
+	Policy           string `json:"policy,omitempty"`
+	CheckInterval    string `json:"check_interval,omitempty"`
+	Tolerance        string `json:"tolerance,omitempty"`
+	IdleTimeout      string `json:"idle_timeout,omitempty"`
+	TestingURL       string `json:"testing_url,omitempty"`
+	SelectorNow      string `json:"selector_now,omitempty"`
+	URLTestNow       string `json:"urltest_now,omitempty"`
 }
 
 func failoverInfoFromSection(section string, sec *uci.Section) *FailoverInfo {
@@ -44,7 +47,7 @@ func failoverInfoFromSection(section string, sec *uci.Section) *FailoverInfo {
 	}
 	pol := policy.Normalize(sec.Get("failover_policy", ""))
 	// Pure urltest sections are always managed as fastest (controller ignores failover_policy).
-	if sec.Get("proxy_config_type", "") == "urltest" && len(sec.GetList("urltest_proxy_links")) > 0 {
+	if sec.Get("connection_type", "") == "proxy" && sec.Get("proxy_config_type", "") == "urltest" {
 		pol = policy.Fastest
 	}
 	info := &FailoverInfo{
@@ -54,6 +57,9 @@ func failoverInfoFromSection(section string, sec *uci.Section) *FailoverInfo {
 		Tolerance:     sec.Get("urltest_tolerance", ""),
 		IdleTimeout:   sec.Get("urltest_idle_timeout", ""),
 		TestingURL:    sec.Get("urltest_testing_url", ""),
+	}
+	if sec.Get("connection_type", "") == "vpn" && sec.GetBool("failover_vpn_enabled", false) && pol != policy.Fastest {
+		info.FailThreshold, info.RecoverThreshold = policy.Thresholds(sec, pol)
 	}
 	return info
 }
@@ -102,19 +108,20 @@ func MapControllerStates(states []failover.SectionRuntime) []ControllerSection {
 	out := make([]ControllerSection, 0, len(states))
 	for _, st := range states {
 		out = append(out, ControllerSection{
-			Section:       st.Section,
-			Policy:        st.Policy,
-			Mode:          st.Mode,
-			Active:        st.Active,
-			URLTestMember: st.URLTestMember,
-			PrimaryOK:     st.PrimaryOK,
-			PrimaryDelay:  st.PrimaryDelay,
-			FailStreak:    st.FailStreak,
-			RecoverStreak: st.RecoverStreak,
-			LastProbeAt:   formatTimeRFC(st.LastProbeAt),
-			LastSwitchAt:  formatTimeRFC(st.LastSwitchAt),
-			ActiveSince:   formatTimeRFC(st.ActiveSince),
-			LastError:     st.LastError,
+			Section:          st.Section,
+			Policy:           st.Policy,
+			Mode:             st.Mode,
+			Active:           st.Active,
+			URLTestMember:    st.URLTestMember,
+			PrimaryOK:        st.PrimaryOK,
+			PrimaryDelay:     st.PrimaryDelay,
+			FailStreak:       st.FailStreak,
+			RecoverStreak:    st.RecoverStreak,
+			LastProbeAt:      formatTimeRFC(st.LastProbeAt),
+			LastSwitchReason: st.LastSwitchReason,
+			LastSwitchAt:     formatTimeRFC(st.LastSwitchAt),
+			ActiveSince:      formatTimeRFC(st.ActiveSince),
+			LastError:        st.LastError,
 		})
 	}
 	return out
@@ -213,7 +220,7 @@ func channelsFromURLTest(resp clash.ProxiesResponse, section string, sec *uci.Se
 				display = shortProxyLabel(links[i]) + " (" + member + ")"
 			}
 		} else {
-			links := sec.GetList("urltest_proxy_links")
+			links := chanlist.URLTestLinks(sec)
 			if i < len(links) {
 				display = shortProxyLabel(links[i]) + " (" + member + ")"
 			}

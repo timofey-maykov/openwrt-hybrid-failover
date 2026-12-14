@@ -84,6 +84,9 @@ type Problem struct {
 // Evaluate turns a status report (or the error from asking for it) into the
 // list of problems. An empty list means healthy.
 func Evaluate(rep diag.Report, err error) []Problem {
+	if err == nil && rep.ServiceDisabled {
+		return nil
+	}
 	if err != nil {
 		return []Problem{{Text: "ядро не отвечает: " + oneLine(err.Error(), 160), Repairable: true}}
 	}

@@ -18,8 +18,10 @@ import (
 )
 
 type Report struct {
+	ServiceDisabled bool                `json:"service_disabled,omitempty"`
+	Sections        []string            `json:"sections,omitempty"`
 	SingboxRunning  bool                `json:"singbox_running"`
-	EngineRunning   bool                `json:"engine_running,omitempty"`
+	EngineRunning   bool                `json:"engine_running"`
 	EngineMode      string              `json:"engine_mode,omitempty"`
 	NFTOK           bool                `json:"nft_ok"`
 	ClashOK         bool                `json:"clash_ok"`
@@ -38,19 +40,20 @@ type Report struct {
 
 // ControllerSection is runtime state from the failover policy loop.
 type ControllerSection struct {
-	Section       string `json:"section"`
-	Policy        string `json:"policy"`
-	Mode          string `json:"mode"`
-	Active        string `json:"active"`
-	URLTestMember string `json:"urltest_member,omitempty"`
-	PrimaryOK     bool   `json:"primary_ok"`
-	PrimaryDelay  int    `json:"primary_delay_ms,omitempty"`
-	FailStreak    int    `json:"fail_streak"`
-	RecoverStreak int    `json:"recover_streak"`
-	LastProbeAt   string `json:"last_probe_at,omitempty"`
-	LastSwitchAt  string `json:"last_switch_at,omitempty"`
-	ActiveSince   string `json:"active_since,omitempty"`
-	LastError     string `json:"last_error,omitempty"`
+	Section          string `json:"section"`
+	Policy           string `json:"policy"`
+	Mode             string `json:"mode"`
+	Active           string `json:"active"`
+	URLTestMember    string `json:"urltest_member,omitempty"`
+	PrimaryOK        bool   `json:"primary_ok"`
+	PrimaryDelay     int    `json:"primary_delay_ms,omitempty"`
+	FailStreak       int    `json:"fail_streak"`
+	RecoverStreak    int    `json:"recover_streak"`
+	LastProbeAt      string `json:"last_probe_at,omitempty"`
+	LastSwitchReason string `json:"last_switch_reason,omitempty"`
+	LastSwitchAt     string `json:"last_switch_at,omitempty"`
+	ActiveSince      string `json:"active_since,omitempty"`
+	LastError        string `json:"last_error,omitempty"`
 }
 
 // DryRunHint describes what the controller would do next (no switch).
@@ -86,7 +89,7 @@ func globalCheck(clashURL, selectorTag, engineMode string) Report {
 	if native {
 		if states, err := failover.ReadRuntimeState(); err == nil {
 			for _, st := range states {
-				if st.Active != "" && st.Active != plan.OutboundTag(st.Section) {
+				if (selectorTag == "" || selectorTag == plan.OutboundTag(st.Section)) && st.Active != "" && st.Active != plan.OutboundTag(st.Section) {
 					r.ActiveOutbound = st.Active
 					break
 				}

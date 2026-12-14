@@ -45,6 +45,26 @@ func CompilePlan(pkg *uci.Package) (*Plan, error) {
 	c.compileRoutes()
 	c.compileFullyRoutedRoutes()
 	c.compileUDPRoutedRoutes()
+	// A full-route client or another list must not override a stricter
+	// destination rule. Preserve relative order within each priority.
+	strict := make(map[string]bool)
+	for _, b := range c.plan.Bindings {
+		if b.OnDown == listroutes.DownTunnel && b.Channel != listroutes.ChannelDirect {
+			strict[b.Name] = true
+		}
+	}
+	if len(strict) > 0 {
+		priority := func(rule RouteRule) int {
+			if rule.Reject {
+				return 0
+			}
+			if strict[rule.Binding] {
+				return 1
+			}
+			return 2
+		}
+		sort.SliceStable(c.plan.Routes, func(i, j int) bool { return priority(c.plan.Routes[i]) < priority(c.plan.Routes[j]) })
+	}
 	return c.plan, nil
 }
 
@@ -603,13 +623,26 @@ func (c *compiler) compileBindings(section string, byKey map[string][]string) ma
 		}
 		bp := BindingPlan{Name: r.Name, Section: section, Lists: lists, Channel: r.Channel, OnDown: r.OnDown}
 		rule := RouteRule{Action: "route", RuleSetTags: tags, Binding: r.Name}
-		switch r.Channel {
-		case listroutes.ChannelDirect:
+		switch {
+		case r.OnDown == listroutes.DownTunnel && r.Channel != listroutes.ChannelDirect && r.Channel != listroutes.ChannelBlock && r.Channel != listroutes.ChannelBalance:
+			// Never use the section selector: an empty subscription can
+			// compile it to direct, and a pinned selector can retry the same peer.
+			bp.ChannelTag = c.channelTag(section, r.Channel)
+			bp.Missing = bp.ChannelTag == ""
+			members := c.channelTags(section)
+			if len(members) == 0 {
+				rule.Action, rule.Reject = "reject", true
+			} else {
+				tag := BindingTag(section, r.Name)
+				c.plan.Outbounds = append(c.plan.Outbounds, OutboundPlan{Tag: tag, Kind: OutboundFallback, Members: members, Default: bp.ChannelTag, TunnelOnly: true})
+				rule.OutboundTag = tag
+			}
+		case r.Channel == listroutes.ChannelDirect:
 			rule.OutboundTag = DirectTag
-		case listroutes.ChannelBlock:
+		case r.Channel == listroutes.ChannelBlock:
 			rule.Action = "reject"
 			rule.Reject = true
-		case listroutes.ChannelBalance:
+		case r.Channel == listroutes.ChannelBalance:
 			members := c.channelTags(section)
 			if len(members) == 0 {
 				bp.Missing = true
@@ -701,7 +734,7 @@ func (c *compiler) addSubnetRuleSet(section, name string, cidrs []string) string
 func (c *compiler) compileRoutes() {
 	for _, name := range c.pkg.SectionNames("section") {
 		sec := c.pkg.Section(name)
-		if sec == nil {
+		if sec == nil || !sec.GetBool("enabled", true) {
 			continue
 		}
 		conn := sec.Get("connection_type", "")

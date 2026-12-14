@@ -10,6 +10,7 @@ import (
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/outbound"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/listroutes"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
 )
 
@@ -192,6 +193,19 @@ func bindingRuntime(p *plan.Plan, active func(tag string) string) []BindingRunti
 			Channel: b.Channel, OnDown: b.OnDown, Missing: b.Missing,
 		}
 		switch {
+		case b.OnDown == listroutes.DownTunnel && b.Channel != "direct" && b.Channel != "block" && b.Channel != "balance":
+			if b.OutboundTag != "" {
+				br.Current = active(b.OutboundTag)
+			}
+			switch br.Current {
+			case "", b.OutboundTag:
+				br.Current = ""
+				br.Via = "block"
+			case b.ChannelTag:
+				br.Via = "channel"
+			default:
+				br.Via = "pool"
+			}
 		case b.Missing:
 			br.Current = plan.OutboundTag(b.Section)
 			br.Via = "pool"

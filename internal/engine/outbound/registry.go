@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math/bits"
 	"net"
 	"net/url"
 	"os"
@@ -83,7 +84,7 @@ func NewRegistry(ctx context.Context, plans []plan.OutboundPlan) (*Registry, err
 			r.handlers[p.Tag] = ut
 			r.urltests = append(r.urltests, ut)
 		case plan.OutboundFallback:
-			fh := &fallbackHandler{tag: p.Tag, members: p.Members, registry: r}
+			fh := &fallbackHandler{tag: p.Tag, members: p.Members, registry: r, tunnelOnly: p.TunnelOnly, preferred: p.Default}
 			r.handlers[p.Tag] = fh
 			r.groups[p.Tag] = fh
 		case plan.OutboundBalance:
@@ -102,7 +103,7 @@ func NewRegistry(ctx context.Context, plans []plan.OutboundPlan) (*Registry, err
 func newHandler(ctx context.Context, p plan.OutboundPlan) (Handler, error) {
 	switch p.Kind {
 	case plan.OutboundDirect:
-		return &directHandler{tag: p.Tag}, nil
+		return &directHandler{tag: p.Tag, direct: true}, nil
 	case plan.OutboundDirectBind, plan.OutboundAWG2Bind:
 		return &directHandler{tag: p.Tag, bindIface: p.BindIface}, nil
 	case plan.OutboundHysteria2:
@@ -273,6 +274,7 @@ type URLTestSelection struct {
 	Since      time.Time
 	LastSwitch time.Time
 	Previous   string
+	Reason     string
 }
 
 func (r *Registry) URLTestSelection(tag string) URLTestSelection {
@@ -288,7 +290,7 @@ func (r *Registry) URLTestSelection(tag string) URLTestSelection {
 		if err != nil {
 			return URLTestSelection{}
 		}
-		return URLTestSelection{Member: member, Since: ut.since, LastSwitch: ut.lastSwitch, Previous: ut.previous}
+		return URLTestSelection{Member: member, Since: ut.since, LastSwitch: ut.lastSwitch, Previous: ut.previous, Reason: ut.reason}
 	}
 	return URLTestSelection{}
 }
@@ -298,6 +300,7 @@ func (r *Registry) URLTestActive(tag string) string {
 }
 
 type directHandler struct {
+	direct    bool
 	tag       string
 	bindIface string
 }
@@ -305,13 +308,20 @@ type directHandler struct {
 func (d *directHandler) Tag() string { return d.tag }
 
 func (d *directHandler) DialTCP(ctx context.Context, network, address string) (net.Conn, error) {
-	return outboundDialer(d.bindIface).DialContext(ctx, network, address)
+	c, err := outboundDialer(d.bindIface).DialContext(ctx, network, address)
+	if err == nil && d.direct {
+		notifyDial(ctx, plan.DirectTag)
+	}
+	return c, err
 }
 
 func (d *directHandler) DialUDP(ctx context.Context, network, address string) (net.PacketConn, error) {
 	c, err := outboundDialer(d.bindIface).DialContext(ctx, "udp", address)
 	if err != nil {
 		return nil, err
+	}
+	if d.direct {
+		notifyDial(ctx, plan.DirectTag)
 	}
 	return &connectedPacketConn{Conn: c}, nil
 }
@@ -380,10 +390,12 @@ type urlTestRunner struct {
 	active            string
 	since, lastSwitch time.Time
 	previous          string
+	reason            string
+	recent            map[string]uint8
 }
 
 func newURLTestRunner(p plan.OutboundPlan, r *Registry) *urlTestRunner {
-	u := &urlTestRunner{plan: p, registry: r}
+	u := &urlTestRunner{plan: p, registry: r, recent: make(map[string]uint8)}
 	// OpenWrt procd maps stdout to daemon.info and stderr to daemon.err.
 	// Keep all other engine logs on their usual stream.
 	if p.URLTest != nil && p.URLTest.LogLevel != plan.URLTestLogOff {
@@ -585,12 +597,10 @@ func (u *urlTestRunner) probe(parent context.Context, ctrl *control.Control) boo
 			batch[member] = delayhistory.SampleInput{OK: false, Error: err.Error()}
 			continue
 		}
+		// Publish successful measurements immediately, even when slower
+		// peers are still being checked. Only the probe loop advances history.
+		ctrl.SetDelay(member, plan.DelaySample{Tag: member, OK: true, Delay: time.Duration(ms) * time.Millisecond, Unstable: nextProbeHistory(u.recent[member], true)&onProbation != 0})
 		delays[member] = ms
-		ctrl.SetDelay(member, plan.DelaySample{
-			Tag:   member,
-			Delay: time.Duration(ms) * time.Millisecond,
-			OK:    true,
-		})
 		batch[member] = delayhistory.SampleInput{DelayMs: ms, OK: true}
 	}
 	_ = delayhistory.RecordBatch(batch)
@@ -603,20 +613,60 @@ func (u *urlTestRunner) probe(parent context.Context, ctrl *control.Control) boo
 	return false
 }
 
+// Each bit records one failed round. Two misses in five rounds put a
+// member on probation until three consecutive successes. Keep probing it
+// and allow it as a last resort if every healthy candidate is on probation.
 func (u *urlTestRunner) updateSelection(delays map[string]int, now time.Time) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	next := pickURLTestMember(u.plan, delays, u.active)
+	stable := make(map[string]int, len(delays))
+	for tag, ms := range delays {
+		u.recent[tag] = nextProbeHistory(u.recent[tag], ms > 0)
+		if ms > 0 && u.recent[tag]&onProbation == 0 {
+			stable[tag] = ms
+		}
+	}
+	eligible := stable
+	if len(eligible) == 0 {
+		eligible = delays
+	}
+	next := pickURLTestMember(u.plan, eligible, u.active)
 	if u.since.IsZero() {
 		// The first usable result starts the timer, not the switch history.
 		if delays[next] > 0 {
 			u.since = now
 		}
 	} else if next != u.active {
+		switch {
+		case delays[u.active] <= 0:
+			u.reason = "urltest unavailable"
+		case u.recent[u.active]&onProbation != 0 && len(stable) > 0:
+			u.reason = "urltest unstable"
+		default:
+			u.reason = "urltest faster"
+		}
 		u.previous = u.active
 		u.since, u.lastSwitch = now, now
 	}
 	u.active = next
+}
+
+const onProbation uint8 = 1 << 5
+
+func nextProbeHistory(prior uint8, ok bool) uint8 {
+	// Low five bits are the latest failures. Keep the probation bit until
+	// recovery, even when the oldest failure falls out of the window.
+	recent := (prior << 1) & (onProbation - 1)
+	if !ok {
+		recent |= 1
+	}
+	if prior&onProbation != 0 && recent&7 == 0 {
+		return 0
+	}
+	if prior&onProbation != 0 || bits.OnesCount8(recent) >= 2 {
+		recent |= onProbation
+	}
+	return recent
 }
 
 // Kept internal for existing callers; diagnostics use the exact same HTTP probe.

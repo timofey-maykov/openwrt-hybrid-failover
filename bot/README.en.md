@@ -1,10 +1,20 @@
 [Русский](README.md)
 
-# Hybrid Failover Bot
+# Telegram bot for Hybrid Failover
 
-A Telegram bot for managing Hybrid Failover and the OpenWrt router itself (state, network, Wi-Fi, services, port forwards, updates). It shows status and channels, edits the `hybrid-failover` UCI config through pending changes, applies them, sends notifications when a channel switches, and keeps an eye on the router: when something breaks it restarts the service and tells you if that did not help. Status, channel checks, history and apply all go through core RPC (`hybrid-failover rpc`), so the bot behaves the same on the local router and on a remote one over SSH.
+The bot can tell you when the router switches channels. From the menu you can also check servers, refresh a subscription and edit rules.
 
-Every installation gets its own bot, with a token from [@BotFather](https://t.me/BotFather). In LuCI the settings live under **Services → Hybrid Failover → Telegram**. Installation is covered in [docs/en/INSTALL.md](../docs/en/INSTALL.md), and the packages are in [Releases](https://github.com/timofey-maykov/openwrt-hybrid-failover/releases).
+## Start the bot
+
+1. [Install the package](../docs/en/INSTALL.md) in `full` mode, or use `HF_MODE=bot` if you already have the core.
+2. Send `/newbot` to [@BotFather](https://t.me/BotFather). Copy the token and open **Services → Hybrid Failover → Telegram**.
+3. Enter the **Bot token** and put your numeric Telegram ID under **Administrators**. Administrators can manage the router. Use **View only** for people who only need to see its status.
+4. Enable **Report channel switches** if you want alerts. Click **Save bot settings**.
+5. Enable **Start the bot with the router** below and apply. Open a private chat with the bot and send `/menu`, then `/status`. Compare the router name and channel with [Overview](../docs/en/LUCI.md#overview).
+
+![Token, access and notification settings with empty test fields](../docs/en/img/luci-telegram.png)
+
+If the tab is missing, check that `hybrid-failover-bot` is installed and reload LuCI. If the bot stays silent, check `/etc/init.d/hybrid-failover-bot status` and your ID. Keep the token, IDs and configuration file private.
 
 The bot is a single binary, `/usr/bin/hybrid-failover-bot`, with no Python or Node. Besides the Go standard library it uses telegram-bot-api and `x/crypto/ssh`.
 
@@ -92,7 +102,6 @@ Once a day (`update_check_interval_hours`) the bot asks core whether a new relea
 
 Admins in `admin_ids` can do everything. Users in `viewer_ids` can only run `/start`, `/help`, `/panel`, `/quick`, `/wizard`, `/status`, `/health`, `/channels`, `/routes`, `/history`, `/failover_history`, `/failover_list`, `/uci_show`, `/uci_sections`, `/params`, `/param_list`, `/logs`, `/check_channels`, `/clients`, `/version`, `/upgrade_status`, the screens `/menu`, `/subs`, `/lists`, `/settings`, `/system`, `/manage`, `/watch`, the read-only router state commands `/sysinfo`, `/wan`, `/devices`, `/wifi`, `/syslog`, `/dmesg`, `/services`, `/portfwd`, `/slots`, and the router selection commands `/routers`, `/use` and `/router`. The selection only affects what that user sees. In the panel they can move between sections and press the buttons for those same commands. Buttons that ask for a value or a confirmation are closed to them. Anyone else gets a refusal. Every command goes to the audit log.
 
-
 ## Several routers
 
 Telegram delivers the updates for one token to one consumer only. If the same token is configured in bots on two routers, they take turns grabbing commands, and each command runs on whichever router got it. There are two setups that work.
@@ -115,16 +124,18 @@ Good when you want one chat for every router.
 Install the bot on one host that can reach the other routers. On the others the bot stays off (`uci set hybrid-failover-bot.main.enabled=0`) and only the core is needed. A full config example is in [examples/hybrid-failover-bot.multi-router.json](../examples/hybrid-failover-bot.multi-router.json).
 
 ```json
-"routers": [
-  { "id": "home", "name": "Home", "local": true },
-  {
-    "id": "office",
-    "name": "Office",
-    "host": "192.168.11.1",
-    "user": "root",
-    "identity_file": "/etc/hybrid-failover-bot/id_office"
-  }
-]
+{
+  "routers": [
+    { "id": "home", "name": "Home", "local": true },
+    {
+      "id": "office",
+      "name": "Office",
+      "host": "192.0.2.1",
+      "user": "root",
+      "identity_file": "/etc/hybrid-failover-bot/id_office"
+    }
+  ]
+}
 ```
 
 - `local: true` marks the router the bot runs on. Commands go to the local `hybrid-failover`.
@@ -265,20 +276,9 @@ UCI changes land in pending first, where `/param_preview` shows them before you 
 
 A command on the router gets 30 seconds by default. Slow operations get more time. A service restart may take up to 2 minutes, apply up to 3, a channel check up to 1, a list update up to 5 and a subscription refresh up to 3 minutes. Replies longer than Telegram's limit are split into several messages.
 
-## LuCI
+## Start over SSH
 
-The **Services → Hybrid Failover → Telegram** page is at `/cgi-bin/luci/admin/services/hybrid-failover/bot`. It has fields for the same bot config keys as `/config_set`. Saving writes them to the pending file, and separate buttons validate, apply and roll back the pending file and restart the bot. Below that are the UCI settings of `hybrid-failover-bot`, that is, whether the service is enabled and the paths to the binary, config and log. `allow_shell_ids`, `watchdog_*`, `routers`, `uci_package` and `main_section` are not in the form, edit them in the JSON.
-
-## Installing
-
-The bot is part of the full install:
-
-```sh
-wget -O /tmp/install.sh https://raw.githubusercontent.com/timofey-maykov/openwrt-hybrid-failover/main/scripts/install-on-router.sh
-ash /tmp/install.sh
-```
-
-On a router that already has the core, `HF_MODE=bot ash /tmp/install.sh` adds just the bot. The `hybrid-failover-bot` package depends on `hybrid-failover-core`. The LuCI **Telegram** tab appears once the bot is installed. After installing, fill in `token` and `admin_ids` and enable the bot:
+With the bot installed, set `token` and `admin_ids` in `/etc/hybrid-failover-bot.json`. For multiple routers, set `routers` there too. Then enable the service.
 
 ```sh
 uci set hybrid-failover-bot.main.enabled=1

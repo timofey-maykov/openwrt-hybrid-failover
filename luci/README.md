@@ -2,9 +2,13 @@
 
 # LuCI (`luci-app-hybrid-failover`)
 
-Веб-интерфейс Hybrid Failover для OpenWrt.
+Если нужно настроить роутер, откройте [инструкцию со скриншотами](../docs/HOWTO.md) или [справочник по вкладкам](../docs/LUCI.md). Здесь описано, где лежат страницы, как они получают данные и как проверить свою правку.
 
-**Руководство пользователя (вкладки, кнопки, когда изменения вступают в силу):** [docs/LUCI.md](../docs/LUCI.md)
+## Как обновить скриншоты
+
+Снимайте на отдельном стенде. Для [примера из инструкции](../docs/HOWTO.md#lists) нужны два канала North и West, свои списки Video и Music и тестовый клиент TV-Demo. Используйте домены `.example`. Оставьте токен, ID и реальные подписки за пределами стенда.
+
+Снимайте только нужную часть страницы. Русские PNG лежат в `docs/img`, английские с теми же именами в `docs/en/img`. Проверьте обе темы графиков, подписи каналов, всплывающие подсказки и адреса перед публикацией.
 
 ---
 
@@ -17,6 +21,7 @@
 | `/dashboard` | `dashboard.js` |
 | `/routing` | `routing.js` |
 | `/services` | `services.js` |
+| `/subscriptions` | `subscriptions.js` |
 | `/tunnels` | `tunnels.js` |
 | `/diagnostics` | `diagnostics.js` |
 | `/clients` | `clients.js` |
@@ -70,8 +75,9 @@ LuCI (браузер) → ubus hybrid-failover.<method> → rpcd ucode → hybri
 
 | ubus | Аргументы | Команда core | Кто вызывает |
 |------|-----------|--------------|--------------|
-| `status` | | `rpc Status` | Обзор, Маршрутизация, Клиенты |
-| `health` | | `rpc Health` | Обзор ("Проверить каналы сейчас"), таймаут 60 с |
+| `status` | section (необязательно) | `rpc Status [section]` | Обзор, Маршрутизация, Клиенты |
+| `explain_route` | domain, mode | `rpc ExplainRoute <domain> [watch]` | Обзор, Сервисы и каналы, Диагностика |
+| `health` | section (необязательно) | `rpc Health [section]` | Обзор ("Проверить каналы сейчас"), таймаут 60 с |
 | `history` | | `rpc History` | Обзор |
 | `export_history` | | `rpc ExportHistory` | Обзор ("Экспорт журнала") |
 | `delay_history` | | `rpc DelayHistory` | Обзор |
@@ -86,8 +92,8 @@ LuCI (браузер) → ubus hybrid-failover.<method> → rpcd ucode → hybri
 | `apply` | | `hybrid-failover apply` | Маршрутизация (без изменений в форме) |
 | `reload` | | `hybrid-failover reload` | Страницы не вызывают |
 | `list_update` | | `rpc ListUpdate` | Маршрутизация |
-| `subscription_refresh` | | `rpc SubscriptionRefresh` | Маршрутизация |
-| `subscription_status` | | `rpc SubscriptionStatus` | Маршрутизация (вкладка Подписки) |
+| `subscription_refresh` | | `rpc SubscriptionRefresh` | Подписки |
+| `subscription_status` | | `rpc SubscriptionStatus` | Подписки |
 | `duplicate_section` | `from`, `to` | `rpc DuplicateSection <from> <to>` | Маршрутизация ("Копировать секцию…") |
 | `list_clients` | | `rpc ListClients` | Клиенты |
 | `dhcp_leases` | | Без core, см. ниже | Клиенты |

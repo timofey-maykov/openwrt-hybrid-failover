@@ -2,7 +2,22 @@
 
 # `hybrid-failover` commands
 
-The core binary is `/usr/sbin/hybrid-failover`. LuCI and the bot do the same things by calling `hybrid-failover rpc <Method>`.
+Run these commands over SSH on the router. For the browser workflow see the [walkthrough](HOWTO.md#check).
+
+## Start here
+
+```sh
+hybrid-failover validate
+hybrid-failover status
+hybrid-failover health
+hybrid-failover rpc ExplainRoute video.example
+```
+
+First validate the configuration. Check `service_disabled`, `engine_running` and `nft_ok` in `status`. A stopped engine is expected when disabled in settings. Use `health` for fresh channel probes. For a specific section use `hybrid-failover rpc Status glob` or `hybrid-failover rpc Health glob`.
+
+`ExplainRoute` predicts a domain rule without device overrides. Replace `video.example` with your hostname. To watch new connections, run `hybrid-failover rpc ExplainRoute www.youtube.com watch` and open the page on a LAN device. Within a minute run `hybrid-failover rpc ExplainRoute www.youtube.com` without `watch` to read the counters. Another `watch` resets the observation. [Interpret the result](HOWTO.md#check).
+
+The command tables below omit the `hybrid-failover` prefix.
 
 ## Service
 
@@ -14,7 +29,7 @@ The core binary is `/usr/sbin/hybrid-failover`. LuCI and the bot do the same thi
 | `reload` | Re-reads UCI and updates the engine |
 | `monitor` | The procd process: engine, failover controller and watchdog. Not run by hand |
 
-Normally the service is managed with `/etc/init.d/hybrid-failover start|stop|restart|enable`.
+Use `/etc/init.d/hybrid-failover stop` to stop the service and its monitor. The standalone `hybrid-failover stop` command leaves the procd process running. Start it with `/etc/init.d/hybrid-failover start`.
 
 ## Configuration
 
@@ -64,11 +79,12 @@ Details in [INSTALL.md](INSTALL.md#releases-and-updates).
 
 ## RPC
 
-`hybrid-failover rpc <Method> [json]` prints JSON. A method can be written as `Status` or `status`, compound names as `ListRoutes` or `list_routes`.
+`hybrid-failover rpc <method> [arguments]` returns JSON. `rpc GlobalCheck` provides `ok` and `report`. Without `rpc`, `global-check` prints the regular status.
 
 | Method | Purpose |
 |--------|---------|
 | `Status`, `Health`, `GlobalCheck`, `CheckNft`, `CheckFakeip` | Status and checks |
+| `ExplainRoute <domain> [watch]` | Predict a route or watch a hostname |
 | `Validate`, `Apply` | Check and apply UCI |
 | `CapturePending`, `PendingValidate`, `PendingApply`, `PendingRollback` | Pending config |
 | `History`, `ExportHistory`, `DelayHistory`, `Metrics` | Switch log, delay history, channel counters |

@@ -2,6 +2,8 @@
 
 # OpenWrt packages
 
+For a normal installation, see [installing on a router](../docs/en/INSTALL.md). This guide covers building packages from source and finding the output.
+
 The packages are built on a PC or in CI without the OpenWrt SDK. You need Go and tar, plus apk-tools 3.x or Docker for `.apk`.
 
 ```sh
@@ -39,8 +41,8 @@ Supported architectures are `aarch64_cortex-a53`, `aarch64_cortex-a72`, `aarch64
 
 | opkg (24.x) | apk (25.12+) |
 |-------------|--------------|
-| `hybrid-failover-core_1.7.74-1_aarch64_cortex-a53.ipk` | `hybrid-failover-core-1.7.74-r1_aarch64_cortex-a53.apk` |
-| `luci-app-hybrid-failover_1.7.74-1_all.ipk` | `luci-app-hybrid-failover-1.7.74-r1.apk` |
+| `hybrid-failover-core_X.Y.Z-1_aarch64_cortex-a53.ipk` | `hybrid-failover-core-X.Y.Z-r1_aarch64_cortex-a53.apk` |
+| `luci-app-hybrid-failover_X.Y.Z-1_all.ipk` | `luci-app-hybrid-failover-X.Y.Z-r1.apk` |
 
 The apk version follows the [OpenWrt scheme](https://git.openwrt.org/?p=openwrt/openwrt.git;a=commit;h=e8725a932e16eaf6ec51add8c084d959cbe32ff2), with the revision written as `-rN`. Architecture independent packages (`all` in ipk, `noarch` in apk) have no arch suffix in the apk file name.
 
@@ -66,3 +68,14 @@ Installing from releases and from a PC is covered in [docs/en/INSTALL.md](../doc
 ## OpenWrt SDK
 
 The Makefiles in `hybrid-failover-core/`, `hybrid-failover-bot/` and `luci-app-hybrid-failover-bot/` are kept for building inside an OpenWrt tree, but they lag behind `build-packages.sh`. The version is hardcoded as `1.0.0`, the core Makefile installs only the binary, the init script and the hotplug script, the bot Makefile does not depend on `hybrid-failover-core`, and `luci-app-hybrid-failover-bot` describes the old standalone bot page that releases no longer ship. The binaries are built outside the SDK either way. Run `scripts/build-packages.sh` first, then put the bot binary into `packages/hybrid-failover-bot/binaries/<ARCH>/`. The core Makefile reads its binary from `dist/binaries/<ARCH>/`.
+
+## Repository layout
+
+| Component | Location |
+| --- | --- |
+| Commands and routing engine | [core](../core/) and [internal](../internal/) |
+| Web interface and bot | [luci](../luci/README.en.md) and [bot](../bot/README.en.md) |
+| Default configuration and startup scripts | [openwrt](../openwrt/) |
+| Scheduled rate limits | [curfew](../curfew/) and [luci-curfew](../luci-curfew/) |
+| Builds and releases | [scripts](../scripts/), [packages](./), [packaging](../packaging/) and [release workflow](../.github/workflows/release.yml) |
+| Examples and guides | [examples](../examples/) and [docs](../docs/en/HOWTO.md) |

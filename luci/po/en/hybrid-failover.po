@@ -645,11 +645,11 @@ msgstr "Live probe"
 msgid "Экспорт журнала"
 msgstr "Export history"
 
-msgid "Графики задержек сброшены"
-msgstr "Latency charts have been reset"
+msgid "История в браузере очищена. Замеры на роутере сохранены."
+msgstr "Browser history cleared. Measurements on the router are unchanged."
 
-msgid "Сбросить графики"
-msgstr "Reset charts"
+msgid "Очистить историю задержек в браузере"
+msgstr "Clear latency history in this browser"
 
 msgid "Обзор"
 msgstr "Overview"
@@ -2461,8 +2461,8 @@ msgstr "connected"
 msgid "Каналов нет. Добавьте ссылки на странице «Маршрутизация»."
 msgstr "No channels. Add links on the Routing page."
 
-msgid "Задержки по последней фоновой проверке. «Проверить сейчас» проверит все каналы заново."
-msgstr "Latency from the last background check. “Check now” checks all channels again."
+msgid "Показаны последние замеры. «Проверить сейчас» обновит данные и повторит проверку каналов без успешного замера."
+msgstr "The latest measurements are shown. “Check now” refreshes the data and retries channels without a successful measurement."
 
 msgid "Трафик идёт через VPN, пока он отвечает. Если VPN упал, включается резервный канал."
 msgstr "Traffic goes through the VPN while it responds. If the VPN goes down, a backup channel takes over."
@@ -2470,8 +2470,8 @@ msgstr "Traffic goes through the VPN while it responds. If the VPN goes down, a 
 msgid "Как только VPN снова отвечает, трафик сразу возвращается на него."
 msgstr "As soon as the VPN responds again, traffic returns to it right away."
 
-msgid "Трафик всегда идёт через самый быстрый из живых каналов."
-msgstr "Traffic always goes through the fastest live channel."
+msgid "Движок выбирает канал по задержке с учётом порога переключения."
+msgstr "The engine selects a channel based on latency and the switching threshold."
 
 msgid "Всё работает"
 msgstr "All systems operational"
@@ -2892,3 +2892,303 @@ msgstr "%s expired on %s"
 
 msgid "%s заканчивается %s"
 msgstr "%s expires on %s"
+
+msgid "Настройки сохранены, но перезапустить бота не удалось. %s"
+msgstr "Settings saved, but the bot could not be restarted. %s"
+
+msgid "Настройки бота сохранены."
+msgstr "Bot settings saved."
+
+msgid "VPN не отвечает. После заданного числа сбоев включится резерв."
+msgstr "The VPN is not responding. The backup will take over at the failure threshold."
+
+msgid "VPN снова отвечает. После заданного числа успешных проверок трафик вернётся на него."
+msgstr "The VPN is responding again. Traffic will return after the required number of successful checks."
+
+msgid "Основной VPN работает."
+msgstr "The primary VPN is working."
+
+msgid "Трафик идёт через резерв. Основной VPN пока недоступен."
+msgstr "Traffic is using the backup. The primary VPN is still unavailable."
+
+msgid "Доступность"
+msgstr "Availability"
+
+msgid "Обрывов за период — %d"
+msgstr "Outages in this period: %d"
+
+msgid "Только через туннели"
+msgstr "Tunnels only"
+
+msgid "Режим «Только через туннели» сначала пробует выбранный канал, затем другие туннели. Без рабочего туннеля доступ к списку закрыт."
+msgstr "Tunnels only tries the selected channel first, then other tunnels. If none works, access to the list is blocked."
+
+msgid "Нет доступных туннелей"
+msgstr "No tunnels available"
+
+msgid "Резервный туннель %s"
+msgstr "Backup tunnel %s"
+
+msgid "автоматическая смена канала"
+msgstr "automatic channel change"
+
+msgid "прежний канал не прошёл проверку"
+msgstr "the previous channel failed its check"
+
+msgid "у другого канала ниже задержка"
+msgstr "another channel has lower latency"
+
+msgid "прежний канал работает нестабильно"
+msgstr "the previous channel was unstable"
+
+msgid "После двух сбоев за пять проверок канал уступает приоритет стабильным до трёх успешных проверок подряд."
+msgstr "After two failures in five checks, stable channels take priority until this channel passes three checks in a row."
+
+msgid "Привязка «%s» потеряла основной канал. Разрешены только резервные туннели."
+msgstr "Binding “%s” lost its primary channel. Only backup tunnels are allowed."
+
+msgid "Важные"
+msgstr "Important"
+
+msgid "Введите домен без адреса страницы"
+msgstr "Enter a domain without a page URL"
+
+msgid "Все каналы"
+msgstr "All channels"
+
+msgid "Все подписки"
+msgstr "All subscriptions"
+
+msgid "Выберите канал и действие при его отказе. До применения действуют прежние правила."
+msgstr "Choose a channel and a fallback. The existing rules stay in effect until you apply changes."
+
+msgid "Для сервисов"
+msgstr "Assigned to services"
+
+msgid "Домен"
+msgstr "Domain"
+
+msgid "Запрещён"
+msgstr "Not allowed"
+
+msgid "Изменений — %d"
+msgstr "Changes: %d"
+
+msgid "Использовано"
+msgstr "Used"
+
+msgid "История обновлений"
+msgstr "Refresh history"
+
+msgid "Как в LuCI"
+msgstr "Match LuCI"
+
+msgid "Канал или сервис…"
+msgstr "Channel or service…"
+
+msgid "Каналы и нагрузка"
+msgstr "Channels and load"
+
+msgid "Красные участки показывают отказы, вертикальные линии — переключения"
+msgstr "Red bands mark outages, vertical lines mark switches"
+
+msgid "Лимит"
+msgstr "Quota"
+
+msgid "Маршрут по правилу"
+msgstr "Route by rule"
+
+msgid "На связи"
+msgstr "Online"
+
+msgid "Наблюдать 60 с"
+msgstr "Watch for 60 s"
+
+msgid "Наблюдение завершено"
+msgstr "Observation ended"
+
+msgid "Наблюдение, осталось %d с"
+msgstr "Observing for %d more seconds"
+
+msgid "Назначение"
+msgstr "Role"
+
+msgid "Настройки подписок"
+msgstr "Subscription settings"
+
+msgid "Не проверены"
+msgstr "Untested"
+
+msgid "Нет замеров"
+msgstr "No samples"
+
+msgid "Нет связи — %d, без проверки — %d"
+msgstr "Offline: %d, untested: %d"
+
+msgid "Откройте подробности проверки и сверьте настройки с сообщением об ошибке."
+msgstr "Open the check details and use the error message to review the settings."
+
+msgid "Оформление"
+msgstr "Appearance"
+
+msgid "Первые три"
+msgstr "First three"
+
+msgid "Переключения за период"
+msgstr "Switches in this period"
+
+msgid "По важности"
+msgstr "By priority"
+
+msgid "По задержке"
+msgstr "By latency"
+
+msgid "По названию"
+msgstr "By name"
+
+msgid "По стабильности"
+msgstr "By stability"
+
+msgid "По умолчанию"
+msgstr "Default"
+
+msgid "Подробная диагностика"
+msgstr "Diagnostic details"
+
+msgid "Поиск канала"
+msgstr "Find a channel"
+
+msgid "Поиск сервиса"
+msgstr "Find a service"
+
+msgid "Показано %d из %d"
+msgstr "Showing %d of %d"
+
+msgid "Последнее успешное обновление"
+msgstr "Last successful refresh"
+
+msgid "Правило"
+msgstr "Rule"
+
+msgid "При отказе"
+msgstr "On failure"
+
+msgid "Проверить маршрут домена"
+msgstr "Check a domain route"
+
+msgid "Проверка…"
+msgstr "Checking…"
+
+msgid "Проверьте DNS в настройках маршрутизации и пересылку запросов клиентов."
+msgstr "Check DNS in Routing and verify DNS forwarding for clients."
+
+msgid "Проверьте выбранные сетевые интерфейсы и правила перехвата."
+msgstr "Check the selected network interfaces and interception rules."
+
+msgid "Проверьте домен и убедитесь, что запущен нативный движок 1.8.0 или новее."
+msgstr "Check the domain and make sure the native engine is running version 1.8.0 or later."
+
+msgid "Проверьте резерв для сервисов"
+msgstr "Check the fallback for these services"
+
+msgid "Проверьте, включён ли движок, и запустите проверку конфигурации."
+msgstr "Make sure the engine is enabled and run the configuration check."
+
+msgid "Прогноз для TCP без правил устройства. При наблюдении откройте сайт. Учитываются новые подключения ко введённому домену со всех устройств."
+msgstr "TCP prediction without device rules. Open the site while watching. Counts new connections to this exact domain from all devices."
+
+msgid "Простой режим"
+msgstr "Basic mode"
+
+msgid "Прямой выход"
+msgstr "Direct access"
+
+msgid "Пул секции"
+msgstr "Section pool"
+
+msgid "Разрешён"
+msgstr "Allowed"
+
+msgid "Расширенный режим"
+msgstr "Advanced mode"
+
+msgid "Режим настроек"
+msgstr "Settings mode"
+
+msgid "Светлая"
+msgstr "Light"
+
+msgid "Сервис или домен…"
+msgstr "Service or domain…"
+
+msgid "Сервисы не найдены"
+msgstr "No services found"
+
+msgid "Сначала сохраните изменения"
+msgstr "Save changes first"
+
+msgid "Со сбоями"
+msgstr "With failures"
+
+msgid "Соединения"
+msgstr "Connections"
+
+msgid "Сортировка"
+msgstr "Sort order"
+
+msgid "Состав подписок изменился. Обновите данные."
+msgstr "The subscription list has changed. Refresh to update the data."
+
+msgid "Сравнить каналы"
+msgstr "Compare channels"
+
+msgid "Тёмная"
+msgstr "Dark"
+
+msgid "Успешные проверки"
+msgstr "Successful checks"
+
+msgid "Этапы установки"
+msgstr "Installation steps"
+
+msgid "Режимы устройств"
+msgstr "Device modes"
+
+msgid "При сохранении применятся и изменения в таблице сервисов. Продолжить?"
+msgstr "Saving will also apply pending changes to service rules. Continue?"
+
+msgid "При отказе канала"
+msgstr "If the channel fails"
+
+msgid "Если недоступны все туннели"
+msgstr "If all tunnels fail"
+
+msgid "Доступ закрыт"
+msgstr "Access blocked"
+
+msgid "Не удалось подтвердить установку %s"
+msgstr "Could not confirm installation of %s"
+
+msgid "Состояние после обновления"
+msgstr "Status after update"
+
+msgid "Недоступно каналов — %d из %d"
+msgstr "Unavailable channels — %d of %d"
+
+msgid "Откройте «Обзор», выберите «Со сбоями» и проверьте резерв для этих каналов."
+msgstr "Open Overview, select With failures and check the fallback for these channels."
+
+msgid "Hybrid Failover выключен"
+msgstr "Hybrid Failover is disabled"
+
+msgid "Отключение не завершено"
+msgstr "Shutdown is incomplete"
+
+msgid "При отключении движок остановится и перехват трафика прекратится для всех секций. Если DNS настроен вручную, смените его до отключения."
+msgstr "Disabling stops the engine and traffic interception for all sections. If you set up DNS manually, change it before disabling."
+
+msgid "Перехват трафика отключён для всех секций."
+msgstr "Traffic interception is off for all sections."
+
+msgid "Повторите проверку через несколько секунд."
+msgstr "Check again in a few seconds."

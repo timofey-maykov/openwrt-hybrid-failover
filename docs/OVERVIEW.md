@@ -1,8 +1,8 @@
 [English](en/OVERVIEW.md)
 
-# Hybrid Failover: полное описание
+# Как работает Hybrid Failover
 
-Автономный стек маршрутизации для OpenWrt. В бинарник `hybrid-failover` встроен собственный **proxy engine** (tproxy, DNS с fakeip, outbounds, urltest). Есть поддержка Amnezia `vpn://`, расширенный URLTest, Telegram-бот и LuCI на русском.
+Допустим, телефон открывает сайт из списка Video. Роутер узнаёт домен, находит правило, смотрит, доступен ли выбранный канал, и решает, куда отправить соединение. Ниже разберём каждый шаг. Если нужно просто всё настроить, начните с [пошаговой инструкции](HOWTO.md).
 
 **Core:** `/usr/sbin/hybrid-failover` · **UCI:** `/etc/config/hybrid-failover` · **nft:** `inet hybrid_failover`
 
@@ -27,7 +27,7 @@
 
 ![Схема Hybrid Failover](img/hybrid-failover-schema.png)
 
-Go core `hybrid-failover` читает UCI и компилирует из него план для встроенного engine. Монитор запускает движок и проверяет TPROXY и FakeIP по UDP и TCP. Только после этого он включает nft tproxy (таблица `inet hybrid_failover`, mark `0x105`, порт 1602). Под procd работает `hybrid-failover monitor`. В этом процессе живут engine, контроллер политики failover и watchdog.
+Настройки хранятся в UCI. При запуске `hybrid-failover` читает их и собирает правила. Монитор запускает встроенный движок, проверяет DNS и перехват, следит за каналами и переключает их по выбранной политике.
 
 Внешнего sing-box больше нет. Единственный режим `settings.engine_mode=native`. Старый `engine_mode=singbox` удалён, и `hybrid-failover migrate` переводит такие конфиги на native. Пакет `internal/singbox` остался в коде как набор общих констант, имён тегов и разбора списков, а также ради миграции. Трафик через него не идёт.
 
@@ -67,8 +67,8 @@ flowchart TB
 При `settings.dont_touch_dhcp=1` служба оставляет настройки dnsmasq, DHCP и IPv6 LAN как есть, в том числе при остановке. Настройте пересылку на `127.0.0.42#16053` вручную. Старый адрес `127.0.0.42:53` дополнительно работает, если порт свободен. Следующие шаги относятся к автоматическому режиму.
 
 1. **dnsmasq.** Текущие настройки сохраняются в `/etc/hybrid-failover/dnsmasq-dhcp.bak`, затем ставятся `noresolv=1` и `server=127.0.0.42#16053`.
-2. **DNS engine.** Слушает `127.0.0.42:16053`, раздаёт fakeip из `198.18.0.0/15` и учитывает community-списки. Остальные имена он резолвит обычным UDP-запросом к `settings.bootstrap_dns_server` (по умолчанию 77.88.8.8). Опции `dns_type` и `dns_server` native engine сейчас не использует.
-3. **Проверка.** `hybrid-failover check-fakeip` спрашивает у `127.0.0.42` имя `fakeip.hybrid-failover` и ждёт адрес `198.18.x.x`.
+2. **DNS сервиса** слушает `127.0.0.42:16053`. Для доменов из списков он выдаёт служебные адреса FakeIP из `198.18.0.0/15`. Остальные запросы идут к `bootstrap_dns_server`. По умолчанию в режиме `auto` роутер параллельно спрашивает по UDP через WAN и по TCP через активный канал основной секции. Берётся первый подходящий ответ. Режимы `wan` и `tunnel` оставляют один путь. Поля `dns_type` и `dns_server` встроенный движок не использует.
+3. **Проверка** командой `hybrid-failover check-fakeip` запрашивает `fakeip.hybrid-failover` прямо у движка. Ответ из служебного диапазона подтверждает работу этого DNS. Отдельно проверьте, куда идут запросы с устройства.
 
 При `stop` dnsmasq восстанавливается из backup. При загрузке init-скрипт сначала возвращает dnsmasq к обычным upstream, если там остался `127.0.0.42`, чтобы LAN не сидел без DNS, пока engine не поднялся.
 
@@ -77,13 +77,13 @@ flowchart LR
   LAN[LAN clients] --> dnsmasq
   dnsmasq -->|"127.0.0.42:16053"| engineDNS[engine DNS]
   engineDNS --> fakeip[fakeip 198.18.0.0/15]
-  engineDNS --> upstream["bootstrap DNS, UDP 53"]
+  engineDNS --> upstream["bootstrap DNS · WAN UDP / tunnel TCP"]
   router[Router itself] --> dnsmasq
 ```
 
 ### Pending-конфиг (LuCI и бот)
 
-LuCI и бот не коммитят UCI сразу. Они ставят изменения в staging (`uci set` без `commit`), а core ведёт снимок этих изменений в `/etc/hybrid-failover/pending`.
+На странице **Маршрутизация** кнопка **Сохранить и применить** использует штатный механизм LuCI с откатом. Затем служба перечитывает настройки. У бота и команд `pending` есть отдельный механизм. Он хранит ещё не записанные изменения UCI в `/etc/hybrid-failover/pending`.
 
 | Шаг | CLI | Что делает |
 |-----|-----|------------|
@@ -94,12 +94,12 @@ LuCI и бот не коммитят UCI сразу. Они ставят изм�
 
 Снимок нужен на случай, если staging пропал, например после перезагрузки очистился `/tmp/.uci`. Тогда `pending apply` проигрывает изменения из снимка. Если staged-изменения на месте, применяются именно они, а снимок повторно не накладывается.
 
-Те же шаги доступны как RPC-методы `CapturePending`, `PendingValidate`, `PendingApply` и `PendingRollback`. В LuCI кнопка "Сохранить" на странице маршрутизации делает capture, "Применить" вызывает `pending_apply`.
+Те же операции по RPC доступны через `CapturePending`, `PendingValidate`, `PendingApply` и `PendingRollback`.
 
 ### Списки и cron
 
 - `list-update` скачивает community-списки в `/etc/hybrid-failover/rulesets/`. Если списки изменились, core пересобирает план и обновляет engine без полного рестарта.
-- При `start` core тоже запускает обновление списков.
+- Недостающие списки после запуска загружаются в фоне. Если нужен свежий список сейчас, запустите `hybrid-failover list-update`.
 - `update_interval` в секции `settings` (по умолчанию `1d`) задаёт cron-задачу `hybrid-failover list-update`. Задача ставится при `start`, если в конфиге есть списки, и снимается при `stop`.
 
 ---
@@ -129,7 +129,7 @@ LuCI и бот не коммитят UCI сразу. Они ставят изм�
 
 ### 3. Свои каналы для списков
 
-Когда в секции несколько каналов, списки сервисов можно развести по разным туннелям, чтобы YouTube не делил канал со всем остальным. Привязки задаются на вкладке «Сервисы и каналы» или командой `/route` в боте и хранятся в `config list_route`. Список без привязки идет через пул секции, как в режимах выше. Для каждой привязки выбирается, что делать, если канал упал: уйти в пул, пойти напрямую или не пускать. Вариант `balance` раскладывает соединения списка по всем живым каналам, сайт при этом держится одного канала. Свои списки доменов и подсетей с названием (`config user_list`) привязываются так же, как готовые. Подробности в [UCI.md](UCI.md#config-list_route-name).
+На вкладке **Сервисы и каналы** можно закрепить готовый или свой список за каналом. Привязка хранится в `config list_route`. Без неё канал выбирает секция. Для конкретного сервера укажите, что делать при сбое. Доступны общий пул, только туннели, прямой выход и блокировка. В режиме `balance` сайты распределяются между каналами. [Пример в LuCI](HOWTO.md#lists) и [значения UCI](UCI.md#config-list_route-name).
 
 ### Параметры URLTest
 
@@ -241,7 +241,7 @@ awg show               # latest handshake, transfer
 |--------|-----------|
 | `include` | Трафик клиента идёт в engine, дальше его разбирают правила секций |
 | `exclude` | DNS клиента не перехватывается, трафик по подсетям идёт мимо. FakeIP-домены всё равно идут через прокси, если клиент спрашивает DNS у роутера |
-| `full_route` | Весь трафик клиента через указанную секцию (`option section`) |
+| `full_route` | Отправляет трафик в `option section` после блокировок и строгих привязок, до обычных списков |
 | `global_exclude` | Работал только в sing-box. Native engine этот режим не обрабатывает |
 
 Синонимы и подробности в [UCI.md](UCI.md#config-client_rule-name). Действующие правила показывает `hybrid-failover rpc ListClients`. Пустой список при работающем core значит, что правил нет. Это не ошибка.
@@ -249,9 +249,9 @@ awg show               # latest handshake, transfer
 Старые списки (`settings.include_source_ips`, `exclude_source_ips`, `routing_excluded_ips`, `fully_routed_ips` в секциях) `migrate` переносит в `client_rule`. Пока есть хотя бы один `client_rule`, старые списки не используются.
 
 ```sh
-# Пример: консоль 192.168.1.50 через HF
+# Пример: консоль 192.0.2.50 через HF
 uci set hybrid-failover.console=client_rule
-uci set hybrid-failover.console.ip='192.168.1.50'
+uci set hybrid-failover.console.ip='192.0.2.50'
 uci set hybrid-failover.console.mode='include'
 uci commit hybrid-failover
 hybrid-failover reload
@@ -331,4 +331,4 @@ logread -e hybrid-failover | tail -50
 
 ---
 
-Устройство репозитория описано в [README.md](../README.md#структура-репозитория).
+[Структура репозитория и сборка пакетов](../packages/README.md#структура-репозитория).

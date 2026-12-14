@@ -24,26 +24,34 @@ var bgCancel context.CancelFunc
 var supervisor sync.WaitGroup
 
 // StartBackground runs native engine (when enabled), failover controller, and watchdog until CancelBackground.
-func StartBackground(uciPath string) {
+func StartBackground(uciPath string) error {
 	CancelBackground()
+	if uciPath == "" {
+		uciPath = paths.UCIConfig
+	}
+	pkg, err := uci.Load(uciPath)
+	if err != nil {
+		return err
+	}
+	if !pkg.ServiceEnabled() || !engine.NativeEnabled(pkg) {
+		return fmt.Errorf("native engine disabled during startup")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	bgCancel = cancel
 	deactivateRouting()
 	_ = os.Remove(routingRequestPath)
 	initEnginePlanHashFromDisk()
-	if uciPath == "" {
-		uciPath = paths.UCIConfig
-	}
-	if pkg, err := uci.Load(uciPath); err == nil && engine.NativeEnabled(pkg) {
+	// Join all workers before restoring DNS or starting a new generation.
+	launch := func(run func(context.Context)) {
 		supervisor.Add(1)
-		go func() { defer supervisor.Done(); runNativeEngineSupervisor(ctx, uciPath) }()
-		go runEnginePlanSyncLoop(ctx, uciPath)
-	} else if err != nil {
-		fmt.Fprintf(os.Stderr, "hybrid-failover engine: uci load: %v\n", err)
+		go func() { defer supervisor.Done(); run(ctx) }()
 	}
-	go DefaultFailoverController(uciPath).Run(ctx)
-	go DefaultWatchdog(uciPath).Run(ctx)
-	go runMemoryScavengeLoop(ctx)
+	launch(func(ctx context.Context) { runNativeEngineSupervisor(ctx, uciPath) })
+	launch(func(ctx context.Context) { runEnginePlanSyncLoop(ctx, uciPath) })
+	launch(DefaultFailoverController(uciPath).Run)
+	launch(DefaultWatchdog(uciPath).Run)
+	launch(runMemoryScavengeLoop)
+	return nil
 }
 
 // runNativeEngineSupervisor keeps the engine loop alive across panics / unexpected exits.
@@ -213,7 +221,7 @@ func activateRouting(ctx context.Context, path string) (err error) {
 		return err
 	}
 	p := eng.Plan()
-	if ctx.Err() != nil || !eng.Ready() || p == nil {
+	if !pkg.ServiceEnabled() || ctx.Err() != nil || !eng.Ready() || p == nil {
 		return context.Canceled
 	}
 	if !engine.DNSReady() {

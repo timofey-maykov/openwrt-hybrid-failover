@@ -20,6 +20,7 @@ type Options struct {
 }
 
 type Result struct {
+	Disabled   bool
 	ConfigHash string
 	Changed    bool
 }
@@ -32,6 +33,10 @@ func Apply(opts Options) (Result, error) {
 	pkg, err := uci.Load(opts.UCIPath)
 	if err != nil {
 		return Result{}, fmt.Errorf("load uci: %w", err)
+	}
+	// Turning interception off must work even with an incomplete routing plan.
+	if !opts.DryRun && !pkg.ServiceEnabled() {
+		return Result{Disabled: true}, nil
 	}
 	if len(pkg.SectionNames("section")) == 0 {
 		return Result{}, fmt.Errorf("no routing section in UCI")
@@ -77,17 +82,34 @@ func Apply(opts Options) (Result, error) {
 	return res, nil
 }
 
+// LuCI reload and the monitor can observe the same enable event. Serialize
+// device setup and crontab edits across processes, reading UCI under the lock.
+func prepare(opts Options) (res Result, err error) {
+	if opts.DryRun {
+		return Apply(opts)
+	}
+	apply := func() error {
+		var applyErr error
+		res, applyErr = Apply(opts)
+		if applyErr == nil && !res.Disabled {
+			// Subscription changes do not necessarily change the engine plan.
+			syncCron(opts.UCIPath)
+		}
+		return applyErr
+	}
+	if opts.UCIPath == "" || opts.UCIPath == paths.UCIConfig {
+		err = uci.WithConfigLock(apply)
+	} else {
+		err = apply()
+	}
+	return res, err
+}
+
 // ApplyAndReloadIfChanged runs Apply and reloads the native engine when the config hash changed.
 func ApplyAndReloadIfChanged(opts Options) (Result, error) {
-	res, err := Apply(opts)
-	if err != nil {
+	res, err := prepare(opts)
+	if err != nil || res.Disabled || opts.DryRun {
 		return res, err
-	}
-	// The cron jobs follow the settings, not the plan: a new subscription URL
-	// or interval leaves the plan hash alone, so sync them on every apply,
-	// not only at start.
-	if !opts.DryRun {
-		syncCron(opts.UCIPath)
 	}
 	if !res.Changed {
 		return res, nil

@@ -10,6 +10,7 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/lists"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/netlink"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 )
 
 type Watchdog struct {
@@ -125,7 +126,7 @@ func (w *Watchdog) restoreDNSFailsafe() {
 }
 
 // recoverEmptyLists re-downloads community rulesets and forces monitor reload when stubs are empty.
-func (w *Watchdog) recoverEmptyLists() {
+func (w *Watchdog) recoverEmptyLists(ctx context.Context) {
 	if w.UCIPath == "" {
 		return
 	}
@@ -142,7 +143,10 @@ func (w *Watchdog) recoverEmptyLists() {
 	w.lastListRecover = time.Now()
 	go func() {
 		log.Printf("hybrid-failover watchdog: community lists empty, updating")
-		result, err := updater.UpdateOnce()
+		result, err := updater.UpdateOnceContext(ctx)
+		if ctx.Err() != nil {
+			return
+		}
 		if err != nil {
 			log.Printf("hybrid-failover watchdog: list update: %v", err)
 			if !result.Changed && !updater.HasValidCache() {
@@ -171,10 +175,13 @@ func (w *Watchdog) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if pkg, err := uci.Load(w.UCIPath); err == nil && !pkg.ServiceEnabled() {
+				continue
+			}
 			w.ensureDefaultRoute()
 			w.restoreNFT(ctx)
 			w.restoreDNSFailsafe()
-			w.recoverEmptyLists()
+			w.recoverEmptyLists(ctx)
 			w.recoverStaleTunnels()
 			w.reportFDPressure()
 			if err := w.Probe(); err != nil {

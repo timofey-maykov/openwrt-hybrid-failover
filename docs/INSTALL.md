@@ -2,20 +2,21 @@
 
 # Установка на OpenWrt
 
-## Одна команда на роутере
+## Перед установкой
 
-Пакеты берутся из [релизов на GitHub](https://github.com/timofey-maykov/openwrt-hybrid-failover/releases). Для каждого релиза там лежат `.ipk` для OpenWrt 24.x и `.apk` для 25.12+.
+Сделайте резервную копию OpenWrt и сохраните её на компьютере. Для первой установки подключитесь к роутеру из локальной сети. Во время установки LuCI и DNS могут ненадолго перестать отвечать.
+
+- При обычном запуске сервис настраивает dnsmasq и по умолчанию отключает IPv6 в LAN. Если DNS настраивали сами, посмотрите [как работает ручной режим](OVERVIEW.md#dns-через-1270042).
+- Миграция останавливает и отключает отдельный sing-box. На системах с opkg она также удаляет этот пакет. Сохраните его конфигурацию, если он у вас работает.
+- Проверьте свободное место командой `df -h /overlay /tmp`. При нехватке места [установщик может снять старый пакет](#мало-места-на-overlay) до установки нового.
+
+## Установка по SSH
+
+Выполните на роутере. В этом примере ставим сервис и LuCI без бота.
 
 ```sh
-# OpenWrt 24.x (opkg):
-opkg update && opkg install curl ca-bundle wget
-# OpenWrt 25.12+ (apk), wget здесь не нужен:
-# apk update && apk add curl ca-bundle
-
-wget -O /tmp/install.sh \
-  https://raw.githubusercontent.com/timofey-maykov/openwrt-hybrid-failover/main/scripts/install-on-router.sh
-
-ash /tmp/install.sh
+wget -O /tmp/hf-install.sh https://raw.githubusercontent.com/timofey-maykov/openwrt-hybrid-failover/main/scripts/install-on-router.sh &&
+  HF_MODE=core ash /tmp/hf-install.sh
 ```
 
 Скрипт сам определяет менеджер пакетов (`apk` или `opkg`) и архитектуру из `/etc/openwrt_release`, скачивает подходящие файлы и ставит их. Потом он чистит кэш LuCI и перезапускает `rpcd` и `uhttpd`. В режимах `full` и `core` он ещё выполняет `hybrid-failover migrate`, включает и запускает службу `hybrid-failover` и проверяет конфиг через `hybrid-failover validate`. Отдельно запускать `migrate` и `start` после скрипта не нужно.
@@ -30,45 +31,29 @@ ash /tmp/install.sh
 | `core` | то же без бота |
 | `bot` | только `hybrid-failover-bot` |
 
-Режим задаётся переменной окружения, например так.
-
-```sh
-HF_MODE=core ash /tmp/install.sh
-```
-
-Пакет бота зависит от `hybrid-failover-core`, поэтому режим `bot` рассчитан на роутер, где core уже стоит. LuCI-страницы бота в этом режиме не будет, отдельного пакета для неё больше нет, а `luci-app-hybrid-failover` требует core. Службу `hybrid-failover` скрипт в режиме `bot` не трогает. В режиме `core` вкладка **Telegram** в LuCI скрыта, пока не установлен `/usr/bin/hybrid-failover-bot`.
+Чтобы установить всё сразу, замените `HF_MODE=core` на `HF_MODE=full`. Если уже поставили сервис и LuCI, можно добавить только бота командой `HF_MODE=bot ash /tmp/hf-install.sh`, пока скрипт лежит в `/tmp`. Вкладка **Telegram** появится после установки бота и перезагрузки страницы.
 
 Ни один режим не ставит `curfew` и `luci-app-curfew`, их ставят вручную, см. [CURFEW.md](CURFEW.md).
 
 ### Переменные окружения
 
-```sh
-HF_REPO=timofey-maykov/openwrt-hybrid-failover   # репозиторий GitHub
-HF_VERSION=latest            # или конкретный тег, например v1.7.74
-HF_BRANCH=main               # ветка, из которой читается VERSION, если API GitHub недоступен
-HF_TOKEN=123456789:ABC...    # токен бота, сразу записывается в /etc/hybrid-failover-bot.json
-HF_ADMIN_IDS=123456789       # только подсказка в логе, admin_ids в JSON не записываются
-HF_LOW_SPACE_KB=45000        # порог свободного места на /overlay в КБ
-HF_FORCE_REINSTALL=1         # снять старый пакет перед установкой нового
-HF_DIST_DIR=/tmp/hf-dist     # каталог с локальными пакетами (ipk/ и apk/)
-HF_PKG_RELEASE=1             # ревизия пакетов в именах файлов (-1 в ipk, -r1 в apk)
-```
+| Переменная | Когда нужна |
+| --- | --- |
+| `HF_VERSION` | По умолчанию `latest`. Для конкретного релиза укажите его тег вместе с `v` и проверьте ревизию пакетов. |
+| `HF_PKG_RELEASE` | Ревизия из имени файла. Для `-2` или `-r2` задайте `2`. По умолчанию `1`. |
+| `HF_REPO`, `HF_BRANCH` | Другой репозиторий или ветка с файлом `VERSION` на случай, если API GitHub не отвечает. |
+| `HF_DIST_DIR` | Каталог с локальной сборкой. По умолчанию `/tmp/hf-dist`. |
+| `HF_LOW_SPACE_KB`, `HF_FORCE_REINSTALL` | Порог свободного места (45000 КБ) и принудительное снятие пакета перед установкой (`1`). |
+| `HF_TOKEN`, `HF_ADMIN_IDS` | Токен попадёт в JSON, а ID только в подсказку установщика. Удобнее заполнить оба поля в LuCI. |
 
 Если в `HF_DIST_DIR` есть подкаталог `ipk/` или `apk/` под текущий менеджер пакетов, скрипт ставит пакеты оттуда и в GitHub не ходит.
 
 ### После установки
 
-1. Если бот установлен, отредактируйте `/etc/hybrid-failover-bot.json`, минимум `token` и `admin_ids`. То же можно сделать в LuCI на вкладке **Telegram**. Остальные ключи описаны в [bot/README.md](../bot/README.md).
-2. Включите бота. После установки он выключен:
-   ```sh
-   uci set hybrid-failover-bot.main.enabled=1
-   uci commit hybrid-failover-bot
-   /etc/init.d/hybrid-failover-bot restart
-   ```
-3. Откройте LuCI, **Сервисы → Hybrid Failover**
-   (`http://ROUTER/cgi-bin/luci/admin/services/hybrid-failover`).
-   Обычный порядок такой. **Обзор** показывает статус, на **Маршрутизации** задаются секции и URI, на **Клиентах** правила по IP. Подробно в [LUCI.md](LUCI.md).
-4. В Telegram откройте своего бота и отправьте `/menu`.
+1. Откройте **Сервисы → Hybrid Failover → Маршрутизация**. В новой установке замените пример `awg0` и тестовую ссылку на свои данные.
+2. [Добавьте подключение и выберите первый сайт](HOWTO.md#connect). Проверьте канал в **Обзоре**, затем откройте сайт с устройства за роутером.
+3. Если сервис не запустился, после исправления настроек выполните `hybrid-failover validate`. Если ошибок нет, запустите `/etc/init.d/hybrid-failover restart` и откройте **Диагностика → Полная проверка**.
+4. Бот после установки выключен. [Включите его отдельно](../bot/README.md), если нужны уведомления.
 
 ## Ручная установка пакетов
 
@@ -86,15 +71,14 @@ HF_PKG_RELEASE=1             # ревизия пакетов в именах ф�
 . /etc/openwrt_release && echo "$DISTRIB_ARCH"
 ```
 
-Релизы собираются для `aarch64_cortex-a53`, `aarch64_cortex-a72`, `aarch64_cortex-a73`, `aarch64_generic`, `arm_cortex-a7`, `mipsel_24kc`, `mips_24kc` и `x86_64`. LuCI-пакеты общие для всех архитектур.
+Создайте на роутере пустой каталог `/tmp/hf-install`. Скопируйте туда из [одного релиза](https://github.com/timofey-maykov/openwrt-hybrid-failover/releases) только core для вашей архитектуры и два общих пакета LuCI. По желанию добавьте бота для той же архитектуры. Сверьте контрольные суммы с `manifest.json`. Выполните только блок для своего менеджера пакетов. Для ручной установки проверьте также [зависимости](#зависимости).
 
 ### OpenWrt 24.x (opkg, `.ipk`)
 
 ```sh
-opkg install /tmp/hybrid-failover-core_1.7.74-1_aarch64_cortex-a53.ipk
-opkg install /tmp/hybrid-failover-bot_1.7.74-1_aarch64_cortex-a53.ipk
-opkg install /tmp/luci-i18n-hybrid-failover_1.7.74-1_all.ipk
-opkg install /tmp/luci-app-hybrid-failover_1.7.74-1_all.ipk
+opkg update &&
+  opkg install /tmp/hf-install/hybrid-failover-core_*.ipk /tmp/hf-install/luci-i18n-hybrid-failover_*.ipk /tmp/hf-install/luci-app-hybrid-failover_*.ipk
+# opkg install /tmp/hf-install/hybrid-failover-bot_*.ipk
 ```
 
 ### OpenWrt 25.12+ (apk, `.apk`)
@@ -102,10 +86,9 @@ opkg install /tmp/luci-app-hybrid-failover_1.7.74-1_all.ipk
 С 25.12 вместо opkg используется apk (Alpine Package Keeper). Имена файлов строятся как `пакет-версия-rN_arch.apk`, у пакетов без архитектуры суффикса нет.
 
 ```sh
-apk add --allow-untrusted /tmp/hybrid-failover-core-1.7.74-r1_aarch64_cortex-a53.apk
-apk add --allow-untrusted /tmp/hybrid-failover-bot-1.7.74-r1_aarch64_cortex-a53.apk
-apk add --allow-untrusted /tmp/luci-i18n-hybrid-failover-1.7.74-r1.apk
-apk add --allow-untrusted /tmp/luci-app-hybrid-failover-1.7.74-r1.apk
+apk update &&
+  apk add --allow-untrusted /tmp/hf-install/hybrid-failover-core-*.apk /tmp/hf-install/luci-i18n-hybrid-failover-*.apk /tmp/hf-install/luci-app-hybrid-failover-*.apk
+# apk add --allow-untrusted /tmp/hf-install/hybrid-failover-bot-*.apk
 ```
 
 Пакеты не подписаны ключом OpenWrt, поэтому нужен `--allow-untrusted`.
@@ -123,9 +106,11 @@ apk add --allow-untrusted /tmp/luci-app-hybrid-failover-1.7.74-r1.apk
 
 ## Установка с ПК по SSH
 
+Замените `192.0.2.1` на адрес роутера. Для обычной установки из локальной сборки нужна только первая команда. Вторая команда для разработки **перезаписывает настройки бота**.
+
 ```sh
-./scripts/install-from-local-dist.sh 192.168.42.1   # копирует dist/ipk и dist/apk в /tmp/hf-dist и запускает установщик
-./scripts/deploy-telegram-bot.sh 192.168.42.1       # только бинарник бота и его конфиги, для разработки
+./scripts/install-from-local-dist.sh 192.0.2.1   # копирует dist/ipk и dist/apk в /tmp/hf-dist и запускает установщик
+# ./scripts/deploy-telegram-bot.sh 192.0.2.1       # только бинарник бота и его конфиги, для разработки
 ```
 
 Оба скрипта запускаются из корня репозитория. Пользователь SSH по умолчанию `root`, другой задаётся через `ROUTER_USER`.
@@ -159,7 +144,7 @@ apk add --allow-untrusted /tmp/luci-app-hybrid-failover-1.7.74-r1.apk
 
 Сборка должна соответствовать `DISTRIB_RELEASE` и версии ядра (`opkg info kernel` или `apk info kernel`). Готовые пакеты можно взять в релизах [2Grey/awg-openwrt](https://github.com/2Grey/awg-openwrt), теги там называются по версии OpenWrt, например `v24.10.6`. Выбирайте файлы под свою цель и архитектуру, например `ramips/mt7621` и `mipsel_24kc`.
 
-`amneziawg-tools` зависит от виртуального пакета `ip`. На образе, где `ip` даёт busybox, поставьте `ip-tiny` или `ip-full` либо установите tools с `--force-depends`.
+Для `amneziawg-tools` нужен пакет, который предоставляет `ip`. Если у вас только BusyBox, установите `ip-tiny` или `ip-full`.
 
 Handshake и поля URI описаны в [OVERVIEW.md](OVERVIEW.md#amnezia-awg2-awg2).
 
@@ -175,7 +160,7 @@ hybrid-failover update apply     # поставить последний рел�
 hybrid-failover update status    # ход и журнал последнего обновления
 ```
 
-`apply` скачивает `hybrid-failover-core`, `luci-i18n-hybrid-failover` и `luci-app-hybrid-failover`, а также `hybrid-failover-bot`, `curfew` и `luci-app-curfew`, если они уже стоят. Каждый файл сверяется с `manifest.json`. После установки выполняются `migrate` и перезапуск `rpcd`, `hybrid-failover` и бота. Журнал пишется в `/tmp/hybrid-failover/update/update.log`. `--foreground` запускает обновление в текущей консоли, `--tag v1.7.74` ставит конкретный релиз, `--force` разрешает ту же или более старую версию. Переменная `HF_REPO` меняет репозиторий.
+`apply` скачивает `hybrid-failover-core`, `luci-i18n-hybrid-failover` и `luci-app-hybrid-failover`, а также `hybrid-failover-bot`, `curfew` и `luci-app-curfew`, если они уже стоят. Каждый файл сверяется с `manifest.json`. После установки выполняются `migrate` и перезапуск `rpcd`, `hybrid-failover` и бота. Журнал пишется в `/tmp/hybrid-failover/update/update.log`. `--foreground` запускает обновление в текущей консоли, `--tag vX.Y.Z` ставит конкретный релиз, `--force` разрешает ту же или более старую версию. Переменная `HF_REPO` меняет репозиторий.
 
 В LuCI то же самое на вкладке **Обновление**, см. [LUCI.md](LUCI.md#обновление).
 
@@ -183,17 +168,6 @@ hybrid-failover update status    # ход и журнал последнего �
 
 Core со встроенным engine занимает несколько мегабайт, внешний sing-box (около 40 МиБ) больше не ставится. Бинарники в релизах сжаты UPX, сборка описана в [packages/README.md](../packages/README.md). Community-списки лежат в `/etc/hybrid-failover/rulesets/` и тоже занимают overlay, их объём зависит от выбранных `community_lists`.
 
-Если на `/overlay` свободно меньше `HF_LOW_SPACE_KB` (по умолчанию 45000 КБ), установщик останавливает службы, снимает уже установленный пакет и ставит новый на его место. С opkg он ставит пакеты с `--force-space`. То же поведение включается принудительно:
+Проверьте `df -h /overlay /tmp`. При свободном месте меньше `HF_LOW_SPACE_KB` (по умолчанию 45000 КБ) установщик может остановить службу и снять старый пакет до установки нового. Если установка прервётся, может понадобиться ручная установка. Заранее сохраните конфигурацию и скачайте пакеты своей версии на компьютер.
 
-```sh
-HF_FORCE_REINSTALL=1 ash /tmp/install.sh
-```
-
-Старые версии ставили монолитный бинарник `/usr/bin/hybrid-failover` больше 6 МиБ. Установщик удаляет его, если уже есть `/usr/sbin/hybrid-failover`.
-
-Что ещё можно сделать:
-
-1. На роутере с overlay 64 МиБ ставьте режим `core`, без бота.
-2. Снимите `bind-dig` и `bind-libs`, если они стоят только ради старой проверки DNS: `check-fakeip` обходится без них.
-3. После обновления со старой версии проверьте, что sing-box удалён. `migrate` удаляет его через opkg. На apk удалите вручную: `apk del sing-box`.
-4. Если места всё равно мало, поможет extroot.
+Начните с режима `core`. Проверьте размер списков в `/etc/hybrid-failover/rulesets/` и оставьте только нужные сервисы в настройках. Если памяти всё равно мало, рассмотрите extroot.

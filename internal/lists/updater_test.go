@@ -1,6 +1,7 @@
 package lists
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +32,7 @@ func TestFetchSubnetListDetectsNewEntries(t *testing.T) {
 	u.RulesetDir = dir
 	u.HTTP = srv.Client()
 
-	changed, err := u.fetchSubnetList(srv.URL, "telegram.lst")
+	changed, err := u.fetchSubnetList(context.Background(), srv.URL, "telegram.lst")
 	if err != nil {
 		t.Fatal(err)
 	}

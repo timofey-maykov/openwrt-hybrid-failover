@@ -14,6 +14,7 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/diag"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/dnsmasq"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/ipc"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/lanipv6"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/lifecycle"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/listroutes"
@@ -208,6 +209,10 @@ func runApply(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	if res.Disabled {
+		fmt.Println("disabled")
+		return 0
+	}
 	if !*dryRun {
 		if err := lifecycle.RequestRoutingRefresh(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -224,6 +229,10 @@ func runStart(args []string) int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
+	}
+	if res.Disabled {
+		fmt.Println("disabled")
+		return 0
 	}
 	fmt.Printf("prepared (config hash %s)\n", res.ConfigHash)
 	return 0
@@ -262,6 +271,10 @@ func runReload(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	if res.Disabled {
+		fmt.Println("disabled")
+		return 0
+	}
 	if err := lifecycle.RequestRoutingRefresh(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -275,10 +288,88 @@ func runMonitor(args []string) int {
 	fmt.Println("hybrid-failover monitor: policy controller + watchdog")
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	lifecycle.StartBackground(paths.UCIConfig)
-	<-ctx.Done()
-	lifecycle.CancelBackground()
-	return 0
+	defer lifecycle.CancelBackground()
+
+	// Only this process owns the engine. Keep watching committed UCI while
+	// disabled so a LuCI apply (including an automatic rollback) can wake it.
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	var monitor serviceMonitor
+	for {
+		if err := monitor.reconcile(paths.UCIConfig, resumeService, disableService); err != nil {
+			fmt.Fprintln(os.Stderr, "hybrid-failover monitor:", err)
+		}
+		select {
+		case <-ctx.Done():
+			return 0
+		case <-tick.C:
+		}
+	}
+}
+
+type serviceMonitor struct {
+	previous    os.FileInfo
+	initialized bool
+	running     bool
+}
+
+func (m *serviceMonitor) reconcile(path string, start func(bool) error, stop func() error) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	prev := m.previous
+	if prev != nil && os.SameFile(prev, info) && prev.ModTime() == info.ModTime() && prev.Size() == info.Size() {
+		return nil
+	}
+	pkg, err := uci.Load(path)
+	if err != nil {
+		return err
+	}
+	enabled := pkg.ServiceEnabled()
+	if prev == nil || m.running != enabled {
+		if enabled {
+			err = start(!m.initialized)
+		} else {
+			err = stop()
+		}
+		// Retry failed transitions. A new commit may also reverse the
+		// requested state while a previous shutdown is being cleaned up.
+		if err != nil {
+			m.previous = nil
+			m.initialized = true
+			return err
+		}
+		m.running = enabled
+		m.initialized = true
+	}
+	m.previous = info
+	return nil
+}
+
+func resumeService(initial bool) error {
+	// procd has already prepared the initial startup.
+	if !initial {
+		res, err := lifecycle.StartPipeline(lifecycle.StartOptions{})
+		if err != nil {
+			return err
+		}
+		if res.Disabled {
+			return fmt.Errorf("disabled during startup")
+		}
+	}
+	return lifecycle.StartBackground(paths.UCIConfig)
+}
+
+func disableService() error {
+	rc := runStop(nil)
+	_ = os.Remove(paths.FailoverStateFile)
+	_ = os.Remove(paths.EngineRuntimeFile)
+	_ = os.Remove(paths.SwitchRequestFile)
+	if rc != 0 {
+		return fmt.Errorf("cleanup incomplete")
+	}
+	return netlink.CheckStopped()
 }
 
 func runStatus(args []string) int {
@@ -298,9 +389,14 @@ func runHealth(args []string) int {
 }
 
 func statusContext() (clashURL, mainSection string, sec *uci.Section) {
+	pkg, _ := uci.Load(paths.UCIConfig)
+	return statusContextFor(pkg)
+}
+
+func statusContextFor(pkg *uci.Package) (clashURL, mainSection string, sec *uci.Section) {
 	mainSection = paths.DefaultMainSection
 	clashURL = "http://" + clash.DetectListenAddress("")
-	if pkg, err := uci.Load(paths.UCIConfig); err == nil {
+	if pkg != nil {
 		if settings := pkg.Section("settings"); settings != nil {
 			clashURL = clash.ResolveBaseURL(settings)
 			if ms := settings.Get("main_section", ""); ms != "" {
@@ -325,9 +421,9 @@ func runRPC(args []string) int {
 	case "Apply", "apply":
 		return runApply(nil)
 	case "Status", "status":
-		return runStatus(nil)
+		return runRPCSectionStatus(false, rest)
 	case "Health", "health":
-		return runHealth(nil)
+		return runRPCSectionStatus(true, rest)
 	case "PendingValidate", "pending_validate":
 		return runPending([]string{"validate"})
 	case "PendingApply", "pending_apply":
@@ -381,6 +477,16 @@ func runRPC(args []string) int {
 		return runRPCBackupDownload()
 	case "Metrics", "metrics":
 		return runRPCMetrics()
+	case "ExplainRoute", "explain_route":
+		if len(rest) < 1 {
+			return rpcErr("missing domain")
+		}
+		out, err := ipc.Explain(rest[0], len(rest) == 2 && rest[1] == "watch")
+		if err != nil {
+			return rpcErr(err.Error())
+		}
+		emitJSON(out)
+		return 0
 	case "ListRoutes", "list_routes":
 		return runRPCListRoutes()
 	case "SubscriptionStatus", "subscription_status":
@@ -503,6 +609,10 @@ func runListUpdate(args []string) int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
+	}
+	if res.Disabled {
+		fmt.Println("disabled")
+		return 0
 	}
 	if err := lifecycle.RequestRoutingRefresh(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

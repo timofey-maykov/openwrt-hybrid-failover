@@ -647,7 +647,7 @@ func (h CommandHandler) helpText(userID int64) string {
 		"/set_interrupt_existing on|off",
 		"/channels",
 		"/routes",
-		"/route <список> <канал> [pool|direct|block]",
+		"/route <список> <канал> [pool|tunnel|direct|block]",
 		"/health",
 		"/check_channels",
 		"/routing_restart",
@@ -735,7 +735,7 @@ func helpText() string {
 		"/set_interrupt_existing on|off",
 		"/channels",
 		"/routes",
-		"/route <список> <канал> [pool|direct|block]",
+		"/route <список> <канал> [pool|tunnel|direct|block]",
 		"/health",
 		"/check_channels",
 		"/routing_restart",
@@ -950,13 +950,13 @@ func paramMenuText() string {
 // optional when the list exists in one section only.
 func (h CommandHandler) routeCommand(ctx context.Context, rt routing.Service, fields []string) (string, error) {
 	if len(fields) < 3 {
-		return "", fmt.Errorf("использование: /route <список> <номер канала|pool|balance|direct|block> [pool|direct|block] [секция]\nсписки и номера каналов: /routes")
+		return "", fmt.Errorf("использование: /route <список> <номер канала|pool|balance|direct|block> [pool|tunnel|direct|block] [секция]\nсписки и номера каналов: /routes")
 	}
 	listKey, chanArg := fields[1], fields[2]
-	onDown, secName := "pool", ""
+	onDown, secName := "", ""
 	for _, f := range fields[3:] {
 		switch f {
-		case "pool", "direct", "block":
+		case "pool", "tunnel", "direct", "block":
 			onDown = f
 		default:
 			secName = f
@@ -989,6 +989,18 @@ func (h CommandHandler) routeCommand(ctx context.Context, rt routing.Service, fi
 	ch, err := routing.ResolveChannel(sec, chanArg)
 	if err != nil {
 		return "", err
+	}
+	if onDown == "" {
+		for _, binding := range sec.Bindings {
+			for _, key := range binding.Lists {
+				if key == listKey {
+					onDown = binding.OnDown
+				}
+			}
+		}
+	}
+	if ch == "direct" || ch == "block" || ch == "balance" || ch == "auto" {
+		onDown = "pool"
 	}
 	if err := rt.SetListRoute(ctx, sec.Name, listKey, ch, onDown); err != nil {
 		return "", err

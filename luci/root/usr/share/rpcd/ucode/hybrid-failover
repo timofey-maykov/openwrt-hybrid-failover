@@ -278,8 +278,8 @@ function method_dhcp_leases() {
 
 	return {
 	'hybrid-failover': {
-		status: method_call('Status', null),
-		health: method_call('Health', null),
+		status: method_rpc_args('Status', ['section']),
+		health: method_rpc_args('Health', ['section']),
 		history: method_call('History', null),
 		export_history: method_call('ExportHistory', null),
 		validate: method_call('Validate', null),
@@ -300,6 +300,7 @@ function method_dhcp_leases() {
 		delay_history: method_call('DelayHistory', null),
 		backup_download: method_call('BackupDownload', null),
 		metrics: method_call('Metrics', null),
+		explain_route: method_rpc_args('ExplainRoute', ['domain','mode']),
 		list_routes: method_call('ListRoutes', null),
 		dhcp_leases: method_dhcp_leases(),
 		pending_validate: method_call('PendingValidate', null),
