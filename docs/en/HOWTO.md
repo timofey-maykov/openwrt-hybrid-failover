@@ -8,6 +8,22 @@ I usually start with one website and a phone on the router's Wi-Fi. That gives m
 
 The screenshots show a test router with two channels named North and West. The addresses, device names, quota and chart data are examples. You can check a rule against `video.example`, but there's no video site at that address.
 
+<a id="quick"></a>
+
+## Quick setup
+
+On a fresh install the wizard opens when you first visit **Overview**. Click **Quick setup** to open it again. To extend an existing setup use **Subscriptions** or **Routing**. The wizard replaces all Hybrid Failover settings and asks for confirmation before doing so.
+
+1. Paste a subscription or server link, or choose an active tunnel on the router. Click **Check**. The router requests a test page through each channel without changing your settings. New AmneziaWG tunnels are checked at startup.
+2. Choose services or enter sites separated by commas. The rule applies to the whole network by default. To use it only on your TV, enable **Only for selected devices** and choose the TV. Reserve its IPv4 address in DHCP.
+3. Review the list and click **Save and apply**. The wizard enables the service, configures DNS and disables IPv6 on the LAN. While the service runs, selected sites require a working tunnel unless you explicitly allow direct access.
+
+Initially, the wizard adds responding servers and deferred AmneziaWG channels. Subscriptions refresh daily. Start the 60-second watch and open the exact domain on the device shown. For multiple devices the wizard shows the first one.
+
+If the startup check fails, the wizard attempts to restore the previous settings. You can also click **Restore previous settings** after a successful setup or reopen the wizard to restore them until the configuration changes. The preview expires after 15 minutes.
+
+The steps below cover manual configuration.
+
 <a id="connect"></a>
 
 ## 1. Add a connection

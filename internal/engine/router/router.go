@@ -238,7 +238,7 @@ func ruleMatches(cr compiledRule, domain string, dstIP, srcIP net.IP) bool {
 			return false
 		}
 		// Source-only full_route: any destination for this LAN client.
-		if len(cr.domainSuffix) == 0 && len(cr.subnets) == 0 {
+		if len(cr.domainSuffix) == 0 && len(cr.subnets) == 0 && len(cr.rule.RuleSetTags) == 0 {
 			return true
 		}
 	}
@@ -334,7 +334,7 @@ func (r *Router) Dial(meta plan.ConnMeta) (net.Conn, error) {
 		return nil, err
 	}
 	target := r.dialTarget(meta)
-	ctx := r.observe(context.Background(), target, "tcp", meta.Domain)
+	ctx := r.observe(context.Background(), target, "tcp", meta.Domain, meta.SrcIP)
 	c, err := r.registry.DialTCP(ctx, rt.tag, "tcp", target)
 	if err != nil {
 		r.wakeChecks(rt)
@@ -353,7 +353,7 @@ func (r *Router) DialUDP(ctx context.Context, meta plan.ConnMeta) (net.PacketCon
 		return nil, err
 	}
 	target := r.dialTarget(meta)
-	ctx = r.observe(ctx, target, "udp", meta.Domain)
+	ctx = r.observe(ctx, target, "udp", meta.Domain, meta.SrcIP)
 	c, err := r.registry.DialUDP(ctx, rt.tag, "udp", target)
 	if err != nil && ctx.Err() == nil {
 		r.wakeChecks(rt)

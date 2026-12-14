@@ -115,3 +115,28 @@ func TestIdleDisabledAndCancel(t *testing.T) {
 		t.Fatal("still paused after shutdown")
 	}
 }
+
+func TestConsecutiveProbeFailures(t *testing.T) {
+	ctx := context.Background()
+	p := plan.OutboundPlan{Tag: plan.URLTestTag("main"), Kind: plan.OutboundURLTest, Members: []string{"fake"},
+		URLTest: &plan.URLTestPlan{FailureThreshold: 2, URL: "http://example.test/", LogLevel: plan.URLTestLogOff}}
+	reg, err := NewRegistry(ctx, []plan.OutboundPlan{p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reg.Stop()
+	ctrl := control.New()
+	for i, tc := range []struct{ success, available bool }{
+		{false, false}, {true, true}, {false, true}, {true, true}, {false, true}, {false, false}, {true, true},
+	} {
+		response := "HTTP/1.1 503 Unavailable\r\n\r\n"
+		if tc.success {
+			response = "HTTP/1.1 204 No Content\r\n\r\n"
+		}
+		h := newCountingHandler(&fakeProbeHandler{response: response}, plan.OutboundSocks)
+		reg.handlers["fake"] = h
+		if reg.urltests[0].probe(ctx, ctrl) != tc.available || ctrl.Delay("fake").OK != tc.available || h.ctr.stat().Conns != 0 {
+			t.Fatalf("round %d, delay %+v", i, ctrl.Delay("fake"))
+		}
+	}
+}

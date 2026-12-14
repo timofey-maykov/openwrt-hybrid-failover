@@ -42,7 +42,8 @@ func buildRoutesReport(pkg *uci.Package, snap engine.RuntimeSnapshot, metrics ch
 			continue
 		}
 		rs := routesreport.Section{
-			Name: name, Type: typ, ServiceDisabled: !pkg.ServiceEnabled(),
+			Balance: sec.GetBool("urltest_balance", false) && ((typ == "proxy" && sec.Get("proxy_config_type", "") == "urltest") || (typ == "vpn" && sec.GetBool("failover_vpn_enabled", false) && sec.Get("failover_policy", "") == "fastest")),
+			Name:    name, Type: typ, ServiceDisabled: !pkg.ServiceEnabled(),
 			Channels: []routesreport.Channel{},
 			Lists:    []routesreport.List{},
 			Bindings: []routesreport.Binding{},

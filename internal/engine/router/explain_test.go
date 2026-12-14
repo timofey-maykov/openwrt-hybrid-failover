@@ -50,6 +50,20 @@ func TestExplainWatch(t *testing.T) {
 	if v := r.Explain("localhost", false); v.Observed["tcp direct-out"] != 1 {
 		t.Fatal(v)
 	}
+	r.ExplainFrom("localhost", true, "192.168.1.20")
+	for _, ip := range []string{"192.168.1.21", "192.168.1.20"} {
+		c, err := r.Dial(plan.ConnMeta{Domain: "localhost", SrcIP: ip, Network: "tcp", DstPort: l.Addr().(*net.TCPAddr).Port})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Close()
+	}
+	if v := r.ExplainFrom("localhost", false, "192.168.1.20"); v.Observed["tcp direct-out"] != 1 {
+		t.Fatal(v)
+	}
+	if v := r.ExplainFrom("localhost", false, "192.168.1.21"); len(v.Observed) != 0 {
+		t.Fatal(v)
+	}
 	if v := r.Explain("other.example", false); len(v.Observed) != 0 {
 		t.Fatal(v)
 	}

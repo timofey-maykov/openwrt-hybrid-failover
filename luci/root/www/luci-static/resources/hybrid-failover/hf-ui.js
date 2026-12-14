@@ -589,7 +589,7 @@ function kvList(rows) {
 	return dl;
 }
 
-var rpcExplain = rpc.declare({ object: 'hybrid-failover', method: 'explain_route', params: ['domain', 'mode'] });
+var rpcExplain = rpc.declare({ object: 'hybrid-failover', method: 'explain_route', params: ['domain', 'mode', 'source'] });
 var rpcStatus = rpc.declare({ object: 'hybrid-failover', method: 'status', params: [ 'section' ] });
 var rpcHealth = rpc.declare({ object: 'hybrid-failover', method: 'health', params: [ 'section' ] });
 var rpcHistory = rpc.declare({ object: 'hybrid-failover', method: 'history' });
@@ -1110,9 +1110,9 @@ function channelStats(history, tag) {
 	points.forEach(function(pt) {
 		if (!pt || typeof pt.ok !== 'boolean') return;
 		total++;
-		if (pt.ok) passed++;
+		if (pt.ok || pt.held) passed++;
 		else if (!down) outages++;
-		down = !pt.ok;
+		down = !pt.ok && !pt.held;
 	});
 	if (!total) return null;
 	var percent = Math.round(passed * 1000 / total) / 10;
@@ -1802,8 +1802,7 @@ var HF_DESIGN = `.hf-page,.hf-mon-modal { font-variant-numeric:tabular-nums; ove
 .hf-page .hf-head__actions,.hf-flex { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0 }
 .hf-page .hf-flex { margin:10px 0 }
 .hf-page .hf-flex > *, .hf-page .hf-head__actions > * { width:auto; min-width:0; max-width:100%; box-sizing:border-box }
-.hf-page .hf-flex input { flex:1 1 180px }
-.hf-page .hf-head__actions .hf-theme,.hf-page .hf-theme { width:auto; max-width:145px; font-size:13px }
+.hf-page .hf-flex input:not([type=checkbox]):not([type=radio]) { flex:1 1 180px }
 .hf-page :is(button,.btn,select,summary),.hf-mon-modal button { touch-action:manipulation; cursor:pointer }
 .hf-page :is(button,.btn,input,select,textarea),.hf-mon-modal :is(input,button,select,textarea) { border-radius:7px; max-width:100%; box-sizing:border-box; scroll-margin-block:90px }
 .hf-page :focus-visible,.hf-mon-modal :focus-visible { outline:2px solid var(--hf-acc,#478fea); outline-offset:2px }
@@ -1832,19 +1831,19 @@ var HF_DESIGN = `.hf-page,.hf-mon-modal { font-variant-numeric:tabular-nums; ove
 .hf-page .hf-rows .hf-good { color:var(--hf-ok) }
 .hf-page .hf-rows .hf-fail,.hf-page .hf-problem { color:var(--hf-bad) }
 .hf-page .hf-rows .hf-unknown { color:var(--hf-muted) }
-.hf-page[data-hf-theme=light],.hf-mon-modal[data-hf-theme=light] { color-scheme:light; --hf-base:#f3f6fa; --hf-card:#fff; --hf-line:#d6e0eb; --hf-ink:#162539; --hf-muted:#52647a; --hf-acc:#185bb4; --hf-ok:#087451; --hf-warn:#935000; --hf-bad:#b42637; --hf-surface:#edf2f7; --hf-acc-soft:#e7f1ff }
-.hf-page[data-hf-theme=dark],.hf-mon-modal[data-hf-theme=dark] { color-scheme:dark; --hf-base:#111923; --hf-card:#1b2634; --hf-line:#394a5e; --hf-ink:#edf2f9; --hf-muted:#b0bfd1; --hf-acc:#91c4ff; --hf-ok:#62dcb4; --hf-warn:#ffbf70; --hf-bad:#ff9a9a; --hf-surface:#273546; --hf-acc-soft:#233f61 }
-:is(.hf-page,.hf-mon-modal):is([data-hf-theme=light],[data-hf-theme=dark]) { background:var(--hf-base);color:var(--hf-ink);padding:14px;border-radius:14px;--nb-text:var(--hf-ink);--nb-surface:var(--hf-card);--border-color:var(--hf-line) }
-.hf-page:is([data-hf-theme=dark],[data-hf-theme=light]) :is(h2,h3,h4,legend,label,.cbi-value-description,.cbi-value-title,.cbi-section,.cbi-section-node,.cbi-tabcontainer,.cbi-value,.table,.tr,.td,.th,.cbi-tabmenu li,.cbi-tabmenu a,.hf-ent-card,.hf-panel,.hf-stat,.hf-mon-panel,.hf-more__menu) { background-color:var(--hf-card); color:var(--hf-ink); border-color:var(--hf-line); text-shadow:none }
-.hf-page:is([data-hf-theme=dark],[data-hf-theme=light]) :is(.cbi-tabmenu .cbi-tab a,.cbi-tabmenu .cbi-tab) { color:var(--hf-acc); background:var(--hf-acc-soft) }
-:is(.hf-page,.hf-mon-modal):is([data-hf-theme=dark],[data-hf-theme=light]) :is(input:not([type=checkbox],[type=radio],[type=button]),select,textarea,.cbi-dropdown,.cbi-dropdown ul,button.btn:not(.cbi-button-apply,.cbi-button-positive,.cbi-button-add,.cbi-button-negative)) { background:var(--hf-card);color:var(--hf-ink);border-color:var(--hf-line);text-shadow:none }
 .hf-page :is(.hf-ent-card,.hf-panel,.hf-head,.hf-sheet,.hf-lookup,.hf-mon-table-wrap,.hf-chl__row,.hf-head__actions,.hf-ent-tabs,.hf-flex,.hf-sticky,.hf-statline) { box-sizing:border-box; max-width:100%; min-width:0 }
 .hf-page .hf-ent-tabs {display:flex; flex-wrap:wrap; gap:0; margin-bottom:12px}
 .hf-page .hf-ent-tab { flex:0 1 auto; padding:10px 13px; color:inherit }
 .hf-page .hf-ent-tab[aria-selected=true] {color:var(--hf-acc); border-color:var(--hf-acc);opacity:1}
 .hf-page .hf-stack :is(.hfs-now,.hf-pill) {white-space:normal;overflow-wrap:anywhere}
 .hf-page.hf-clients .hf-panel {margin-bottom:12px}
-.hf-page .hft-ctl:has(input[type=checkbox]) {min-height:44px;cursor:pointer}
+.hf-page .hft-compare {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:4px 1rem;margin:10px 0}
+.hf-page .hft-compare .hft-ctl {min-height:44px;cursor:pointer;display:flex;align-items:center;justify-content:flex-start;gap:6px;margin:0;width:auto;min-width:0;text-align:start}
+.hf-page .hft-compare .hft-ctl span {min-width:0;overflow-wrap:anywhere}
+.hf-page .hft-compare input[type=checkbox] {width:1rem;height:1rem;min-width:1rem}
+.hf-page .hft-ctl input[type=checkbox],.hf-page .cbi-checkbox input[type=checkbox] {margin:0;float:none;flex:none}
+.hf-page .cbi-checkbox {display:inline-flex;align-items:center;gap:.4rem}
+.hf-page .cbi-checkbox label {margin:0;text-align:start}
 .hf-page .hf-flex input[type=search] {min-height:36px}
 .hf-page .hf-flex input::placeholder {color:var(--hf-muted);opacity:.9}
 .hf-page .hf-head__state .hf-pill {overflow-wrap:anywhere;white-space:normal}
@@ -1863,9 +1862,7 @@ var HF_DESIGN = `.hf-page,.hf-mon-modal { font-variant-numeric:tabular-nums; ove
  .hf-page.hf-clients .cbi-section-actions .btn {min-width:0;flex:1 1 68px;padding-inline:5px}
  .hf-page .hf-sheet .hf-rows summary>span:nth-child(4):before{content:attr(data-label) " · "}
  .hf-page .hf-lookup .hf-kv {grid-template-columns:minmax(0,40%) minmax(0,1fr)}
- .hf-page .hf-theme {max-width:130px}
  .hf-page .hf-head__info:has(.hf-head__state:empty){flex:1 1 126px}
- .hf-page .hf-head__info:has(.hf-head__state:empty)+.hf-head__actions:has(.hf-theme:only-child){width:auto}
  .hf-page .hf-chl__btn{min-width:44px}
  .hf-page .hf-chl__tools{flex-wrap:wrap}
  .hf-page .hft-seg{flex-wrap:wrap}
@@ -1878,7 +1875,6 @@ var HF_DESIGN = `.hf-page,.hf-mon-modal { font-variant-numeric:tabular-nums; ove
 .hf-page :is(input[type=text],input[type=search],textarea,select),.hf-mon-modal :is(input,select,textarea) {font-size:16px}
 }
 @media(max-width:720px){
-.hf-page:is([data-hf-theme=dark],[data-hf-theme=light]) { padding:6px }
 .hf-page .hf-head,.hf-page .hf-ent-card,.hf-page .hf-panel { padding:12px;gap:8px }
 .hf-page .hf-sheet,.hf-page .hf-lookup {padding-inline:10px}
 .hf-page .hf-statline {grid-template-columns:1fr 1fr; padding:10px 0}
@@ -1919,7 +1915,6 @@ function guardForm(map, el, onChange) {
 	}
 	['input','change','cbi-dropdown-change','cbi-dynlist-change'].forEach(function(name) {
 		el.addEventListener(name,function(ev) {
-			if (ev.target.closest('.hf-theme')) return;
 			mark(true);
 		});
 	});
@@ -1952,9 +1947,10 @@ function ruleTitle(d) {
 	return rule || d.binding || _('По умолчанию');
 }
 
-function routeLookup() {
+function routeLookup(preset, source) {
 	var field = E('input', { type:'search', 'class':'cbi-input-text', name:'domain', autocomplete:'off', spellcheck:'false',
 		'aria-label':_('Домен'), placeholder:'claude.ai…', maxlength:253 });
+	if (preset) field.value = preset;
 	var result = E('div', { 'class':'hf-route-result', 'aria-live':'polite' });
 	var serial = 0, timer, names;
 	function loadNames() {
@@ -1980,7 +1976,7 @@ function routeLookup() {
 		clearTimeout(timer);
 		var id = ++serial;
 		if (!repeat) result.textContent = _('Проверка…');
-		Promise.all([rpcExplain(host, watch ? 'watch' : 'check'),loadNames()]).then(function(values) {
+		Promise.all([rpcExplain(host, watch ? 'watch' : 'check', source || ''),loadNames()]).then(function(values) {
 			var res = values[0];
 			if (id !== serial) return;
 			var d = unwrapData(res);
@@ -2016,14 +2012,14 @@ function routeLookup() {
 	field.addEventListener('keydown', function(e) {
 		if (e.key === 'Enter') { e.preventDefault(); check(false); }
 	});
-	return E('details', { 'class':'hf-lookup' }, [
+	return E('details', { 'class':'hf-lookup', open:preset ? '' : null }, [
 		E('summary', {}, _('Проверить маршрут домена')),
 		E('div', { 'class':'hf-flex' }, [
 			field,
 			E('button', { type:'button', 'class':'btn cbi-button cbi-button-action', click:function() { check(false); } }, _('Проверить')),
 			E('button', { type:'button', 'class':'btn cbi-button', click:function() { check(true); } }, _('Наблюдать 60 с'))
 		]),
-		E('small', {}, _('Прогноз для TCP без правил устройства. При наблюдении откройте сайт. Учитываются новые подключения ко введённому домену со всех устройств.')),
+		E('small', {}, source ? _('Проверка для %s. Нажмите «Наблюдать 60 с» и откройте этот домен с выбранного устройства.').format(source) : _('Прогноз для TCP без правил устройства. При наблюдении откройте сайт. Учитываются новые подключения ко введённому домену со всех устройств.')),
 		result
 	]);
 }
@@ -2032,28 +2028,8 @@ function fallbackText(key) {
 	return ({ tunnel:_('Только через туннели'), direct:_('Напрямую'), block:_('Блокировать'), pool:_('В пул секции') })[key] || key;
 }
 
-function addTheme(parent) {
-	var theme = E('select', { 'class':'cbi-input-select hf-theme', 'aria-label':_('Оформление') }, [
-		E('option',{ value:'auto' },_('Как в LuCI')), E('option',{ value:'light' },_('Светлая')), E('option',{ value:'dark' },_('Тёмная'))
-	]);
-	var saved;
-	try { saved = localStorage.getItem('hf.theme'); } catch (e) {}
-	theme.value = ['light','dark'].includes(saved) ? saved : 'auto';
-	function apply() {
-		parent.dataset.hfTheme = theme.value;
-		try { localStorage.setItem('hf.theme', theme.value); } catch (e) {}
-	}
-	apply();
-	theme.addEventListener('change', apply);
-	// Some pages add the header after the shared stylesheet.
-	Promise.resolve().then(function() {
-		var head = parent.querySelector('.hf-head__actions,.hft-bar');
-		if (head) head.appendChild(theme);
-	});
-}
-
 function injectStyles(parent) {
-	addTheme(parent);
+	parent.dataset.hfTheme = 'auto';
 	// LuCI recreates grid editors when a row is added or removed.
 	function labelFields() {
 		parent.querySelectorAll('.cbi-section-create-name, .hf-clients [id^="widget.cbid."]').forEach(function(el) {

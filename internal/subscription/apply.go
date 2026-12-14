@@ -274,3 +274,15 @@ func planNames(existing, ownedNames []string, links []Link) (final, owned []stri
 	}
 	return final, owned
 }
+
+// InitialState prepares the same ownership metadata as ApplyLinks before the
+// wizard commits anything. Later refreshes must replace, not duplicate, peers.
+func InitialState(section string, links []Link) ([]string, []byte, error) {
+	names, owned := planNames(nil, nil, links)
+	uris := (Result{Links: links}).URIs()
+	raw, err := json.Marshal(ownedLinks{Section: section, Links: uris, Names: owned, Origins: originsForLinks(uris, links)})
+	return names, raw, err
+}
+
+// ParseLink accepts the same formats and provider notices as a subscription.
+func ParseLink(raw string) (Link, bool) { return usableLink(raw) }

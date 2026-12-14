@@ -25,15 +25,16 @@ type Explanation struct {
 }
 type observation struct {
 	domain string
+	source string
 	until  time.Time
 	mu     sync.Mutex
 	counts map[string]int
 }
 type observer struct{ current atomic.Pointer[observation] }
 
-func (r *Router) observe(ctx context.Context, target, network, hint string) context.Context {
+func (r *Router) observe(ctx context.Context, target, network, hint, source string) context.Context {
 	o := r.current.Load()
-	if o == nil {
+	if o == nil || (o.source != "" && o.source != source) {
 		return ctx
 	}
 	host, _, _ := net.SplitHostPort(target)
@@ -52,11 +53,14 @@ func (r *Router) observe(ctx context.Context, target, network, hint string) cont
 	})
 }
 
-// Explain runs against the loaded plan, for a new TCP connection without
-// source-device overrides. A watch expires even if the browser disappears.
+// Explain runs against the loaded plan, for a new TCP connection. A watch expires even if the browser disappears.
 func (r *Router) Explain(domain string, watch bool) Explanation {
+	return r.ExplainFrom(domain, watch, "")
+}
+
+func (r *Router) ExplainFrom(domain string, watch bool, source string) Explanation {
 	var out Explanation
-	meta := plan.ConnMeta{Domain: domain, Network: "tcp", DstPort: 443}
+	meta := plan.ConnMeta{Domain: domain, SrcIP: source, Network: "tcp", DstPort: 443}
 	rt, err := r.route(meta)
 	out.Blocked = err != nil
 	out.Section = rt.defaultSection
@@ -97,11 +101,11 @@ func (r *Router) Explain(domain string, watch bool) Explanation {
 		out.Blocked = out.Channel == "" && out.OnDown == "tunnel"
 	}
 	if watch {
-		o := &observation{domain: domain, until: time.Now().Add(time.Minute), counts: make(map[string]int)}
+		o := &observation{domain: domain, source: source, until: time.Now().Add(time.Minute), counts: make(map[string]int)}
 		r.current.Store(o)
 		time.AfterFunc(time.Minute, func() { r.current.CompareAndSwap(o, nil) })
 	}
-	if o := r.current.Load(); o != nil && o.domain == domain && time.Now().Before(o.until) {
+	if o := r.current.Load(); o != nil && o.domain == domain && o.source == source && time.Now().Before(o.until) {
 		out.Remaining = int(time.Until(o.until).Seconds()) + 1
 		out.Observed = make(map[string]int)
 		o.mu.Lock()

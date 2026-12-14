@@ -1718,7 +1718,7 @@ msgid "Общие настройки"
 msgstr "General settings"
 
 msgid "Основное"
-msgstr "Basic"
+msgstr "Main"
 
 msgid "DNS"
 msgstr "DNS"
@@ -3207,3 +3207,216 @@ msgstr "Traffic interception is off for all sections."
 
 msgid "Повторите проверку через несколько секунд."
 msgstr "Check again in a few seconds."
+
+msgid "Сколько сбоев подряд считать отказом"
+msgstr "Consecutive failures before marking a channel down"
+
+msgid "От 1 до 10. После успешной проверки отсчёт начинается заново."
+msgstr "From 1 to 10. A successful check resets the count."
+
+msgid "Устройства для этих списков"
+msgstr "Devices for these lists"
+
+msgid "Укажите IPv4 устройств. Оставьте пустым для всей сети."
+msgstr "Enter device IPv4 addresses. Leave blank for the whole network."
+
+msgid "Выберите сервис или добавьте свой сайт."
+msgstr "Choose a service or add a site."
+
+msgid "Выберите устройство или введите его IPv4-адрес."
+msgstr "Select a device or enter its IPv4 address."
+
+msgid "Вставьте ссылку на подписку или один сервер целиком."
+msgstr "Paste the complete subscription or server link."
+
+msgid "Туннель выключен. Включите его в настройках сети."
+msgstr "The tunnel is down. Enable it in network settings."
+
+msgid "Провайдер отказал в доступе. Проверьте срок подписки и ссылку."
+msgstr "Access denied. Check the subscription expiry date and link."
+
+msgid "В подписке нет поддерживаемых серверов."
+msgstr "No supported servers in this subscription."
+
+msgid "Не удалось загрузить подписку. Проверьте ссылку и интернет."
+msgstr "Cannot download the subscription. Check the link and internet access."
+
+msgid "В подписке больше 256 серверов. Добавьте её вручную в настройках."
+msgstr "Over 256 servers. Add this subscription manually in settings."
+
+msgid "Для этого туннеля установите утилиту awg."
+msgstr "Install the awg utility for this tunnel."
+
+msgid "Через эти серверы не удалось открыть тестовую страницу. Проверьте подключение или попробуйте другую ссылку."
+msgstr "Could not reach the test page through these servers. Check connectivity or try another link."
+
+msgid "Не удалось сохранить настройки. Проверьте свободное место."
+msgstr "Cannot save settings. Check available storage."
+
+msgid "Проверка устарела. Проверьте подключение ещё раз."
+msgstr "Preview expired. Test the connection again."
+
+msgid "Уже идёт настройка. Подождите и повторите попытку."
+msgstr "Setup is already running. Wait and try again."
+
+msgid "Проверьте установку Hybrid Failover и модулей nft_tproxy и nft_socket."
+msgstr "Check the installation of Hybrid Failover and the nft_tproxy and nft_socket modules."
+
+msgid "Настройки изменились. Закройте мастер и начните заново."
+msgstr "Settings changed. Close the wizard and start again."
+
+msgid "Сначала примените или отмените несохранённые изменения в LuCI."
+msgstr "Apply or discard pending LuCI changes first."
+
+msgid "Проверьте названия сайтов и IPv4-адреса устройств."
+msgstr "Check the domain names and device IPv4 addresses."
+
+msgid "После запуска проверка не прошла. Вернул прежние настройки."
+msgstr "Startup check failed. Previous settings restored."
+
+msgid "Не удалось подтвердить восстановление. Проверьте состояние сервиса в диагностике."
+msgstr "Could not verify recovery. Check service diagnostics."
+
+msgid "Ссылка на подписку или сервер"
+msgstr "Subscription or server link"
+
+msgid "IPv4-адреса устройств"
+msgstr "Device IPv4 addresses"
+
+msgid "Сайты и устройства"
+msgstr "Sites and devices"
+
+msgid "Проверка настроек"
+msgstr "Review settings"
+
+msgid "Нет ответа от роутера. Обновите страницу и проверьте состояние сервиса."
+msgstr "No response from the router. Reload and check service status."
+
+msgid "Вернуть настройки Hybrid Failover, которые были до запуска мастера?"
+msgstr "Restore the Hybrid Failover settings from before setup?"
+
+msgid "Возвращаю прежние настройки…"
+msgstr "Restoring previous settings…"
+
+msgid "Проверяю подключение через серверы…"
+msgstr "Testing connections through the servers…"
+
+msgid "Сохраняю копию, запускаю сервис и проверяю подключение…"
+msgstr "Backing up settings, starting the service and checking connectivity…"
+
+msgid "Как подключиться?"
+msgstr "How do you want to connect?"
+
+msgid "Использовать готовый туннель на роутере"
+msgstr "Use an existing router tunnel"
+
+msgid "Проверю, открывается ли тестовая страница через туннель. Пока ничего не поменяется."
+msgstr "I will test a page through the tunnel. Your settings will stay unchanged for now."
+
+msgid "У вас уже настроен Hybrid Failover. На последнем шаге можно заменить настройки целиком."
+msgstr "Hybrid Failover is already configured. You can replace all its settings at the last step."
+
+msgid "Вернуть прежние настройки"
+msgstr "Restore previous settings"
+
+msgid "Ответили серверы: %d из %d"
+msgstr "Servers responding: %d of %d"
+
+msgid "Есть резерв"
+msgstr "Backup available"
+
+msgid "AWG проверю при запуске"
+msgstr "AWG will be tested at startup"
+
+msgid "Что открывать через туннель?"
+msgstr "What should use the tunnel?"
+
+msgid "Видео"
+msgstr "Video"
+
+msgid "Соцсети"
+msgstr "Social"
+
+msgid "Нейросети"
+msgstr "AI"
+
+msgid "Все сервисы"
+msgstr "All services"
+
+msgid "Только для выбранных устройств"
+msgstr "Only for selected devices"
+
+msgid "Можно вписать IPv4 через запятую. Закрепите адреса за устройствами в DHCP."
+msgstr "You can enter IPv4 addresses separated by commas. Reserve them in DHCP."
+
+msgid "Через туннель"
+msgstr "Through the tunnel"
+
+msgid "Все устройства домашней сети"
+msgstr "All devices on the home network"
+
+msgid "Остальные сайты будут открываться как обычно. Мастер включит сервис, настроит DNS и отключит IPv6 в локальной сети."
+msgstr "Other sites will open as usual. Setup enables the service, configures DNS and disables LAN IPv6."
+
+msgid "Подписка будет обновляться раз в сутки."
+msgstr "The subscription will refresh daily."
+
+msgid "Разрешить прямой выход, если все туннели недоступны"
+msgstr "Allow direct access if all tunnels fail"
+
+msgid "Пока сервис включён, выбранные сайты без туннеля не откроются."
+msgstr "While the service is on, selected sites require a working tunnel."
+
+msgid "Перед запуском сохраню копию настроек. Если проверка не пройдёт, верну их обратно."
+msgstr "I will back up the settings and restore them if the test fails."
+
+msgid "Заменить все настройки Hybrid Failover, включая подписки, каналы и правила"
+msgstr "Replace all Hybrid Failover settings, including subscriptions, channels and rules"
+
+msgid "Готово. Сервис запущен, DNS и подключение через туннель проверены."
+msgstr "Done. The service is running. DNS and tunnel connectivity checked."
+
+msgid "Прежние настройки восстановлены."
+msgstr "Previous settings restored."
+
+msgid "Быстрая настройка"
+msgstr "Quick setup"
+
+msgid "Не удалось открыть мастер. Проверьте версии LuCI и Hybrid Failover."
+msgstr "Cannot open setup. Check the LuCI and Hybrid Failover versions."
+
+msgid "Туннель"
+msgstr "Tunnel"
+
+msgid "Назад"
+msgstr "Back"
+
+msgid "Далее"
+msgstr "Next"
+
+msgid "Проверка для %s. Нажмите «Наблюдать 60 с» и откройте этот домен с выбранного устройства."
+msgstr "Checking %s. Start watching for 60 seconds, then open this domain on the selected device."
+
+msgid "Скачать CSV"
+msgstr "Download CSV"
+
+msgid "Несколько ссылок"
+msgstr "Multiple links"
+
+msgid "Разные сайты пойдут через разные каналы. Для отдельного сервиса можно закрепить один канал. Если выключено, работает самый быстрый канал."
+msgstr "Spread sites across channels. You can still pin a service to one channel. When off, the fastest channel is used."
+
+msgid "Несколько списков с названиями можно создать в разделе «Сервисы и каналы» кнопкой «+ Свой список»."
+msgstr "To create named lists, open Services and channels and click + Custom list."
+
+msgid "В списке есть и подсети. Их можно изменить в разделе «Сервисы и каналы»."
+msgstr "This list also has subnets. Edit them under Services and channels."
+
+msgid "Удалить список «%s» со всеми его адресами и привязкой? Проверьте, какие правила останутся в секции."
+msgstr "Delete list “%s” with all its addresses and binding? Check which rules will remain in this section."
+
+msgid "Укажите название списка и хотя бы один домен."
+msgstr "Enter a list name and at least one domain."
+
+msgid "Именованные списки"
+msgstr "Named lists"

@@ -1,5 +1,6 @@
 'use strict';
 'require view';
+'require hybrid-failover.hf-setup as hfsetup';
 'require poll';
 'require ui';
 'require hybrid-failover.hf-ui as hfui';
@@ -314,8 +315,10 @@ return view.extend({
 			var sec = (self._routes || []).find(function(s) { return s.name === section; }) || {};
 			var sources = new Map(), up = 0, down = 0, impacted = new Set();
 			entries = (self._channelData || data.channels || []).filter(function(ch) { return ch.type !== 'urltest'; }).map(function(ch) {
-				var c = (sec.channels || []).find(function(item) { return item.tag === ch.name; }) || {};
 				var pos = /-(\d+)-out$/.exec(ch.name);
+				var c = (sec.channels || []).find(function(item) {
+					return item.tag ? item.tag === ch.name : pos && Number(item.index) === Number(pos[1]);
+				}) || {};
 				var src = (sec.link_sources || {})[c.index || (pos && pos[1])] || [];
 				src.forEach(function(s) { sources.set(s.number,hfui.subscriptionLabel(s.number,s.title)); });
 				var lists = (sec.lists || []).filter(function(l) { return c.id && l.channel === c.id; }).map(function(l) { return l.title || l.key; });
@@ -324,8 +327,8 @@ return view.extend({
 				if (status === 'down') { down++; lists.forEach(function(l) { impacted.add(l); }); }
 				var history = hfui.channelStats(self._lastDelayHistory,ch.name);
 				var delay = ch.delay_ms > 0 ? ch.delay_ms : Infinity;
-				var current = hfui.proxyRunning(data) && active === ch.name;
-				var name = c.name ? (c.index ? '№' + c.index + ' · ' : '') + c.name : hfui.channelTitle(ch);
+				var current = !sec.balance && hfui.proxyRunning(data) && active === ch.name;
+				var name = c.name ? (c.index ? '№' + c.index + ' · ' : '') + hfui.routeLabel(sec,c) : hfui.channelTitle(ch);
 				var role = [current ? _('Активный') : '',lists.join(', ')].filter(Boolean).join(' · ') || _('Пул секции');
 				var x = { key:ch.name, name:name, role:role, bound:!!lists.length, status:status,
 					bad:status === 'down' || !!(history && history.outages), sources:src,
@@ -359,8 +362,8 @@ return view.extend({
 			var event = (self._lastHistory || []).slice().reverse().find(function(ev) { return (ev.section || ev.Section) === section; });
 			var when = ctrl.last_switch_at || (event && (event.time || event.Time));
 			var reason = ctrl.last_switch_reason || (event && (event.reason || event.Reason));
-			stats.replaceChildren(metric(_('Сейчас через'),current ? current.name : (hfui.proxyRunning(data) && hfui.tagTitle(active,data)) || _('Нет данных'),
-				[hfui.policyName(ctrl.policy || (data.failover || {}).policy),current && current.ms].filter(Boolean).join(' · ')),
+			stats.replaceChildren(metric(_('Сейчас через'),sec.balance ? _('Делить по каналам') : current ? current.name : (hfui.proxyRunning(data) && hfui.tagTitle(active,data)) || _('Нет данных'),
+				sec.balance ? '' : [hfui.policyName(ctrl.policy || (data.failover || {}).policy),current && current.ms].filter(Boolean).join(' · ')),
 				metric(_('Каналы на связи'),up + ' / ' + entries.length,
 					data.failover && data.failover.urltest_paused && data.failover.section === section
 						? _('Проверки на паузе, показаны последние результаты')
@@ -382,7 +385,7 @@ return view.extend({
 			if (target) target.focus({preventScroll:true});
 		}
 		this._updateBoard();
-		return E('div',{},[stats,warning,hfui.routeLookup(),
+		return E('div',{},[compact ? stats : E('h3',{},_('Все каналы')),warning,compact ? hfui.routeLookup() : '',
 			E('div',{'class':'hf-sheet'},[
 				E('div',{'class':'hf-flex'},[search,group,source,sort,probe]),
 				E('div',{'class':'hf-colheads hf-dim'},[_('Канал'),_('Назначение'),_('Задержка'),_('Успешные проверки'),_('Состояние')].map(function(t){return E('span',{},t);})),
@@ -687,6 +690,7 @@ return view.extend({
 			title: _('Обзор'),
 			pills: [],
 			actions: [
+				hfsetup.button(),
 				E('select', {
 					'id': 'hf-section-picker', 'aria-label':_('Секция маршрутизации'),
 					'class': 'cbi-input-select',
@@ -709,6 +713,7 @@ return view.extend({
 		window.setTimeout(function() {
 			self.updateSectionPicker();
 			self.updateSwitchPanel();
+			hfsetup.auto();
 		}, 0);
 		var box = E('div', { 'class': 'hf-page hf-mon' }, [ self._header, root ]);
 

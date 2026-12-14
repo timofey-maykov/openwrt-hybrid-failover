@@ -204,6 +204,7 @@ return view.extend({
 			E('label', { 'class': 'hft-ctl' }, [_('Секция'), this.sectionSel]),
 			rangeSeg,
 			E('label', { 'class': 'hft-ctl' }, [_('Интервал обновления'), refreshSel]),
+			E('button', {type:'button', 'class':'btn cbi-button', click:function() { self.exportChart(); }}, _('Скачать CSV')),
 			this.pauseBtn
 		]));
 
@@ -211,7 +212,7 @@ return view.extend({
 		this.switches = E('div',{'class':'hf-dim'});
 		root.appendChild(this.compare);
 		root.appendChild(this.switches);
-		root.addEventListener('change',function(ev) { if (ev.target.matches('.hf-theme')) self.redraw(true); });
+
 		this.tilesEl = E('div', { 'class': 'hft-tiles' });
 		root.appendChild(this.tilesEl);
 		this.emptyEl = E('div', { 'class': 'hft-empty', 'style': 'display:none' });
@@ -385,6 +386,31 @@ return view.extend({
 		});
 	},
 
+	chartCSV: function() {
+		var win = this.window(), self = this;
+		var rows = ['time_utc,channel,rx_bytes_s,tx_bytes_s,active,new_per_s,delay_ms'];
+		this.channels().forEach(function(c) {
+			if (self.picked && !self.picked.has(c.key)) return;
+			var fields = ['rx','tx','active','new','delay'].map(function(k) { return self.pick(win,c.key,k); });
+			var label = '"' + String(c.label).replace(/^[\s=+@-]/, "'$&").replace(/"/g,'""') + '"';
+			win.t.forEach(function(t,i) {
+				if (t < win.from || t > win.to) return;
+				rows.push([new Date(t*1000).toISOString(),label,fields[0][i],fields[1][i],fields[2][i],
+					fields[3][i] == null ? '' : fields[3][i]/100,fields[4][i]].join(','));
+			});
+		});
+		return rows.join('\r\n') + '\r\n';
+	},
+
+	exportChart: function() {
+		var blob = new Blob([this.chartCSV()], {type:'text/csv;charset=utf-8'});
+		var a = document.createElement('a');
+		a.href = URL.createObjectURL(blob);
+		a.download = 'hybrid-failover.csv';
+		a.click();
+		URL.revokeObjectURL(a.href);
+	},
+
 	compareChannels:function(channels) {
 		var self = this;
 		var sig = JSON.stringify(channels.map(function(c){return [c.key,c.label];}));
@@ -396,7 +422,7 @@ return view.extend({
 			this.picked = new Set((picks.length ? picks : channels.slice(0,3)).map(function(c){return c.key;}));
 			this.group.hidden = {};
 			var title = this.compareTitle = E('summary');
-			var list = E('div',{'class':'hf-flex'});
+			var list = E('div',{'class':'hft-compare'});
 			function changed() {
 				hfui.preference('compare.' + self.section,JSON.stringify(Array.from(self.picked)));
 				self.group.hidden = {};
@@ -409,7 +435,7 @@ return view.extend({
 					else self.picked.delete(c.key);
 					changed();
 				}});
-				list.appendChild(E('label',{'class':'hft-ctl'},[input,c.label]));
+				list.appendChild(E('label',{'class':'hft-ctl'},[input,E('span',{},c.label)]));
 			});
 			function pick(n) {
 				self.picked.clear();

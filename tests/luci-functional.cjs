@@ -28,12 +28,18 @@ function load(name) {
 	return vm.runInContext('(function(){' + fs.readFileSync(file, 'utf8') + '\n})()', ctx);
 }
 const hf = ctx.hfui = load('hybrid-failover/hf-ui');
+ctx.hflists = load('hybrid-failover/hf-lists');
 const view = name => load('view/hybrid-failover/' + name);
 const services = view('services');
 const validSubnet = vm.runInContext('(' + fs.readFileSync('luci/root/www/luci-static/resources/view/hybrid-failover/services.js', 'utf8')
 	.match(/function validSubnet\(value\) \{[^]*?\n\}/)[0] + ')', ctx);
 for (const ip of ['0.0.0.0/0', '255.255.255.255/32', '192.0.2.42']) assert(validSubnet(ip));
 for (const ip of ['256.0.0.1', '192.0.2.0/33', '1.1.1.1/', '1.02.3.4','1.2.3.4/2/3']) assert(!validSubnet(ip));
+cfg.extra = {section: 'main', lists: ['user:work'], channel: 'direct'};
+assert.equal(ctx.hflists.readBindings('main')['user:work'].channel, 'block');
+assert.equal(ctx.hflists.readBindings('office')['user:work'], undefined);
+assert.equal(ctx.hflists.slug('Мои сайты'), 'moi_sayty');
+delete cfg.extra;
 const before = structuredClone(cfg);
 const sec = {name: 'main', lists: [
 	{key: 'youtube', channel: 'block'}, {key: 'user:work', channel: 'block'}, {key: 'music', channel: 'direct'}
@@ -166,6 +172,16 @@ assert.equal(hf.buildSparklineSVG('one', null).tag,'span');
 const history = {channels:[{channel:'main-3-out',samples:[
 	{ok:false}, {ok:false}, {ok:true,delay_ms:50}, {ok:false}, {ok:true,delay_ms:55}
 ]}]};
+const held = hf.channelStats({x:[{ok:true},{ok:false,held:true},{ok:false}]},'x');
+assert.deepEqual([held.passed,held.total,held.outages],[2,3,1]);
+const charts = view('tunnels');
+charts.channels = () => [{key:'a',label:'First, "NL"'},{key:'b',label:'Second'}];
+charts.picked = new Set(['a']);
+charts.range = 5;
+charts.fine = {updated:10,t:[4,6,10],series:{a:{rx:[0,22,33],tx:[0,11,22],active:[0,1,2],new:[0,125,50],delay:[0,-1,10]}}};
+const csv = charts.chartCSV().trim().split('\r\n');
+assert.equal(csv.length,3);
+assert.equal(csv[1],'1970-01-01T00:00:06.000Z,"First, ""NL""",22,11,1,1.25,-1');
 const stats = hf.channelStats(history,'main-3-out');
 assert.deepEqual([stats.passed,stats.total,stats.outages,stats.percent], [2,5,2,40]);
 assert.equal(hf.channelStats(history,'absent'),null);

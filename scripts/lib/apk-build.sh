@@ -130,7 +130,7 @@ _run_apk_mkpkg_docker() {
 
 	docker "${docker_args[@]}" \
 		"${APK_DOCKER_IMAGE}" \
-		sh -c "apk add -q apk-tools 2>/dev/null || true; cp -a /pkg /tmp/pkg && chown -R 0:0 /tmp/pkg && apk mkpkg${sign_arg}${args_quoted} --script post-install:/scripts/post-install --script post-upgrade:/scripts/post-upgrade --files /tmp/pkg --output /out/${out_name}"
+		sh -c "if ! apk mkpkg 2>&1 | grep -q 'required info field'; then apk add -q apk-tools || exit 1; fi; cp -a /pkg /tmp/pkg && chown -R 0:0 /tmp/pkg && apk mkpkg${sign_arg}${args_quoted} --script post-install:/scripts/post-install --script post-upgrade:/scripts/post-upgrade --files /tmp/pkg --output /out/${out_name}"
 }
 
 apk_build() {

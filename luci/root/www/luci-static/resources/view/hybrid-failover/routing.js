@@ -6,6 +6,7 @@
 'require ui';
 'require dom';
 'require hybrid-failover.hf-ui as hfui';
+'require hybrid-failover.hf-lists as hflists';
 
 var callValidateConfig = rpc.declare({
 	object: 'hybrid-failover',
@@ -41,6 +42,12 @@ var callSubscriptionRefresh = rpc.declare({
 
 
 var ROUTING_CSS = [
+	'.hf-rt .hf-named{display:grid;gap:.65rem;width:100%;min-width:0}',
+	'.hf-rt .hf-named details{padding:.7rem;border:1px solid var(--hf-border,currentColor);border-radius:8px;min-width:0}',
+	'.hf-rt .hf-named summary{cursor:pointer;overflow-wrap:anywhere;font-weight:600}',
+	'.hf-rt .hf-named label{display:grid;gap:.25rem;margin:.6rem 0;min-width:0;text-align:start}',
+	'.hf-rt .hf-named :is(textarea,input,select){width:100%!important;max-width:100%;min-width:0;box-sizing:border-box}',
+	'.hf-rt .hf-named button{justify-self:start}',
 	'.hf-simple .cbi-tabmenu li:is([data-tab=clash],[data-tab=extra],[data-tab=ext],[data-tab=check],[data-tab=lists]) {display:none!important}',
 	'.hf-rt .cbi-tabmenu{display:flex;flex-wrap:wrap;row-gap:6px}',
 	'.hf-rt .cbi-tabmenu li a{display:inline-flex;align-items:center;min-height:36px}',
@@ -819,11 +826,16 @@ return view.extend({
 		};
 
 		o = s.taboption('conn', form.ListValue, 'proxy_config_type', _('Как заданы каналы'));
-		o.value('urltest', _('Несколько ссылок, работает самая быстрая'));
+		o.value('urltest', _('Несколько ссылок'));
 		o.value('url', _('Одна ссылка'));
 		o.value('outbound', _('JSON outbound sing-box'));
 		o.default = 'url';
 		o.depends('connection_type', 'proxy');
+
+		o = s.taboption('conn', form.Flag, 'urltest_balance', _('Делить по каналам'));
+		o.description = _('Разные сайты пойдут через разные каналы. Для отдельного сервиса можно закрепить один канал. Если выключено, работает самый быстрый канал.');
+		o.depends({connection_type:'proxy',proxy_config_type:'urltest'});
+		o.depends({connection_type:'vpn',failover_vpn_enabled:'1',failover_policy:'fastest'});
 
 		o = s.taboption('conn', form.TextValue, 'proxy_string', _('Ссылка'));
 		o.rows = 3;
@@ -914,6 +926,13 @@ return view.extend({
 		o.depends({ connection_type: 'proxy', proxy_config_type: 'urltest' });
 		o.depends({ connection_type: 'vpn', failover_vpn_enabled: '1' });
 
+		o = s.taboption('check', form.Value, 'urltest_failure_threshold', _('Сколько сбоев подряд считать отказом'));
+		o.placeholder = '1';
+		o.datatype = 'range(1,10)';
+		o.description = _('От 1 до 10. После успешной проверки отсчёт начинается заново.');
+		o.depends({ connection_type: 'proxy', proxy_config_type: 'urltest' });
+		o.depends({ connection_type: 'vpn', failover_vpn_enabled: '1' });
+
 		o = s.taboption('check', form.Value, 'urltest_idle_threshold_kbps', _('Порог паузы, КБ/с'));
 		o.placeholder = '0';
 		o.datatype = 'and(uinteger,range(0,1000000))';
@@ -936,6 +955,23 @@ return view.extend({
 		o.description = _('Домены и адреса из выбранных списков пойдут через эту секцию.');
 		for (var key in COMMUNITY_LISTS)
 			o.value(key, COMMUNITY_LISTS[key]);
+
+		o = s.taboption('what', form.DynamicList, 'list_source_ips', _('Устройства для этих списков'));
+		o.datatype = 'ip4addr("nomask")';
+		o.description = _('Укажите IPv4 устройств. Оставьте пустым для всей сети.');
+
+		var editors = Object.create(null);
+		o = s.taboption('what', form.DummyValue, '_named_lists', _('Именованные списки'));
+		o.depends('connection_type', 'proxy');
+		o.depends('connection_type', 'vpn');
+		o.renderWidget = function(id) {
+			var sec = ((routesData && routesData.sections) || []).find(function(item) { return item.name === id; });
+			editors[id] = hflists.editor(id, sec || {});
+			return editors[id].node;
+		};
+		o.parse = function(id) {
+			return this.isActive(id) && editors[id] ? editors[id].save() : Promise.resolve();
+		};
 
 		o = s.taboption('what', form.ListValue, 'user_domain_list_type', _('Свои домены'));
 		o.value('disabled', _('Нет'));

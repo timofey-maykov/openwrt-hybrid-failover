@@ -49,6 +49,7 @@ type Binding struct {
 }
 
 type Section struct {
+	Balance         bool              `json:"balance,omitempty"`
 	ServiceDisabled bool              `json:"service_disabled,omitempty"`
 	Name            string            `json:"name"`
 	LinkSources     map[int][]Source  `json:"link_sources,omitempty"` // 1-based, includes alternate transports

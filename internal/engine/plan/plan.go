@@ -120,10 +120,12 @@ const (
 )
 
 type URLTestPlan struct {
+	Balance           bool `json:",omitempty"`
 	LogLevel          string
 	URL               string
 	Interval          string
 	Idle              string
+	FailureThreshold  int `json:",omitempty"`
 	IdleThresholdKBps int `json:",omitempty"`
 	Tolerance         int
 	Interrupt         bool
@@ -173,11 +175,13 @@ type ConnMeta struct {
 }
 
 type DelaySample struct {
-	Unstable bool
-	Tag      string
-	Delay    time.Duration
-	OK       bool
-	Error    string
+	CheckedAt int64
+	Held      bool
+	Unstable  bool
+	Tag       string
+	Delay     time.Duration
+	OK        bool
+	Error     string
 }
 
 // Hash returns a stable SHA256 hex digest of the compiled plan.

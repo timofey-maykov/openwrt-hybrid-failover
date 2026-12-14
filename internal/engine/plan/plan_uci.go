@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -166,9 +167,22 @@ func (c *compiler) compileSection(section string, sec *uci.Section) error {
 	}
 	if sectionRoutesByLists(c.pkg, section, sec) {
 		sp.ListBased = true
+		start := len(c.plan.Routes)
 		if err := c.compileListRuleSets(section, sec); err != nil {
 			return err
 		}
+		// The filter applies to bindings as well as the default list rule.
+		for _, raw := range sec.GetList("list_source_ips") {
+			ip, err := netip.ParseAddr(raw)
+			if err != nil || !ip.Is4() {
+				return fmt.Errorf("invalid list_source_ips")
+			}
+			for i := start; i < len(c.plan.Routes); i++ {
+				c.plan.Routes[i].SourceIPCIDR = append(c.plan.Routes[i].SourceIPCIDR, raw)
+			}
+		}
+	} else if len(sec.GetList("list_source_ips")) > 0 {
+		return fmt.Errorf("device filter requires a service list")
 	}
 	c.plan.Sections = append(c.plan.Sections, sp)
 	return nil
@@ -436,6 +450,7 @@ func (c *compiler) addURLTestGroup(section string, sec *uci.Section, candidates 
 	if err != nil {
 		return err
 	}
+	ut.Balance = sec.GetBool("urltest_balance", false)
 	c.plan.Outbounds = append(c.plan.Outbounds, OutboundPlan{
 		Tag:     URLTestTag(section),
 		Kind:    OutboundURLTest,
@@ -515,7 +530,12 @@ func (c *compiler) urlTestPlan(section string, sec *uci.Section, candidates []st
 		return nil, fmt.Errorf("urltest_log_level must be info, error or off")
 	}
 	_ = candidates
+	misses, err := validation.URLTestFailureThreshold(sec.Get("urltest_failure_threshold", ""))
+	if err != nil {
+		return nil, err
+	}
 	return &URLTestPlan{
+		FailureThreshold:  misses,
 		LogLevel:          level,
 		URL:               sec.Get("urltest_testing_url", "https://www.gstatic.com/generate_204"),
 		Interval:          checkInterval,
@@ -564,6 +584,9 @@ func (c *compiler) compileListRuleSets(section string, sec *uci.Section) error {
 			FileStamp: rulesetFileStamp(domainsPath),
 		})
 		add(svc, RulesetTag(section, svc, "community"))
+		if seed, ok := SetupServices[svc]; ok && seed.Community && c.pkg.Section("settings").GetBool("setup_completed", false) {
+			add(svc, c.addDomainRuleSet(section, "initial-"+svc, strings.Fields(seed.Domains)))
+		}
 		if _, ok := singbox.SubnetListURLs[svc]; ok {
 			lstPath := filepath.Join(singbox.RulesetDir, svc+".lst")
 			// The monitor downloads missing community lists after startup.

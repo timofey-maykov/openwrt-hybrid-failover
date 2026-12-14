@@ -14,4 +14,9 @@ uci -q get luci.main >/dev/null 2>&1 && {
 [ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd restart >/dev/null 2>&1
 rm -rf /tmp/luci-modulecache/* /tmp/luci-indexcache/* 2>/dev/null || true
 [ -x /etc/init.d/uhttpd ] && /etc/init.d/uhttpd restart >/dev/null 2>&1
+# The exporter discovers collectors at startup. Leave a stopped exporter alone.
+exporter=/etc/init.d/prometheus-node-exporter-ucode
+if [ -x "$exporter" ] && "$exporter" running >/dev/null 2>&1; then
+	"$exporter" restart >/dev/null 2>&1
+fi
 exit 0

@@ -143,3 +143,15 @@ func URLTestIdleThreshold(raw string) (int, error) {
 	}
 	return int(n), nil
 }
+
+// URLTestFailureThreshold preserves one-round failure detection on upgrade.
+func URLTestFailureThreshold(raw string) (int, error) {
+	if raw == "" {
+		return 1, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > 10 {
+		return 0, fmt.Errorf("urltest_failure_threshold must be 1..10")
+	}
+	return n, nil
+}

@@ -258,6 +258,8 @@ Used for a VPN with backups and for a proxy with `proxy_config_type=urltest`.
 
 | Option | Default | Description |
 |--------|---------|-------------|
+| `urltest_balance` | `0` | Set to `1` to distribute destinations across available channels. Explicit list bindings take priority. |
+| `urltest_failure_threshold` | `1` | Consecutive failed checks before marking a working channel down, from 1 to 10. Quick setup sets 2. |
 | `urltest_check_interval` | `3m` | Check interval. Give it with a unit (`30s`, `3m`). The engine cannot parse a bare number and falls back to `30s`. Must not be greater than `urltest_idle_timeout`. The template sets `30s` |
 | `urltest_log_level` | `info` | Per section. `info` logs the first failure and recovery of each channel at `daemon.info`. `error` logs only the first failure at `daemon.err`. `off` disables URLTest probe messages. Checks, diagnostics, latency history and channel selection continue in every mode |
 | `urltest_tolerance` | `50` | Delay tolerance in ms. The node changes only if the new one is faster by at least this much |

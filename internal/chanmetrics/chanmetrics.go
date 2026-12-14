@@ -26,8 +26,9 @@ const (
 )
 
 var (
-	FineFile   = "/var/run/hybrid-failover/channel-metrics.json"
-	CoarseFile = "/var/run/hybrid-failover/channel-metrics-24h.json"
+	MonitorFile = "/var/run/hybrid-failover/monitor.json"
+	FineFile    = "/var/run/hybrid-failover/channel-metrics.json"
+	CoarseFile  = "/var/run/hybrid-failover/channel-metrics-24h.json"
 )
 
 // Channel describes one series.
@@ -46,12 +47,14 @@ type Channel struct {
 // Reading is one raw sample of a channel: monotonic counters plus gauges.
 type Reading struct {
 	Channel
-	RxBytes uint64
-	TxBytes uint64
-	Conns   uint64 // total opened
-	Active  int64
-	DelayMs int // >0 ok, -1 failed, 0 unknown
-	Up      bool
+	CheckedAt    int64
+	Held, Paused bool
+	RxBytes      uint64
+	TxBytes      uint64
+	Conns        uint64 // total opened
+	Active       int64
+	DelayMs      int // >0 ok, -1 failed, 0 unknown
+	Up           bool
 }
 
 // Series holds the points of one channel, aligned with File.T.
@@ -65,12 +68,15 @@ type Series struct {
 
 // Totals are the counters since the engine process started.
 type Totals struct {
-	Rx     uint64 `json:"rx"`
-	Tx     uint64 `json:"tx"`
-	Conns  uint64 `json:"conns"`
-	Active int64  `json:"active"`
-	Delay  int    `json:"delay"`
-	Up     bool   `json:"up"`
+	CheckedAt int64  `json:"checked,omitempty"`
+	Held      bool   `json:"held,omitempty"`
+	Paused    bool   `json:"paused,omitempty"`
+	Rx        uint64 `json:"rx"`
+	Tx        uint64 `json:"tx"`
+	Conns     uint64 `json:"conns"`
+	Active    int64  `json:"active"`
+	Delay     int    `json:"delay"`
+	Up        bool   `json:"up"`
 }
 
 // File is what the engine writes and LuCI reads.
@@ -230,7 +236,7 @@ func (s *Sampler) Add(now time.Time, readings []Reading) bool {
 	totals := make(map[string]Totals, len(readings))
 	for _, rd := range readings {
 		chans = append(chans, rd.Channel)
-		totals[rd.Key] = Totals{Rx: rd.RxBytes, Tx: rd.TxBytes, Conns: rd.Conns, Active: rd.Active, Delay: rd.DelayMs, Up: rd.Up}
+		totals[rd.Key] = Totals{CheckedAt: rd.CheckedAt, Held: rd.Held, Paused: rd.Paused, Rx: rd.RxBytes, Tx: rd.TxBytes, Conns: rd.Conns, Active: rd.Active, Delay: rd.DelayMs, Up: rd.Up}
 		prev, seen := s.last[rd.Key]
 		var rx, tx, nc int64
 		if seen && !first {
@@ -329,6 +335,10 @@ func (s *Sampler) Coarse() File {
 
 // Write stores f at path atomically.
 func Write(path string, f File) error {
+	return writeJSON(path, f)
+}
+
+func writeJSON(path string, f any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -341,6 +351,28 @@ func Write(path string, f File) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// WriteMonitor exposes only the latest sample, keyed by stable section/id.
+// Neither channel names nor subscription details are needed by the collector.
+func WriteMonitor(path string, f File) error {
+	type sample struct {
+		Totals
+		RXRate  int64 `json:"rx_rate"`
+		TXRate  int64 `json:"tx_rate"`
+		NewRate int64 `json:"new_rate"`
+	}
+	rows := make(map[string]sample, len(f.Totals))
+	for key, total := range f.Totals {
+		v := sample{Totals: total}
+		if s := f.Series[key]; len(s.Rx) > 0 && len(s.Tx) > 0 && len(s.New) > 0 {
+			v.RXRate = s.Rx[len(s.Rx)-1]
+			v.TXRate = s.Tx[len(s.Tx)-1]
+			v.NewRate = s.New[len(s.New)-1]
+		}
+		rows[key] = v
+	}
+	return writeJSON(path, map[string]any{"updated": f.Updated, "channels": rows})
 }
 
 // Read loads a metrics file.

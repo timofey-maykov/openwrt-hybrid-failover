@@ -16,6 +16,7 @@ import (
 const flushMinInterval = 20 * time.Second
 
 type Sample struct {
+	Held    bool      `json:"held,omitempty"` // raw check failed below the outage threshold
 	Time    time.Time `json:"time"`
 	DelayMs int       `json:"delay_ms"`
 	OK      bool      `json:"ok"`
@@ -29,6 +30,7 @@ type ChannelHistory struct {
 
 // SampleInput is one delay sample for RecordBatch.
 type SampleInput struct {
+	Held    bool
 	DelayMs int
 	OK      bool
 	Error   string
@@ -82,7 +84,7 @@ func (s *Store) Record(channel string, delayMs int, ok bool) error {
 	if err := s.ensureLoadedLocked(); err != nil {
 		return err
 	}
-	s.appendSampleLocked(channel, delayMs, ok, "")
+	s.appendSampleLocked(channel, delayMs, ok, "", false)
 	return s.maybeFlushLocked(false)
 }
 
@@ -99,7 +101,7 @@ func (s *Store) RecordBatch(samples map[string]SampleInput) error {
 		if channel == "" {
 			continue
 		}
-		s.appendSampleLocked(channel, sample.DelayMs, sample.OK, sample.Error)
+		s.appendSampleLocked(channel, sample.DelayMs, sample.OK, sample.Error, sample.Held)
 	}
 	return s.maybeFlushLocked(true)
 }
@@ -167,7 +169,7 @@ func (s *Store) ensureLoadedLocked() error {
 	return nil
 }
 
-func (s *Store) appendSampleLocked(channel string, delayMs int, ok bool, detail string) {
+func (s *Store) appendSampleLocked(channel string, delayMs int, ok bool, detail string, held bool) {
 	now := time.Now().UTC()
 	for i := range s.data {
 		if s.data[i].Channel != channel {
@@ -178,6 +180,7 @@ func (s *Store) appendSampleLocked(channel string, delayMs int, ok bool, detail 
 			DelayMs: delayMs,
 			OK:      ok,
 			Error:   detail,
+			Held:    held,
 		})
 		if len(s.data[i].Samples) > s.maxPts {
 			s.data[i].Samples = s.data[i].Samples[len(s.data[i].Samples)-s.maxPts:]
@@ -187,7 +190,7 @@ func (s *Store) appendSampleLocked(channel string, delayMs int, ok bool, detail 
 	}
 	s.data = append(s.data, ChannelHistory{
 		Channel: channel,
-		Samples: []Sample{{Time: now, DelayMs: delayMs, OK: ok, Error: detail}},
+		Samples: []Sample{{Time: now, DelayMs: delayMs, OK: ok, Error: detail, Held: held}},
 	})
 	s.dirty = true
 }

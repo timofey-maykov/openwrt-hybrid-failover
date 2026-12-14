@@ -1,6 +1,6 @@
 'use strict';
 
-import { popen, access, readfile } from 'fs';
+import { popen, access, readfile, mkdtemp, writefile, unlink, rmdir } from 'fs';
 
 const BIN = '/usr/sbin/hybrid-failover';
 
@@ -124,6 +124,34 @@ function method_decode_uri() {
 			if (parsed.output != null)
 				return { ok: parsed.ok, output: parsed.output };
 			return { ok: res.ok, code: res.code, output: res.output };
+		}
+	};
+}
+
+// Pass secrets on stdin only. The private directory is created by mkdtemp.
+function method_setup() {
+	return {
+		args: { payload: '' },
+		call: function(req) {
+			let data = req.args.payload;
+			if (!length(data) || length(data) > 65535)
+				return { ok:false };
+			let dir = mkdtemp('/tmp/hf-setup-XXXXXX');
+			if (!dir) return { ok:false };
+			let path = dir + '/input';
+			let res = { ok:false };
+			if (writefile(path, data) == length(data)) {
+				let fd = popen(BIN + ' setup < ' + shellquote(path) + ' 2>/dev/null', 'r');
+				if (fd) {
+					let output = fd.read('all');
+					let code = fd.close();
+					if (code == 0 && length(output))
+						res = parse_json_output({ok:true,output});
+				}
+			}
+			unlink(path);
+			rmdir(dir);
+			return res;
 		}
 	};
 }
@@ -278,6 +306,22 @@ function method_dhcp_leases() {
 
 	return {
 	'hybrid-failover': {
+		setup_info: method_call(null, ['setup','info']),
+		setup: method_setup(),
+		channel_metrics: {
+			call: function() {
+				let path = '/var/run/hybrid-failover/';
+				if (!access(path + 'engine.running'))
+					return { running: false };
+				let raw = readfile(path + 'monitor.json');
+				if (!raw) return { running: true, fresh: false };
+				let sample = json(raw);
+				let age = time() - sample.updated;
+				if (age < 0 || age > 15)
+					return { running: true, fresh: false };
+				return { running: true, fresh: true, updated: sample.updated, channels: sample.channels };
+			}
+		},
 		status: method_rpc_args('Status', ['section']),
 		health: method_rpc_args('Health', ['section']),
 		history: method_call('History', null),
@@ -300,7 +344,7 @@ function method_dhcp_leases() {
 		delay_history: method_call('DelayHistory', null),
 		backup_download: method_call('BackupDownload', null),
 		metrics: method_call('Metrics', null),
-		explain_route: method_rpc_args('ExplainRoute', ['domain','mode']),
+		explain_route: method_rpc_args('ExplainRoute', ['domain','mode','source']),
 		list_routes: method_call('ListRoutes', null),
 		dhcp_leases: method_dhcp_leases(),
 		pending_validate: method_call('PendingValidate', null),

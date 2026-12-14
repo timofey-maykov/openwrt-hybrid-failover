@@ -36,6 +36,8 @@ func Run(args []string) int {
 		return 2
 	}
 	switch args[0] {
+	case "setup":
+		return runSetup(args[1:])
 	case "migrate":
 		return runMigrate(args[1:])
 	case "validate":
@@ -139,6 +141,10 @@ func runValidate(args []string) int {
 	}
 	for _, name := range pkg.SectionNames("section") {
 		sec := pkg.Section(name)
+		if _, err := validation.URLTestFailureThreshold(sec.Get("urltest_failure_threshold", "")); err != nil {
+			fmt.Fprintln(os.Stderr, name+":", err)
+			return 1
+		}
 		if _, err := validation.URLTestIdleThreshold(sec.Get("urltest_idle_threshold_kbps", "")); err != nil {
 			fmt.Fprintln(os.Stderr, name+":", err)
 			return 1
@@ -485,7 +491,11 @@ func runRPC(args []string) int {
 		if len(rest) < 1 {
 			return rpcErr("missing domain")
 		}
-		out, err := ipc.Explain(rest[0], len(rest) == 2 && rest[1] == "watch")
+		var source string
+		if len(rest) > 2 {
+			source = rest[2]
+		}
+		out, err := ipc.Explain(rest[0], len(rest) >= 2 && rest[1] == "watch", source)
 		if err != nil {
 			return rpcErr(err.Error())
 		}

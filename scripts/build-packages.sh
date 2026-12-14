@@ -181,6 +181,8 @@ build_luci_unified_pkg() {
 	mkdir -p "$pkg_root/usr/share/luci/menu.d"
 	mkdir -p "$pkg_root/usr/share/rpcd/acl.d"
 	mkdir -p "$pkg_root/usr/share/rpcd/ucode"
+	mkdir -p "$pkg_root/usr/share/ucode/node-exporter/lib"
+	cp "$luci_root/usr/share/ucode/node-exporter/lib/hybrid_failover.uc" "$pkg_root/usr/share/ucode/node-exporter/lib/"
 
 	cp "$luci_root/www/luci-static/resources/view/hybrid-failover/"*.js \
 		"$pkg_root/www/luci-static/resources/view/hybrid-failover/" 2>/dev/null || true

@@ -38,7 +38,7 @@ Next to the title is the overall status.
 | **No data** | The router state could not be read |
 | **Hybrid Failover is disabled** | Turn the service back on under **Routing** and apply to resume interception |
 
-Choose light, dark or the current LuCI theme in the header. The browser remembers your choice.
+The app follows your LuCI theme. Open [Quick setup](HOWTO.md#quick) from **Overview**.
 
 The domain check previews the live native engine’s rule for TCP port 443 without device overrides. It shows the fallback and whether direct access is allowed.
 
@@ -75,6 +75,12 @@ If the page shows an error or "No data", check `/etc/init.d/hybrid-failover stat
 ---
 
 ## Routing
+
+**Distribute across channels** assigns sites to available servers. A pinned service keeps its own channel.
+
+Under **Routing → What to route → Named lists**, click **+ Custom list**. Give the list a name, enter the site and its CDN domains on separate lines, then pick a channel. To keep the list off your direct connection if the channel fails, choose the tunnels-only fallback. Add more lists and click **Save and apply** once. The same lists appear under **Services and channels**, where you can also edit subnets.
+
+In **Channel checks**, set the number of consecutive failures from 1 to 10. With 2, an established channel stays available after one failure. The second failure marks it down. Success resets the count. Quick setup uses 2 and existing settings default to 1. The percentage reflects this threshold. Individual failed checks remain in history.
 
 Simple mode shows the main fields. Advanced mode adds settings such as channel checks and list downloads. Switching modes only changes which fields are visible.
 
@@ -180,6 +186,8 @@ Click **Save and apply** after editing the table. When adding or editing a custo
 
 ## Charts
 
+**Download CSV** exports the selected channels and visible time range. Timestamps use UTC. Rates are in bytes per second. Delay is in milliseconds, with −1 for a failed check and 0 for no measurement.
+
 Both screenshots use simulated traffic. If a video stalled, select the time around the stall and compare traffic with latency.
 
 ![Comparing two channels](img/luci-charts.png)
@@ -194,6 +202,28 @@ The native engine writes the data every 2 seconds (last 10 minutes) and every mi
 The same view in dark mode.
 
 ![Charts in the dark theme](img/luci-charts-dark.png)
+
+### Prometheus
+
+The LuCI package includes a collector for `prometheus-node-exporter-ucode`. If you already use this exporter, check the metrics after updating. To start from scratch on OpenWrt 25.12, run these commands on the router.
+
+```sh
+apk add prometheus-node-exporter-ucode
+/etc/init.d/prometheus-node-exporter-ucode enable
+/etc/init.d/prometheus-node-exporter-ucode start
+wget -qO- 'http://127.0.0.1:9101/metrics?collect=hybrid_failover'
+```
+
+The default listener is local. For a separate Prometheus server, make the exporter reachable only from your monitoring network and scrape `/metrics`. The collector reads the latest sample every time Prometheus requests it. It does not run extra probes. Match the `section` and `channel` labels to the IDs in `hybrid-failover rpc ListRoutes`. The metrics omit subscription URLs and server names.
+
+| What to plot | PromQL |
+| --- | --- |
+| Availability over the last hour, % of recorded samples | `100 * avg_over_time(hybrid_failover_channel_up[1h])` |
+| Probe latency in ms | `1000 * hybrid_failover_channel_probe_duration_seconds` |
+| Receive rate in bytes/s | `rate(hybrid_failover_channel_receive_bytes_total[5m])` |
+| Active connections | `hybrid_failover_channel_active_connections` |
+
+`channel_up` reflects the failure threshold. `channel_probe_success` shows the last individual result. Failed probes have no latency value. Check `channel_probe_timestamp_seconds` and `channel_probes_paused` to spot old measurements. If the engine stops or the sample is over 15 seconds old, `hybrid_failover_sample_fresh` is 0 and the collector omits channel metrics. A gap means no data. Use CSV for the chart history from before Prometheus started collecting.
 
 ---
 

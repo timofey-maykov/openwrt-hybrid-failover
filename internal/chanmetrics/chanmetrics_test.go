@@ -1,6 +1,9 @@
 package chanmetrics
 
 import (
+	"encoding/json"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -60,5 +63,39 @@ func TestRingTrim(t *testing.T) {
 	}
 	if len(r.t) != 3 || r.t[0] != 3 || r.series["k"].Rx[0] != 3 {
 		t.Fatalf("trim %v %v", r.t, r.series["k"].Rx)
+	}
+}
+
+func TestWriteMonitor(t *testing.T) {
+	s := NewSampler()
+	start := time.Unix(1800000000, 0)
+	s.Add(start, []Reading{reading("m/a", 100, 50, 1, 1, 42)})
+	r := reading("m/a", 1100, 450, 4, 2, 42)
+	r.Name = "private-label"
+	r.Held, r.Paused, r.Up, r.CheckedAt = true, true, true, start.Unix()+1
+	s.Add(start.Add(Step), []Reading{r})
+	path := t.TempDir() + "/run/monitor.json"
+	if err := WriteMonitor(path, s.Fine()); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Updated  int64
+		Channels map[string]struct {
+			Totals
+			RX  int64 `json:"rx_rate"`
+			TX  int64 `json:"tx_rate"`
+			New int64 `json:"new_rate"`
+		}
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	c := m.Channels["m/a"]
+	if strings.Contains(string(b), r.Name) || m.Updated != start.Unix()+2 || len(m.Channels) != 1 || c.RX != 500 || c.TX != 200 || c.New != 150 || !c.Up || !c.Held || !c.Paused || c.CheckedAt != r.CheckedAt || c.Delay != 42 || c.Active != 2 || c.Totals.Rx != 1100 {
+		t.Fatalf("monitor: %s", b)
 	}
 }

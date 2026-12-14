@@ -15,6 +15,9 @@ func (r *Registry) Preview(tag, host string) string {
 		if err != nil {
 			return ""
 		}
+		if u, ok := h.(*urlTestRunner); ok && u.balance != nil {
+			h = u.balance
+		}
 		switch v := h.(type) {
 		case *fallbackHandler:
 			tag = v.Active()

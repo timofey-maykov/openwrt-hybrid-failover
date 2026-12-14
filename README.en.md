@@ -32,7 +32,7 @@ wget -O /tmp/hf-install.sh https://raw.githubusercontent.com/timofey-maykov/open
 
 For the Telegram bot as well, use `HF_MODE=full`. The script downloads the latest published release. Screenshots and instructions on `main` may show newer features.
 
-Open **Services → Hybrid Failover → Routing**. On a fresh install, `awg0` and the backup link are examples. Choose your actual interface or add your own servers.
+Open **Services → Hybrid Failover → Overview → [Quick setup](docs/en/HOWTO.md#quick)**. Paste your link, choose sites and click **Save and apply**. For manual setup or older releases, open **Routing**.
 
 - [I have a link or a subscription](docs/en/HOWTO.md#connect)
 - [I have a VPN and want a backup](docs/en/HOWTO.md#vpn)

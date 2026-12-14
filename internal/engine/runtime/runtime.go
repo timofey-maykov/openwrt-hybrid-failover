@@ -99,7 +99,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 			log.Printf("hybrid-failover: manual DNS: legacy port 53 unavailable (%v), forward to %s#%d", err, plan.DNSListenAddr, plan.DNSListenPort)
 		}
 	}
-	if err := ipc.ServeExplain(ctx, r.router.Explain); err != nil {
+	if err := ipc.ServeExplain(ctx, r.router.ExplainFrom); err != nil {
 		log.Printf("hybrid-failover: route preview unavailable: %v", err)
 	}
 	if err := r.subscriptionDownload.Start(ctx); err != nil {

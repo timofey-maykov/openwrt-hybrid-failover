@@ -402,10 +402,15 @@ type urlTestRunner struct {
 	previous          string
 	reason            string
 	recent            map[string]uint8
+	misses            map[string]int
+	balance           *balanceHandler
 }
 
 func newURLTestRunner(p plan.OutboundPlan, r *Registry) *urlTestRunner {
-	u := &urlTestRunner{plan: p, registry: r, recent: make(map[string]uint8)}
+	u := &urlTestRunner{plan: p, registry: r, recent: make(map[string]uint8), misses: make(map[string]int)}
+	if p.URLTest != nil && p.URLTest.Balance {
+		u.balance = &balanceHandler{tag: p.Tag, members: p.Members, registry: r}
+	}
 	if cfg := p.URLTest; cfg != nil && cfg.IdleThresholdKBps > 0 {
 		u.idle = &probeIdle{bytesPerSec: uint64(cfg.IdleThresholdKBps) * 1000, timeout: parseDuration(cfg.Idle, 5*time.Minute)}
 	}
@@ -428,6 +433,9 @@ func newURLTestRunner(p plan.OutboundPlan, r *Registry) *urlTestRunner {
 func (u *urlTestRunner) Tag() string { return u.plan.Tag }
 
 func (u *urlTestRunner) DialTCP(ctx context.Context, network, address string) (net.Conn, error) {
+	if u.balance != nil {
+		return u.balance.DialTCP(ctx, network, address)
+	}
 	best, err := u.bestMember()
 	if err != nil {
 		return nil, err
@@ -436,6 +444,9 @@ func (u *urlTestRunner) DialTCP(ctx context.Context, network, address string) (n
 }
 
 func (u *urlTestRunner) DialUDP(ctx context.Context, network, address string) (net.PacketConn, error) {
+	if u.balance != nil {
+		return u.balance.DialUDP(ctx, network, address)
+	}
 	best, err := u.bestMember()
 	if err != nil {
 		return nil, err
@@ -603,7 +614,7 @@ func (u *urlTestRunner) probe(parent context.Context, ctrl *control.Control) boo
 		var ms int
 		if err == nil {
 			// Do not let the group's own HTTP probes keep it awake.
-			if counted, ok := h.(*countingHandler); ok && u.idle != nil {
+			if counted, ok := h.(*countingHandler); ok {
 				h = counted.Handler
 			}
 			ms, err = probeMemberWithRetry(parent, h, testURL)
@@ -611,16 +622,29 @@ func (u *urlTestRunner) probe(parent context.Context, ctrl *control.Control) boo
 		if parent.Err() != nil {
 			return true
 		}
-		u.logProbe(member, err)
 		if err != nil {
-			ctrl.SetDelay(member, plan.DelaySample{Tag: member, OK: false, Error: err.Error()})
-			delays[member] = -1
+			// Keep the raw failure in history. Only a previously working
+			// channel can coast through a short outage.
 			batch[member] = delayhistory.SampleInput{OK: false, Error: err.Error()}
+			prev := ctrl.Delay(member)
+			if ms := u.holdDelay(member, prev); ms > 0 {
+				prev.Held = true
+				prev.CheckedAt = time.Now().Unix()
+				ctrl.SetDelay(member, prev)
+				delays[member] = ms
+				batch[member] = delayhistory.SampleInput{Held: true, Error: err.Error()}
+				continue
+			}
+			u.logProbe(member, err)
+			ctrl.SetDelay(member, plan.DelaySample{Tag: member, CheckedAt: time.Now().Unix(), OK: false, Error: err.Error()})
+			delays[member] = -1
 			continue
 		}
+		delete(u.misses, member)
+		u.logProbe(member, nil)
 		// Publish successful measurements immediately, even when slower
 		// peers are still being checked. Only the probe loop advances history.
-		ctrl.SetDelay(member, plan.DelaySample{Tag: member, OK: true, Delay: time.Duration(ms) * time.Millisecond, Unstable: nextProbeHistory(u.recent[member], true)&onProbation != 0})
+		ctrl.SetDelay(member, plan.DelaySample{Tag: member, CheckedAt: time.Now().Unix(), OK: true, Delay: time.Duration(ms) * time.Millisecond, Unstable: nextProbeHistory(u.recent[member], true)&onProbation != 0})
 		delays[member] = ms
 		batch[member] = delayhistory.SampleInput{DelayMs: ms, OK: true}
 	}
@@ -632,6 +656,20 @@ func (u *urlTestRunner) probe(parent context.Context, ctrl *control.Control) boo
 		}
 	}
 	return false
+}
+
+func (u *urlTestRunner) holdDelay(tag string, prev plan.DelaySample) int {
+	if !prev.OK || prev.Delay <= 0 || u.plan.URLTest.FailureThreshold < 2 {
+		return 0
+	}
+	if u.misses == nil {
+		u.misses = make(map[string]int)
+	}
+	u.misses[tag]++
+	if u.misses[tag] >= u.plan.URLTest.FailureThreshold {
+		return 0
+	}
+	return max(1, int(prev.Delay.Milliseconds()))
 }
 
 // Each bit records one failed round. Two misses in five rounds put a

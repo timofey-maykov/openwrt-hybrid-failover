@@ -4,6 +4,7 @@
 'require rpc';
 'require ui';
 'require hybrid-failover.hf-ui as hfui';
+'require hybrid-failover.hf-lists as hflists';
 
 var PKG = 'hybrid-failover';
 
@@ -90,16 +91,6 @@ function fmtBytes(v) {
 	return (v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)) + ' ' + u[i];
 }
 
-function slug(s) {
-	var map = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ы: 'y', э: 'e', ю: 'yu', я: 'ya' };
-	s = String(s || '').toLowerCase().replace(/[а-яё]/g, function(c) { return map[c] || ''; });
-	return s.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
-}
-
-function routeSectionName(section, key) {
-	return ('lr_' + section + '_' + key).replace(/[^a-zA-Z0-9_]/g, '_');
-}
-
 function validSubnet(value) {
 	var parts = value.split('/');
 	if (parts.length > 2 || (parts.length === 2 && (!/^\d{1,2}$/.test(parts[1]) || +parts[1] > 32)))
@@ -108,11 +99,6 @@ function validSubnet(value) {
 	return octets.length === 4 && octets.every(function(o) {
 		return /^(0|[1-9]\d{0,2})$/.test(o) && +o <= 255;
 	});
-}
-
-function listText(name, key) {
-	if (!name) return '';
-	return [uci.get(PKG, name, key + '_text')].concat(uci.get(PKG, name, key) || []).filter(Boolean).join('\n');
 }
 
 function routeChanges(st) {
@@ -263,7 +249,7 @@ return view.extend({
 				var l = sec.lists[i];
 				if (!l) return;
 				var name = l.kind === 'user_list' ? l.key.slice(5) : sec.name;
-				var domains = l.kind === 'user_list' || l.kind === 'user' ? listText(name,l.kind === 'user' ? 'user_domains' : 'domains') : '';
+				var domains = l.kind === 'user_list' || l.kind === 'user' ? hflists.listText(name,l.kind === 'user' ? 'user_domains' : 'domains') : '';
 				row.hidden = !!text && ![l.key,self.listTitle(l),domains].join(' ').toLowerCase().includes(text);
 				if (!row.hidden) found++;
 			});
@@ -438,7 +424,7 @@ return view.extend({
 				_('В секции нет списков. Включите сервисы на вкладке «Маршрутизация» или добавьте свой список.'))));
 		sec.lists.forEach(function(l) {
 			var cur = st.lists[l.key] || 'auto';
-			var opts = [E('option', { 'value': 'auto' }, _('Пул (самый быстрый)'))];
+			var opts = [E('option', { 'value': 'auto' }, sec.balance ? _('Пул секции') : _('Пул (самый быстрый)'))];
 			sec.channels.forEach(function(c) {
 				opts.push(E('option', { 'value': c.id }, hfui.routeLabel(sec, c) + (c.up === false ? ' ' + _('(недоступен)') : '')));
 			});
@@ -507,46 +493,7 @@ return view.extend({
 	// Only edit the affected keys. A hand-written route can also contain
 	// lists that are currently absent from the report.
 	writeRoutes: function(sec) {
-		var changes = routeChanges(this.stateFor(sec));
-		var reserved = Object.create(null);
-		var reuse = Object.create(null);
-		uci.sections(PKG, 'list_route', function(s) {
-			var name = s['.name'];
-			reserved[name] = true;
-			if (s.section !== sec.name || !Array.isArray(s.lists) ||
-				(s.enabled && !/^(1|yes|true)$/i.test(s.enabled)))
-				return;
-			var keep = s.lists.filter(function(k) { return !changes[k.trim()]; });
-			if (keep.length === s.lists.length)
-				return;
-			if (keep.length) {
-				uci.set(PKG, name, 'lists', keep);
-				return;
-			}
-			var key = s.lists[0].trim();
-			if (!reuse[key] && changes[key].channel !== 'auto')
-				reuse[key] = name;
-			else
-				uci.remove(PKG, name);
-		});
-		Object.keys(changes).forEach(function(key) {
-			var change = changes[key];
-			if (change.channel === 'auto')
-				return;
-			var name = reuse[key];
-			if (!name) {
-				var base = routeSectionName(sec.name, key), i = 2;
-				name = base;
-				while (reserved[name] || uci.get(PKG, name))
-					name = base + '_' + i++;
-				reserved[name] = true;
-				uci.add(PKG, 'list_route', name);
-				uci.set(PKG, name, 'section', sec.name);
-			}
-			uci.set(PKG, name, 'lists', [key]);
-			uci.set(PKG, name, 'channel', change.channel);
-			uci.set(PKG, name, 'on_down', change.down);
-		});
+		hflists.writeRoutes(sec.name, routeChanges(this.stateFor(sec)));
 	},
 
 	confirmPending: function() {
@@ -581,10 +528,10 @@ return view.extend({
 		var existing = l ? l.key.replace(/^user:/, '') : null;
 		var title = E('input', { 'class': 'cbi-input-text', 'placeholder': _('Например: Работа'), 'value': existing ? (uci.get(PKG, existing, 'title') || '') : '' });
 		var domains = E('textarea', { 'class': 'cbi-input-textarea', 'placeholder': 'jira.example.com\ngitlab.example.com' },
-			listText(existing, 'domains'));
+			hflists.listText(existing, 'domains'));
 		var subnets = E('textarea', { 'class': 'cbi-input-textarea', 'placeholder': '10.20.0.0/16\n203.0.113.7' },
-			listText(existing, 'subnets'));
-		var chOpts = [E('option', { 'value': 'auto' }, _('Пул (самый быстрый)'))].concat(sec.channels.map(function(c) {
+			hflists.listText(existing, 'subnets'));
+		var chOpts = [E('option', { 'value': 'auto' }, sec.balance ? _('Пул секции') : _('Пул (самый быстрый)'))].concat(sec.channels.map(function(c) {
 			return E('option', { 'value': c.id }, hfui.routeLabel(sec, c));
 		}), [E('option', { 'value': 'balance' }, _('Делить по каналам')), E('option', { 'value': 'direct' }, _('Напрямую')),
 			E('option', { 'value': 'block' }, _('Блокировать'))]);
@@ -618,7 +565,7 @@ return view.extend({
 			}
 			var name = existing;
 			if (!name) {
-				name = 'ul_' + (slug(t) || 'list');
+				name = 'ul_' + (hflists.slug(t) || 'list');
 				var base = name, n = 2;
 				while (uci.get(PKG, name))
 					name = base + '_' + n++;
@@ -626,11 +573,11 @@ return view.extend({
 			}
 			uci.set(PKG, name, 'section', sec.name);
 			uci.set(PKG, name, 'title', t);
-			if (domains.value !== listText(name, 'domains')) {
+			if (domains.value !== hflists.listText(name, 'domains')) {
 				uci.unset(PKG, name, 'domains');
 				uci.set(PKG, name, 'domains_text', domains.value.trim() || null);
 			}
-			if (subnets.value !== listText(name, 'subnets')) {
+			if (subnets.value !== hflists.listText(name, 'subnets')) {
 				uci.unset(PKG, name, 'subnets');
 				uci.set(PKG, name, 'subnets_text', subnets.value.trim() || null);
 			}
