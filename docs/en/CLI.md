@@ -71,6 +71,8 @@ The `clash_ok` field in the report is kept for compatibility and mirrors `engine
 
 `hybrid-failover rpc Metrics` returns service and section metrics in the `prometheus` field. For the latest channel sample in JSON, run `ubus call hybrid-failover channel_metrics`. The [LuCI viewer](LUCI.md#metrics) formats this sample as Prometheus text and can save it as a `.prom` file.
 
+To exclude a server, get its section and ID from `hybrid-failover rpc ListRoutes`. Replace `glob` and `19f65353` in `hybrid-failover rpc SetChannelExcluded glob 19f65353 1`. Use `0` to restore it. This saves the section's `list excluded_channels` immediately. See [fallback behavior](LUCI.md#exclude). In the global settings, `option metrics_names '1'` enables [display names for Prometheus and Grafana](LUCI.md#grafana).
+
 ## Updates
 
 | Command | What it does |

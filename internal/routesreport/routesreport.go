@@ -15,18 +15,20 @@ type Source struct {
 }
 
 type Channel struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Host    string `json:"host,omitempty"`
-	Index   int    `json:"index,omitempty"` // 1-based link position before grouping by ID
-	Primary bool   `json:"primary,omitempty"`
-	Tag     string `json:"tag,omitempty"`
-	Up      *bool  `json:"up,omitempty"` // nil: no probe yet
-	DelayMs int    `json:"delay_ms,omitempty"`
-	Active  int64  `json:"active"`
-	Rx      uint64 `json:"rx"`
-	Tx      uint64 `json:"tx"`
-	Weight  int    `json:"weight"` // sum of bound list weights
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Host       string `json:"host,omitempty"`
+	Index      int    `json:"index,omitempty"` // 1-based link position before grouping by ID
+	Excluded   bool   `json:"excluded,omitempty"`
+	CanExclude bool   `json:"can_exclude,omitempty"`
+	Primary    bool   `json:"primary,omitempty"`
+	Tag        string `json:"tag,omitempty"`
+	Up         *bool  `json:"up,omitempty"` // nil: no probe yet
+	DelayMs    int    `json:"delay_ms,omitempty"`
+	Active     int64  `json:"active"`
+	Rx         uint64 `json:"rx"`
+	Tx         uint64 `json:"tx"`
+	Weight     int    `json:"weight"` // sum of bound list weights
 }
 
 type List struct {

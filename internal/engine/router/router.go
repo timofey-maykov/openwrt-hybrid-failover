@@ -83,7 +83,7 @@ func (c *FakeIPCache) NewRouter(p *plan.Plan, reg *outbound.Registry, ctrl *cont
 		}
 	}
 	for _, ch := range p.Channels {
-		if tags, ok := r.downDirect[ch.Section]; ok {
+		if tags, ok := r.downDirect[ch.Section]; ok && !ch.Excluded {
 			r.downDirect[ch.Section] = append(tags, ch.Tag)
 		}
 	}

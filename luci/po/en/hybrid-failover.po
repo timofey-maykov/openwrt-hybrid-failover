@@ -3459,3 +3459,54 @@ msgstr "Text selected. Copy it manually."
 
 msgid "Скачать .prom"
 msgstr "Download .prom"
+
+msgid "Скачать для Grafana (.json)"
+msgstr "Download for Grafana (.json)"
+
+msgid "Импортируйте JSON в Grafana и выберите Prometheus. Файл не содержит ваших данных."
+msgstr "Import the JSON into Grafana and select Prometheus. The file contains no personal data."
+
+msgid "Вернуть в выбор"
+msgstr "Include in selection"
+
+msgid "Исключить из выбора"
+msgstr "Exclude from selection"
+
+msgid "Роутер снова сможет направлять трафик через этот канал."
+msgstr "The router can use this channel for traffic again."
+
+msgid "Проверки и обновления подписки продолжатся. Закреплённые сервисы применят свои правила на случай отказа канала."
+msgstr "Checks and subscription updates continue. Pinned services use their configured fallback rules."
+
+msgid "Настройка сохранится сразу. При применении соединения могут прерваться."
+msgstr "Saved immediately. Applying this change may interrupt connections."
+
+msgid "Оставьте хотя бы один сервер для выбора."
+msgstr "Keep at least one server in the selection."
+
+msgid "Список каналов изменился. Обновите страницу."
+msgstr "The channel list changed. Reload the page."
+
+msgid "Сначала примените или отмените несохранённые изменения."
+msgstr "Apply or discard pending edits first."
+
+msgid "Не удалось изменить выбор каналов."
+msgstr "Could not update channel selection."
+
+msgid "Сохранено. Движок применит изменения через несколько секунд."
+msgstr "Saved. The engine will apply changes in a few seconds."
+
+msgid "Исключённые"
+msgstr "Excluded"
+
+msgid "Только проверки"
+msgstr "Checks only"
+
+msgid "Исключён из выбора"
+msgstr "Excluded from selection"
+
+msgid "Названия каналов и подписок в Prometheus"
+msgstr "Channel and subscription names in Prometheus"
+
+msgid "Названия увидят все, у кого есть доступ к метрикам. Если выключено, Grafana покажет ID каналов."
+msgstr "Anyone with access to metrics can see these names. When off, Grafana shows channel IDs."

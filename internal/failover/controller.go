@@ -481,11 +481,7 @@ func loadManagedSections(pkg *uci.Package) []SectionConfig {
 			continue
 		}
 		pol := policy.Normalize(sec.Get("failover_policy", ""))
-		backupCount := len(sec.GetList("failover_proxy_links"))
-		backups := make([]string, 0, backupCount)
-		for i := 1; i <= backupCount; i++ {
-			backups = append(backups, singbox.PeerTag(name, i))
-		}
+		backups := selectablePeers(name, sec, sec.GetList("failover_proxy_links"))
 		failTh, recTh := policy.Thresholds(sec, pol)
 		cfg := SectionConfig{
 			Section:          name,
@@ -514,10 +510,7 @@ func loadManagedSections(pkg *uci.Package) []SectionConfig {
 		if backupCount == 0 {
 			continue
 		}
-		backups := make([]string, 0, backupCount)
-		for i := 1; i <= backupCount; i++ {
-			backups = append(backups, singbox.PeerTag(name, i))
-		}
+		backups := selectablePeers(name, sec, channels.URLTestLinks(sec))
 		out = append(out, SectionConfig{
 			Section:     name,
 			Policy:      policy.Fastest,

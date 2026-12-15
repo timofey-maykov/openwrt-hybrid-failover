@@ -65,6 +65,20 @@ func ApplyToUCI(uciPath, mainSection string, links []string, merge bool) (listKe
 		manual = dropOwned(sec.GetList(listKey), loadOwned(mainSection))
 	}
 	finalLinks, owned := combineLinks(manual, links)
+	// A provider can drop the last selectable server. Keep the previous
+	// list rather than re-enabling a server the user excluded.
+	if excluded := channels.Exclusions(sec); len(excluded) > 0 && len(finalLinks) > 0 {
+		available := false
+		for _, link := range finalLinks {
+			if !excluded[channels.ID(link)] {
+				available = true
+				break
+			}
+		}
+		if !available {
+			return "", fmt.Errorf("all updated servers are excluded from selection; previous channels kept")
+		}
+	}
 
 	if _, err := uci.Exec("delete", uciKey); err != nil && !strings.Contains(strings.ToLower(err.Error()), "not found") {
 		return "", fmt.Errorf("uci delete %s: %w", uciKey, err)

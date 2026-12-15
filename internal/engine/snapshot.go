@@ -26,15 +26,18 @@ type RuntimeSnapshot struct {
 
 // ChannelRuntime is one channel of a section with its load since start.
 type ChannelRuntime struct {
-	Section string `json:"section"`
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Tag     string `json:"tag"`
-	Iface   string `json:"iface,omitempty"`
-	Conns   uint64 `json:"conns"`
-	Active  int64  `json:"active"`
-	Rx      uint64 `json:"rx"`
-	Tx      uint64 `json:"tx"`
+	Section      string `json:"section"`
+	ID           string `json:"id"`
+	Excluded     bool   `json:"excluded,omitempty"`
+	MetricName   string `json:"-"`
+	Subscription string `json:"-"`
+	Name         string `json:"name"`
+	Tag          string `json:"tag"`
+	Iface        string `json:"iface,omitempty"`
+	Conns        uint64 `json:"conns"`
+	Active       int64  `json:"active"`
+	Rx           uint64 `json:"rx"`
+	Tx           uint64 `json:"tx"`
 }
 
 // BindingRuntime is one list_route and where its traffic goes now.
@@ -169,6 +172,7 @@ func channelRuntime(p *plan.Plan, traffic map[string]outbound.TrafficStat) []Cha
 	for _, ch := range p.Channels {
 		st := traffic[ch.Tag]
 		cr := ChannelRuntime{
+			Excluded: ch.Excluded, MetricName: ch.MetricName, Subscription: ch.Subscription,
 			Section: ch.Section, ID: ch.ID, Name: ch.Name, Tag: ch.Tag,
 			Iface: ifaces[ch.Tag], Conns: st.Conns, Active: st.Active, Rx: st.Rx, Tx: st.Tx,
 		}
@@ -213,6 +217,12 @@ func bindingRuntime(p *plan.Plan, active func(tag string) string) []BindingRunti
 			default:
 				br.Via = "pool"
 			}
+		case b.OutboundTag == "" && !b.Missing && b.OnDown == listroutes.DownBlock:
+			br.Via = "block"
+		case b.OutboundTag == plan.DirectTag:
+			br.Current, br.Via = plan.DirectTag, "direct"
+		case b.OutboundTag == plan.OutboundTag(b.Section):
+			br.Current, br.Via = b.OutboundTag, "pool"
 		case b.Missing:
 			br.Current = plan.OutboundTag(b.Section)
 			br.Via = "pool"

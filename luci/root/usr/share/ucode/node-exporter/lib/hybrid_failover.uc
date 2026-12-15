@@ -10,7 +10,9 @@ if (!sample.fresh)
 
 gauge("hybrid_failover_sample_timestamp_seconds", "Unix time of the latest sample.")(null, sample.updated);
 const prefix = "hybrid_failover_channel_";
+const info = gauge(prefix + "info", "Channel name and subscription by stable ID.");
 const fields = [
+	[ gauge(prefix + "excluded", "Excluded from channel selection by the user."), "excluded" ],
 	[ gauge(prefix + "up", "Availability after the configured failure threshold."), "up" ],
 	[ gauge(prefix + "probe_success", "Raw result of the last completed probe."), "success" ],
 	[ gauge(prefix + "probe_duration_seconds", "Latency of the latest successful probe in seconds."), "duration" ],
@@ -30,6 +32,8 @@ for (let key, row in sample.channels) {
 	if (length(parts) != 2)
 		return false;
 	row.labels = { section: parts[0], channel: parts[1] };
+	info({section:parts[0], channel:parts[1], name:row.name || parts[1], subscription:row.subscription || ""}, 1);
+	row.excluded = row.excluded ? 1 : 0;
 	row.paused = row.paused ? 1 : 0;
 	row.new_rate /= 100.0;
 	// Unknown, failed and below-threshold checks are different states.

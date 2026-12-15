@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -600,13 +601,19 @@ func (u *urlTestRunner) logProbe(member string, err error) {
 
 // probe runs one round and reports whether at least one member answered.
 func (u *urlTestRunner) probe(parent context.Context, ctrl *control.Control) bool {
-	if u.plan.URLTest == nil || len(u.plan.Members) == 0 {
+	if u.plan.URLTest == nil || len(u.plan.Members)+len(u.plan.URLTest.ProbeOnly) == 0 {
 		return true
 	}
 	testURL := u.plan.URLTest.URL
 	delays := make(map[string]int, len(u.plan.Members))
 	batch := make(map[string]delayhistory.SampleInput, len(u.plan.Members))
-	for _, member := range u.plan.Members {
+	// Never mutate the shared member slice. Only selectable results feed
+	// the picker, probation and retry timer.
+	targets := u.plan.Members
+	if len(u.plan.URLTest.ProbeOnly) > 0 {
+		targets = slices.Concat(targets, u.plan.URLTest.ProbeOnly)
+	}
+	for _, member := range targets {
 		if parent.Err() != nil {
 			return true
 		}
@@ -649,6 +656,12 @@ func (u *urlTestRunner) probe(parent context.Context, ctrl *control.Control) boo
 		batch[member] = delayhistory.SampleInput{DelayMs: ms, OK: true}
 	}
 	_ = delayhistory.RecordBatch(batch)
+	for _, member := range u.plan.URLTest.ProbeOnly {
+		delete(delays, member)
+	}
+	if len(u.plan.Members) == 0 {
+		return true
+	}
 	u.updateSelection(delays, time.Now().UTC())
 	for _, ms := range delays {
 		if ms > 0 {

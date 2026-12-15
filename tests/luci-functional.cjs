@@ -37,19 +37,40 @@ assert(acl.read.ubus['hybrid-failover'].includes('channel_metrics'));
 assert.equal(typeof hf.rpc.channelMetrics, 'function');
 const probe = {delay:125, checked:99, up:true, paused:false, rx:12, tx:0, conns:3, active:1, rx_rate:2, tx_rate:0, new_rate:25};
 const sample = {running:true, fresh:true, updated:100, channels:{
-	'main/a':probe, 'main/b':{...probe, held:true, paused:true},
+	'main/a':probe, 'main/b':{...probe, held:true, paused:true, excluded:true, name:'West "A"', subscription:'Lab'},
 	'office/c':{...probe, delay:-1, up:false}, 'office/d':{delay:0, up:false, private:'hidden'}
 }};
 const prom = prometheusText(sample);
 const collector = fs.readFileSync('luci/root/usr/share/ucode/node-exporter/lib/hybrid_failover.uc', 'utf8');
 const fields = [...collector.matchAll(/(gauge|counter)\((prefix \+ )?"([^"]+)", "([^"]+)"\)/g)];
-assert.equal(fields.length, 15);
+assert.equal(fields.length, 17);
 for (const [, type, prefix, suffix, help] of fields) {
 	const name = (prefix ? 'hybrid_failover_channel_' : '') + suffix;
 	assert(prom.includes('# HELP ' + name + ' ' + help + '\n# TYPE ' + name + ' ' + type + '\n' + name));
 }
 const values = key => prom.split('\n').filter(line => line.startsWith('hybrid_failover_channel_' + key + '{'))
 	.map(line => line.split('} ')[1]);
+assert.deepEqual(values('excluded'), ['0','1','0','0']);
+assert(prom.includes('channel_info{section="main",channel="b",name="West \\"A\\"",subscription="Lab"} 1'));
+assert(prom.includes('channel_info{section="main",channel="a",name="a",subscription=""} 1'));
+assert(acl.write.ubus['hybrid-failover'].includes('set_channel_excluded'));
+assert(!acl.read.ubus['hybrid-failover'].includes('set_channel_excluded'));
+const dashboard = load('hybrid-failover/hf-grafana').dashboard();
+const bundled = JSON.parse(fs.readFileSync('grafana/dashboards/hybrid-failover.json', 'utf8'));
+assert.deepEqual(JSON.parse(JSON.stringify(dashboard)), bundled);
+assert.equal(dashboard.panels.length, 13);
+assert.equal(new Set(dashboard.panels.map(p=>p.id)).size, dashboard.panels.length);
+assert(!JSON.stringify(dashboard).includes('West'));
+for (const panel of dashboard.panels) {
+	assert.equal(panel.datasource.uid, '$' + '{datasource}');
+	for (const target of panel.targets) {
+		assert(target.expr.includes('job="$job",instance="$instance"'));
+		if (panel.type !== 'stat') {
+			assert(target.expr.includes('on(job,instance,section,channel) group_left(name,subscription)'));
+			assert(target.expr.includes('hybrid_failover_channel_info'));
+		}
+	}
+}
 assert.deepEqual(values('up'), ['1', '1', '0']);
 assert.deepEqual(values('probe_success'), ['1', '0', '0']);
 assert.deepEqual(values('probe_duration_seconds'), ['0.125']);

@@ -110,6 +110,16 @@ func DefaultName(link string) string {
 	return scheme + " " + u.Hostname()
 }
 
+// Exclusions are independent of subscription ownership and link order.
+// Keep absent IDs so a temporarily missing peer cannot silently rejoin.
+func Exclusions(sec *uci.Section) map[string]bool {
+	out := make(map[string]bool)
+	for _, id := range sec.GetList("excluded_channels") {
+		out[id] = true
+	}
+	return out
+}
+
 // Names reads `list channel_names 'id=Name'` of a section.
 func Names(sec *uci.Section) map[string]string {
 	out := make(map[string]string)

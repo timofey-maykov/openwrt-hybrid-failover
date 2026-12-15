@@ -140,3 +140,23 @@ func TestConsecutiveProbeFailures(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeOnlyNeverSelected(t *testing.T) {
+	ctx := context.Background()
+	p := plan.OutboundPlan{Tag: plan.URLTestTag("main"), Kind: plan.OutboundURLTest, Members: []string{"member"},
+		URLTest: &plan.URLTestPlan{URL: "http://example.test/", ProbeOnly: []string{"excluded"}, LogLevel: plan.URLTestLogOff}}
+	reg, err := NewRegistry(ctx, []plan.OutboundPlan{p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reg.Stop()
+	ctrl := control.New()
+	reg.handlers["member"] = &fakeProbeHandler{response: "HTTP/1.1 503 Unavailable\r\n\r\n"}
+	reg.handlers["excluded"] = &fakeProbeHandler{response: "HTTP/1.1 204 No Content\r\n\r\n"}
+	if reg.urltests[0].probe(ctx, ctrl) || !ctrl.Delay("excluded").OK || ctrl.Delay("member").OK {
+		t.Fatal("excluded success masked outage or was not measured")
+	}
+	if got := reg.URLTestActive(p.Tag); got != "member" {
+		t.Fatal(got)
+	}
+}

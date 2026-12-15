@@ -331,6 +331,7 @@ function method_dhcp_leases() {
 		check_fakeip: method_call('CheckFakeip', null),
 		global_check: method_call('GlobalCheck', null),
 		decode_uri: method_decode_uri(),
+		set_channel_excluded: method_rpc_args('SetChannelExcluded', ['section','channel','excluded']),
 		switch_proxy: method_switch_proxy(),
 		backup_uci: method_call('BackupUCI', null),
 		restore_uci: method_rpc_args('RestoreUCI', ['path']),

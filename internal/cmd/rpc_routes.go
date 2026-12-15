@@ -55,9 +55,13 @@ func buildRoutesReport(pkg *uci.Package, snap engine.RuntimeSnapshot, metrics ch
 				tags[ch.ID] = ch
 			}
 		}
+		skip := channels.Exclusions(sec)
+		managed := engine.NativeEnabled(pkg) && subscription.ValidateTarget(sec) == nil
 		var sugg []listroutes.SuggestChannel
 		for _, ch := range channels.List(sec) {
 			rc := routesreport.Channel{ID: ch.ID, Name: ch.Name, Index: ch.Index, Primary: ch.Primary, Host: channelHost(ch.Link)}
+			rc.CanExclude = managed && !ch.Primary
+			rc.Excluded = rc.CanExclude && skip[ch.ID]
 			if rt, ok := tags[ch.ID]; ok {
 				rc.Tag, rc.Active, rc.Rx, rc.Tx = rt.Tag, rt.Active, rt.Rx, rt.Tx
 				if d, ok := snap.Delays[rt.Tag]; ok && (d.OK || d.Error != "") {
@@ -70,6 +74,9 @@ func buildRoutesReport(pkg *uci.Package, snap engine.RuntimeSnapshot, metrics ch
 				rc.Active, rc.Rx, rc.Tx = t.Active, t.Rx, t.Tx
 			}
 			rs.Channels = append(rs.Channels, rc)
+			if rc.Excluded {
+				continue
+			}
 			sugg = append(sugg, listroutes.SuggestChannel{ID: ch.ID, DelayMs: rc.DelayMs, Down: rc.Up != nil && !*rc.Up})
 		}
 		routes := listroutes.Routes(pkg, name)

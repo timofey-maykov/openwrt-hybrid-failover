@@ -72,6 +72,7 @@ func TestWriteMonitor(t *testing.T) {
 	s.Add(start, []Reading{reading("m/a", 100, 50, 1, 1, 42)})
 	r := reading("m/a", 1100, 450, 4, 2, 42)
 	r.Name = "private-label"
+	r.MetricName, r.Subscription, r.Excluded = "West", "Lab", true
 	r.Held, r.Paused, r.Up, r.CheckedAt = true, true, true, start.Unix()+1
 	s.Add(start.Add(Step), []Reading{r})
 	path := t.TempDir() + "/run/monitor.json"
@@ -86,15 +87,20 @@ func TestWriteMonitor(t *testing.T) {
 		Updated  int64
 		Channels map[string]struct {
 			Totals
-			RX  int64 `json:"rx_rate"`
-			TX  int64 `json:"tx_rate"`
-			New int64 `json:"new_rate"`
+			Name, Subscription string
+			Excluded           bool
+			RX                 int64 `json:"rx_rate"`
+			TX                 int64 `json:"tx_rate"`
+			New                int64 `json:"new_rate"`
 		}
 	}
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
 	c := m.Channels["m/a"]
+	if c.Name != r.MetricName || c.Subscription != r.Subscription || !c.Excluded {
+		t.Fatalf("missing monitor metadata: %s", b)
+	}
 	if strings.Contains(string(b), r.Name) || m.Updated != start.Unix()+2 || len(m.Channels) != 1 || c.RX != 500 || c.TX != 200 || c.New != 150 || !c.Up || !c.Held || !c.Paused || c.CheckedAt != r.CheckedAt || c.Delay != 42 || c.Active != 2 || c.Totals.Rx != 1100 {
 		t.Fatalf("monitor: %s", b)
 	}

@@ -52,7 +52,7 @@ func availabilityChanged(before, after []chanmetrics.Reading) bool {
 	}
 	for i, a := range after {
 		b := before[i]
-		if a.Key != b.Key || a.Tag != b.Tag || (a.DelayMs == 0) != (b.DelayMs == 0) || a.Up != b.Up {
+		if a.Key != b.Key || a.Tag != b.Tag || (a.DelayMs == 0) != (b.DelayMs == 0) || a.Up != b.Up || a.Excluded != b.Excluded {
 			return true
 		}
 	}
@@ -102,6 +102,7 @@ func (e *Engine) channelReadings() []chanmetrics.Reading {
 		out = append(out, chanmetrics.Reading{
 			Channel: chanmetrics.Channel{
 				Key: ch.Section + "/" + ch.ID, Section: ch.Section, ID: ch.ID, Name: ch.Name,
+				MetricName: ch.MetricName, Subscription: ch.Subscription, Excluded: ch.Excluded,
 				Tag: ch.Tag, Iface: ch.Iface, Kind: channelKind(kinds[ch.Tag]), Lists: bound[ch.Tag],
 			},
 			CheckedAt: d.CheckedAt, Held: d.Held, Paused: paused[ch.Section],

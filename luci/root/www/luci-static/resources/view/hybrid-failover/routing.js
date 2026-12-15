@@ -704,6 +704,10 @@ return view.extend({
 		o.rmempty = false;
 		o.description = _('При отключении движок остановится и перехват трафика прекратится для всех секций. Если DNS настроен вручную, смените его до отключения.');
 
+		o = st.taboption('main', form.Flag, 'metrics_names', _('Названия каналов и подписок в Prometheus'));
+		o.default = '0';
+		o.description = _('Названия увидят все, у кого есть доступ к метрикам. Если выключено, Grafana покажет ID каналов.');
+
 		o = st.taboption('main', form.Flag, 'disable_quic', _('Отключить QUIC'));
 		o.description = _('Приложения перейдут с QUIC на обычный HTTPS. Через туннель так обычно стабильнее.');
 

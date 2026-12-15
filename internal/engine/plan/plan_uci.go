@@ -18,6 +18,7 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/policy"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/singbox"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/subnets"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/subscription"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/validation"
 )
@@ -207,6 +208,14 @@ func sectionRoutesByLists(pkg *uci.Package, section string, sec *uci.Section) bo
 // peer share the first one's tag, as channels.List reports them once.
 func (c *compiler) recordChannels(section string, sec *uci.Section) {
 	conn := sec.Get("connection_type", "")
+	excluded := channels.Exclusions(sec)
+	exportNames := c.pkg.Section("settings").GetBool("metrics_names", false)
+	var sources map[int][]subscription.Origin
+	var names map[string]string
+	if exportNames {
+		sources = subscription.LinkSources(section, channels.Links(sec))
+		names = channels.Names(sec)
+	}
 	for _, ch := range channels.List(sec) {
 		tag := ""
 		switch {
@@ -231,8 +240,33 @@ func (c *compiler) recordChannels(section string, sec *uci.Section) {
 		if !c.hasOutbound(tag) {
 			continue
 		}
-		c.plan.Channels = append(c.plan.Channels, ChannelPlan{Section: section, ID: ch.ID, Name: ch.Name, Tag: tag})
+		cp := ChannelPlan{Section: section, ID: ch.ID, Name: ch.Name, Tag: tag,
+			Excluded: !ch.Primary && tag != OutboundTag(section) && excluded[ch.ID]}
+		if exportNames {
+			// Never use DefaultName here: a generated name may contain an endpoint.
+			cp.MetricName = metricLabel(names[ch.ID])
+			if ch.Primary && cp.MetricName == "" {
+				cp.MetricName = "VPN"
+			}
+			var labels []string
+			for _, src := range sources[ch.Index] {
+				title := metricLabel(src.Title)
+				if title == "" {
+					title = "#" + strconv.Itoa(src.Number)
+				}
+				labels = append(labels, title)
+			}
+			cp.Subscription = channels.ShortName(strings.Join(labels, ", "))
+		}
+		c.plan.Channels = append(c.plan.Channels, cp)
 	}
+}
+
+func metricLabel(name string) string {
+	if strings.Contains(name, "://") || strings.ContainsAny(name, "@\x00") {
+		return ""
+	}
+	return channels.ShortName(strings.ToValidUTF8(name, ""))
 }
 
 func (c *compiler) hasOutbound(tag string) bool {
@@ -247,20 +281,20 @@ func (c *compiler) hasOutbound(tag string) bool {
 func (c *compiler) channelTags(section string) []string {
 	var out []string
 	for _, ch := range c.plan.Channels {
-		if ch.Section == section {
+		if ch.Section == section && !ch.Excluded {
 			out = append(out, ch.Tag)
 		}
 	}
 	return out
 }
 
-func (c *compiler) channelTag(section, id string) string {
+func (c *compiler) channelTag(section, id string) (string, bool) {
 	for _, ch := range c.plan.Channels {
 		if ch.Section == section && ch.ID == id {
-			return ch.Tag
+			return ch.Tag, ch.Excluded
 		}
 	}
-	return ""
+	return "", false
 }
 
 func (c *compiler) compileVPN(section string, sec *uci.Section) error {
@@ -445,11 +479,35 @@ func outboundKindFromURI(raw string) OutboundKind {
 	}
 }
 
+// Split before building any selectors. Multiple transports can share an ID.
+func splitCandidates(section string, sec *uci.Section, candidates []string, ut *URLTestPlan) []string {
+	excluded := channels.Exclusions(sec)
+	if len(excluded) == 0 {
+		return candidates
+	}
+	skip := make(map[string]bool)
+	for i, link := range channels.Links(sec) {
+		if excluded[channels.ID(link)] {
+			skip[PeerTag(section, i+1)] = true
+		}
+	}
+	var members []string
+	for _, tag := range candidates {
+		if skip[tag] {
+			ut.ProbeOnly = append(ut.ProbeOnly, tag)
+		} else {
+			members = append(members, tag)
+		}
+	}
+	return members
+}
+
 func (c *compiler) addURLTestGroup(section string, sec *uci.Section, candidates []string, selectorTag, defaultTag string) error {
 	ut, err := c.urlTestPlan(section, sec, candidates)
 	if err != nil {
 		return err
 	}
+	candidates = splitCandidates(section, sec, candidates, ut)
 	ut.Balance = sec.GetBool("urltest_balance", false)
 	c.plan.Outbounds = append(c.plan.Outbounds, OutboundPlan{
 		Tag:     URLTestTag(section),
@@ -484,6 +542,7 @@ func (c *compiler) addManagedVPNFailover(section string, sec *uci.Section, prima
 	if err != nil {
 		return err
 	}
+	backupTags = splitCandidates(section, sec, backupTags, ut)
 	urltestTag := URLTestTag(section)
 	c.plan.Outbounds = append(c.plan.Outbounds, OutboundPlan{
 		Tag:     urltestTag,
@@ -654,18 +713,23 @@ func (c *compiler) compileBindings(section string, byKey map[string][]string) ma
 		}
 		bp := BindingPlan{Name: r.Name, Section: section, Lists: lists, Channel: r.Channel, OnDown: r.OnDown}
 		rule := RouteRule{Action: "route", RuleSetTags: tags, Binding: r.Name}
+		chTag, excluded := c.channelTag(section, r.Channel)
 		switch {
 		case r.OnDown == listroutes.DownTunnel && r.Channel != listroutes.ChannelDirect && r.Channel != listroutes.ChannelBlock && r.Channel != listroutes.ChannelBalance:
 			// Never use the section selector: an empty subscription can
 			// compile it to direct, and a pinned selector can retry the same peer.
-			bp.ChannelTag = c.channelTag(section, r.Channel)
+			bp.ChannelTag = chTag
 			bp.Missing = bp.ChannelTag == ""
 			members := c.channelTags(section)
 			if len(members) == 0 {
 				rule.Action, rule.Reject = "reject", true
 			} else {
 				tag := BindingTag(section, r.Name)
-				c.plan.Outbounds = append(c.plan.Outbounds, OutboundPlan{Tag: tag, Kind: OutboundFallback, Members: members, Default: bp.ChannelTag, TunnelOnly: true})
+				preferred := bp.ChannelTag
+				if excluded {
+					preferred = ""
+				}
+				c.plan.Outbounds = append(c.plan.Outbounds, OutboundPlan{Tag: tag, Kind: OutboundFallback, Members: members, Default: preferred, TunnelOnly: true})
 				rule.OutboundTag = tag
 			}
 		case r.Channel == listroutes.ChannelDirect:
@@ -684,7 +748,20 @@ func (c *compiler) compileBindings(section string, byKey map[string][]string) ma
 			c.plan.Outbounds = append(c.plan.Outbounds, OutboundPlan{Tag: tag, Kind: OutboundBalance, Members: members})
 			rule.OutboundTag = tag
 		default:
-			chTag := c.channelTag(section, r.Channel)
+			// Preserve the binding and honor its configured fallback even
+			// when the excluded server itself is reachable.
+			if excluded {
+				bp.ChannelTag = chTag
+				switch r.OnDown {
+				case listroutes.DownPool:
+					rule.OutboundTag = OutboundTag(section)
+				case listroutes.DownDirect:
+					rule.OutboundTag = DirectTag
+				default:
+					rule.Action, rule.Reject = "reject", true
+				}
+				break
+			}
 			if chTag == "" {
 				bp.Missing = true
 				c.plan.Bindings = append(c.plan.Bindings, bp)

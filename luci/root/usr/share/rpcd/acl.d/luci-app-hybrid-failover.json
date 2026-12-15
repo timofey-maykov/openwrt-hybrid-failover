@@ -34,7 +34,7 @@
 			"ubus": {
 				"hybrid-failover": [
 					"setup", "apply", "reload", "pending_capture", "pending_apply",
-					"pending_rollback", "switch_proxy", "restore_uci",
+					"pending_rollback", "set_channel_excluded", "switch_proxy", "restore_uci",
 					"list_update", "subscription_refresh", "update_check", "update_apply"
 				],
 				"service": [ "restart" ], "rc": [ "init" ]

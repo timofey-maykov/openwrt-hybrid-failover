@@ -94,7 +94,9 @@ function editor(section, sec) {
 		var domains = E('textarea', { rows: 4, placeholder: 'example.com\ncdn.example.org', spellcheck: 'false' }, initial);
 		var options = [choice('auto', _('Пул секции'))];
 		var channels = sec.channels || [];
-		channels.forEach(function(c) { options.push(choice(c.id, hfui.routeLabel(sec, c))); });
+		channels.forEach(function(c) {
+			if (!c.excluded || c.id === old) options.push(choice(c.id, hfui.routeLabel(sec, c)));
+		});
 		options.push(choice('balance', _('Делить по каналам')), choice('direct', _('Напрямую, без туннеля')), choice('block', _('Блокировать')));
 		if (pinned(old) && !channels.some(function(c) { return c.id === old; }))
 			options.push(choice(old, _('Удаленный канал %s').format(old)));

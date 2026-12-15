@@ -71,6 +71,8 @@ hybrid-failover rpc ExplainRoute video.example
 
 `hybrid-failover rpc Metrics` возвращает метрики сервиса и секций в поле `prometheus`. Чтобы получить последний замер по каналам в JSON, выполните `ubus call hybrid-failover channel_metrics`. [В LuCI](LUCI.md#metrics) этот замер можно посмотреть в формате Prometheus и скачать в файле `.prom`.
 
+Узнайте секцию и ID сервера через `hybrid-failover rpc ListRoutes`. Подставьте их вместо `glob` и `19f65353` в команду `hybrid-failover rpc SetChannelExcluded glob 19f65353 1`. Последняя цифра `1` исключает сервер из выбора, `0` возвращает. Команда сразу сохраняет `list excluded_channels` в секции. Проверьте [правила для привязанных сервисов](LUCI.md#exclude). В общих настройках `option metrics_names '1'` включает [названия для Prometheus и Grafana](LUCI.md#grafana).
+
 ## Обновление
 
 | Команда | Что делает |

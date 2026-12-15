@@ -342,6 +342,7 @@ function routeLabel(sec, ch) {
 		return other.name === name && other.index !== ch.index;
 	}))
 		name += ' #' + ch.index;
+	if (ch.excluded) name += ' · ' + _('Исключён из выбора');
 	return label ? name + ' · ' + label : name;
 }
 
@@ -1824,6 +1825,8 @@ var HF_DESIGN = `.hf-page,.hf-mon-modal { font-variant-numeric:tabular-nums; ove
 .hf-rows summary::-webkit-details-marker { display:none }
 .hf-page .hf-rows summary:after { content:"⌄"; color:var(--hf-acc); font-size:18px }
 .hf-page .hf-rows details[open]>summary:after { content:"⌃" }
+.hf-page .hf-row-detail .hf-channel-toggle { display:block; margin-top:10px }
+.hf-page .hf-rows summary>strong { overflow-wrap:anywhere }
 .hf-page .hf-row-detail { padding:8px 12px 14px; font-size:13px }
 .hf-page .hf-row-detail>span { display:block; margin:4px 0 }
 .hf-page .hf-statline small { display:block; font-size:12px; color:var(--hf-muted) }
@@ -1876,6 +1879,9 @@ var HF_DESIGN = `.hf-page,.hf-mon-modal { font-variant-numeric:tabular-nums; ove
 .hf-metrics-bar input[type=search] {flex:1 1 18rem;min-width:0;width:100%}
 .hf-metrics-bar button.btn {flex:1 0 auto;min-height:38px;white-space:normal}
 .hf-metrics textarea[readonly] {display:block;width:100%;height:48vh;min-height:9rem;margin:0;padding:12px;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-family:ui-monospace,monospace;font-size:13px;background:rgba(127,127,127,.08);color:inherit;border:1px solid rgba(127,127,127,.4);opacity:1;cursor:text}
+.hf-metrics-export {display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.hf-metrics-export small {flex:1 1 15rem}
+.hf-metrics-export button.btn,.hf-row-detail button.btn {white-space:normal;overflow-wrap:anywhere;min-height:38px;height:auto;max-width:100%}
 .hf-metrics small:empty {display:none}
 @media(max-width:560px) {
  .hf-metrics-bar input[type=search] {flex-basis:100%}
@@ -2068,6 +2074,7 @@ return baseclass.extend({
 		delayHistory: rpcDelayHistory,
 		checkFakeip: rpcCheckFakeip,
 		exportHistory: rpcExportHistory,
+		setChannelExcluded: rpc.declare({ object:'hybrid-failover', method:'set_channel_excluded', params:['section','channel','excluded'] }),
 		switchProxy: rpcSwitchProxy,
 		globalCheck: rpcGlobalCheckLong,
 		listClients: rpcListClients,

@@ -1,5 +1,6 @@
 'use strict';
 'require view';
+'require hybrid-failover.hf-grafana as grafana';
 'require hybrid-failover.hf-setup as hfsetup';
 'require poll';
 'require ui';
@@ -45,7 +46,9 @@ function prometheusText(sample) {
 			if (parts.length !== 2 || !r) throw new Error(_('Нет данных'));
 			return {
 				labels: '{section=' + JSON.stringify(parts[0]) + ',channel=' + JSON.stringify(parts[1]) + '} ',
+				name: r.name || parts[1], subscription: r.subscription || '',
 				values: Object.assign({}, r, {
+					excluded: Number(!!r.excluded),
 					up: r.delay ? Number(r.up) : null,
 					success: r.checked ? Number(r.delay > 0 && !r.held) : null,
 					duration: r.checked && r.delay > 0 && !r.held ? r.delay / 1000 : null,
@@ -54,7 +57,11 @@ function prometheusText(sample) {
 				})
 			};
 		});
+		metric('channel_info', 'Channel name and subscription by stable ID.', 'gauge', channels.map(function(c) {
+			return c.labels.slice(0,-2) + ',name=' + JSON.stringify(c.name) + ',subscription=' + JSON.stringify(c.subscription) + '} 1';
+		}));
 		[
+			['excluded', 'Excluded from channel selection by the user.', 'excluded'],
 			['up', 'Availability after the configured failure threshold.', 'up'],
 			['probe_success', 'Raw result of the last completed probe.', 'success'],
 			['probe_duration_seconds', 'Latency of the latest successful probe in seconds.', 'duration'],
@@ -130,19 +137,50 @@ function showMetrics() {
 		if (!navigator.clipboard || !navigator.clipboard.writeText) return manual();
 		navigator.clipboard.writeText(output.value).then(function() { status.textContent = _('Скопировано'); }, manual);
 	});
-	var download = button(_('Скачать .prom'), function() {
+	function saveFile(filename, data, type) {
 		var a = document.createElement('a');
-		a.href = URL.createObjectURL(new Blob([output.value], { type:'text/plain;charset=utf-8' }));
-		a.download = 'hybrid-failover.prom';
+		a.href = URL.createObjectURL(new Blob([data], { type:type + ';charset=utf-8' }));
+		a.download = filename;
 		a.click();
 		setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+	}
+	var download = button(_('Скачать .prom'), function() {
+		saveFile('hybrid-failover.prom', output.value, 'text/plain');
+	});
+	var dashboard = button(_('Скачать для Grafana (.json)'), function() {
+		saveFile('hybrid-failover.json', JSON.stringify(grafana.dashboard(), null, 2), 'application/json');
 	});
 	search.addEventListener('input', render);
 	render();
 	hfui.showModal(title, [E('div', { 'class':'hf-metrics' }, [
-		info, E('div', { 'class':'hf-metrics-bar' }, [search, reload, copy, download]), output, status
+		info, E('div', { 'class':'hf-metrics-bar' }, [search, reload, copy, download]), output, status,
+		E('div', { 'class':'hf-metrics-export' }, [dashboard, E('small',{},_('Импортируйте JSON в Grafana и выберите Prometheus. Файл не содержит ваших данных.'))])
 	])], null, { wide:true });
 	refresh();
+}
+
+function confirmExclusion(view, section, x) {
+	var title = x.excluded ? _('Вернуть в выбор') : _('Исключить из выбора');
+	var body = [E('strong', {}, x.name), E('p',{},x.excluded
+		? _('Роутер снова сможет направлять трафик через этот канал.')
+		: _('Проверки и обновления подписки продолжатся. Закреплённые сервисы применят свои правила на случай отказа канала.'))];
+	if (x.bound) body.push(E('p', {}, x.lists.join(', ')));
+	body.push(E('small', {}, _('Настройка сохранится сразу. При применении соединения могут прерваться.')));
+	hfui.showModal(title, body, function() {
+		return hfui.rpc.setChannelExcluded(section, x.id, x.excluded ? '0' : '1').then(function(res) {
+			var data = hfui.unwrapData(res) || {};
+			if (!res || !res.ok || !data.ok) {
+				var errors = {
+					last_channel: _('Оставьте хотя бы один сервер для выбора.'),
+					unknown_channel: _('Список каналов изменился. Обновите страницу.'),
+					pending_edits: _('Сначала примените или отмените несохранённые изменения.')
+				};
+				throw new Error(errors[data.error] || _('Не удалось изменить выбор каналов.'));
+			}
+			ui.addNotification(null, E('p',{},_('Сохранено. Движок применит изменения через несколько секунд.')),'info');
+			return view.refreshAll();
+		});
+	});
 }
 
 function exportHistoryFile() {
@@ -373,7 +411,7 @@ return view.extend({
 		var search = E('input', { type:'search', 'class':'cbi-input-text', 'aria-label':_('Поиск канала'), placeholder:_('Канал или сервис…') });
 		search.value = hfui.preference(key + '.search');
 		search.addEventListener('input', function() { hfui.preference(key + '.search', search.value); draw(); });
-		var groups = [['all',_('Все каналы')],['bad',_('Со сбоями')],['bound',_('Для сервисов')],['up',_('На связи')],['na',_('Не проверены')]];
+		var groups = [['all',_('Все каналы')],['excluded',_('Исключённые')],['bad',_('Со сбоями')],['bound',_('Для сервисов')],['up',_('На связи')],['na',_('Не проверены')]];
 		if (compact) groups.unshift(['top',_('Важные')]);
 		var group = select('.group',_('Показать'),groups);
 		var sort = select('.sort',_('Сортировка'),[['priority',_('По важности')],['delay',_('По задержке')],['stability',_('По стабильности')],['name',_('По названию')]]);
@@ -393,6 +431,7 @@ return view.extend({
 				if (source.value !== 'all' && !x.sources.some(function(src) { return String(src.number) === source.value; })) return false;
 				if (needle && x.text.toLowerCase().indexOf(needle) < 0) return false;
 				switch (group.value) {
+				case 'excluded': return x.excluded;
 				case 'bound': return x.bound;
 				case 'bad': return x.bad;
 				case 'up': return x.status === 'up';
@@ -425,7 +464,18 @@ return view.extend({
 				if (node.stamp !== x.stamp) {
 					node.firstChild.replaceChildren(E('strong',{},x.name),E('span',{},x.role),E('span',{},x.ms),
 						E('span',{'class':'hf-dim','data-label':_('Успешные проверки')},x.percent),E('span',{'class':'hf-' + x.color},x.state));
-					node.lastChild.replaceChildren(E('span',{},x.detail),E('span',{},x.history),hfui.buildSparklineSVG(x.key,self._lastDelayHistory));
+					var detail = node.lastChild;
+					var restoreFocus = detail.contains(document.activeElement);
+					detail.replaceChildren(E('span',{},x.detail),E('span',{},x.history),hfui.buildSparklineSVG(x.key,self._lastDelayHistory));
+					if (x.canExclude) {
+						var action = x.excluded ? _('Вернуть в выбор') : _('Исключить из выбора');
+						detail.appendChild(E('button', {type:'button','class':'btn cbi-button cbi-button-action hf-channel-toggle',
+							'aria-label':action + ' · ' + x.name, disabled:x.last ? '' : null,
+							click:function() { confirmExclusion(self, section, x); }
+						},action));
+						if (restoreFocus && !x.last) detail.lastChild.focus({preventScroll:true});
+						if (x.last) detail.appendChild(E('span',{},_('Оставьте хотя бы один сервер для выбора.')));
+					}
 					node.stamp = x.stamp;
 				}
 				if (rows.children[i] !== node) {
@@ -439,6 +489,7 @@ return view.extend({
 			var data = self._lastStatus, ctrl = hfui.controllerForSection(data,section) || {};
 			var active = hfui.activeChannelTag(data,section);
 			var sec = (self._routes || []).find(function(s) { return s.name === section; }) || {};
+			var remaining = (sec.channels || []).filter(function(c) { return c.can_exclude && !c.excluded; }).length;
 			var sources = new Map(), up = 0, down = 0, impacted = new Set();
 			entries = (self._channelData || data.channels || []).filter(function(ch) { return ch.type !== 'urltest'; }).map(function(ch) {
 				var pos = /-(\d+)-out$/.exec(ch.name);
@@ -453,10 +504,12 @@ return view.extend({
 				if (status === 'down') { down++; lists.forEach(function(l) { impacted.add(l); }); }
 				var history = hfui.channelStats(self._lastDelayHistory,ch.name);
 				var delay = ch.delay_ms > 0 ? ch.delay_ms : Infinity;
-				var current = !sec.balance && hfui.proxyRunning(data) && active === ch.name;
+				var current = !c.excluded && !sec.balance && hfui.proxyRunning(data) && active === ch.name;
 				var name = c.name ? (c.index ? '№' + c.index + ' · ' : '') + hfui.routeLabel(sec,c) : hfui.channelTitle(ch);
-				var role = [current ? _('Активный') : '',lists.join(', ')].filter(Boolean).join(' · ') || _('Пул секции');
-				var x = { key:ch.name, name:name, role:role, bound:!!lists.length, status:status,
+				var role = [current ? _('Активный') : '',lists.join(', ')].filter(Boolean).join(' · ') || (c.excluded ? _('Только проверки') : _('Пул секции'));
+				var x = { key:ch.name, name:name, role:role, id:c.id, excluded:!!c.excluded, lists:lists,
+					canExclude:!!c.can_exclude && !data.service_disabled && (!L.hasViewPermission || L.hasViewPermission()),
+					last:!c.excluded && remaining <= 1, bound:!!lists.length, status:status,
 					bad:status === 'down' || !!(history && history.outages), sources:src,
 					rank:current ? 0 : lists.length && status === 'down' ? 1 : lists.length ? 2 : status === 'down' ? 3 : 4,
 					state:status === 'up' ? _('на связи') : status === 'down' ? _('нет связи') : _('не проверен'),
@@ -644,7 +697,9 @@ return view.extend({
 		this._switchOutboundEl = outEl;
 		var data = this._lastStatus;
 		var opts = hfui.sectionOptions(data && data.controller, data && data.failover && data.failover.section, data && data.sections);
-		var stamp = JSON.stringify([opts,this._sectionFilter,data && data.failover && data.failover.policy,(data && data.channels || []).map(function(c) {return [c.name,hfui.channelTitle(c)];})]);
+		var excluded = ((this._routes || []).find(function(s) { return s.name === this._sectionFilter; },this) || {}).channels || [];
+		var skip = new Set(excluded.filter(function(c) { return c.excluded; }).map(function(c) { return c.tag; }));
+		var stamp = JSON.stringify([opts,Array.from(skip),this._sectionFilter,data && data.failover && data.failover.policy,(data && data.channels || []).map(function(c) {return [c.name,hfui.channelTitle(c)];})]);
 		if (secEl.dataset.options === stamp) return;
 		secEl.dataset.options = stamp;
 		while (secEl.firstChild)
@@ -656,7 +711,7 @@ return view.extend({
 			this._sectionFilter = opts[0];
 		while (outEl.firstChild)
 			outEl.removeChild(outEl.firstChild);
-		var channels = this._channelData || (data && data.channels) || [];
+		var channels = (this._channelData || (data && data.channels) || []).filter(function(c) { return !skip.has(c.name); });
 		var policy = data && data.failover && data.failover.policy;
 		var fastest = policy === 'fastest';
 		for (var i = 0; i < channels.length; i++) {

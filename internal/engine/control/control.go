@@ -2,6 +2,7 @@ package control
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
@@ -39,8 +40,8 @@ func (c *Control) BindPlan(p *plan.Plan) {
 	for _, ob := range p.Outbounds {
 		validTags[ob.Tag] = struct{}{}
 	}
-	for name := range c.activeOverrides {
-		if _, ok := validSections[name]; !ok {
+	for name, tag := range c.activeOverrides {
+		if _, ok := validSections[name]; !ok || !selectable(p, name, tag) {
 			delete(c.activeOverrides, name)
 		}
 	}
@@ -112,13 +113,15 @@ func (c *Control) SwitchOutbound(section, tag string) error {
 	if c.plan == nil {
 		return fmt.Errorf("no plan")
 	}
-	if !outboundExists(c.plan, tag) {
+	if !selectable(c.plan, section, tag) {
 		return fmt.Errorf("outbound %q not found", tag)
 	}
-	c.activeOverrides[section] = tag
 	if c.selector != nil {
-		return c.selector.SetSelector(section, tag)
+		if err := c.selector.SetSelector(section, tag); err != nil {
+			return err
+		}
 	}
+	c.activeOverrides[section] = tag
 	return nil
 }
 
@@ -147,10 +150,13 @@ func (c *Control) AllDelays() map[string]plan.DelaySample {
 	return out
 }
 
-func outboundExists(p *plan.Plan, tag string) bool {
+func selectable(p *plan.Plan, section, tag string) bool {
 	for _, ob := range p.Outbounds {
-		if ob.Tag == tag {
-			return true
+		if ob.Tag == plan.OutboundTag(section) {
+			if ob.Kind == plan.OutboundSelector {
+				return slices.Contains(ob.Members, tag)
+			}
+			return ob.Tag == tag
 		}
 	}
 	return false

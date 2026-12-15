@@ -62,6 +62,18 @@ The chart shows the full history window of 10 to 200 samples, with a default of 
 
 **Check channels now** runs only when you press it. It re-checks every channel, which is a noticeable load on small routers, so the auto refresh does not do it. Without it, latencies come from the last background check.
 
+<a id="exclude"></a>
+
+### How to skip a server without deleting it
+
+In **Overview → Channels**, expand the server, click **Exclude from selection** and confirm. The change takes effect in a few seconds and may interrupt connections. Probes and subscription updates continue. The usual idle pause still applies.
+
+![West carries traffic while North EU is still checked](img/luci-exclusion.png)
+
+The server drops out of automatic selection, load balancing and manual switching. A service pinned to this server follows its configured fallback. Check that setting first if direct access is a concern. To restore the server, select **Show → Excluded**, expand it and click **Include in selection**. Existing pins stay in place.
+
+The native engine tracks each server by ID within its section. Renaming or reordering it keeps the exclusion. Changing the endpoint or credentials can give it a new ID. The primary VPN interface and the last selectable server cannot be excluded. If a refresh would leave only excluded servers, the old list stays in place and the refresh reports an error.
+
 <a id="metrics"></a>
 
 ### View Prometheus metrics in your browser
@@ -76,6 +88,8 @@ Open **Overview → Tools → Prometheus metrics**. LuCI shows the latest sample
 - **Refresh** reads the latest sample without starting new probes. The window keeps the current sample until you refresh it. If the engine stops or the sample is over 15 seconds old, only the engine and freshness indicators remain.
 
 For a history of readings, use **Charts** or [connect Prometheus](#prometheus).
+
+**Download for Grafana (.json)** saves the [whole dashboard](#grafana) regardless of the search filter.
 
 ### AWG channels
 
@@ -233,7 +247,7 @@ apk add prometheus-node-exporter-ucode
 wget -qO- 'http://127.0.0.1:9101/metrics?collect=hybrid_failover'
 ```
 
-The default listener is local. For a separate Prometheus server, make the exporter reachable only from your monitoring network and scrape `/metrics`. The collector reads the latest sample every time Prometheus requests it. It does not run extra probes. Match the `section` and `channel` labels to the IDs in `hybrid-failover rpc ListRoutes`. The metrics omit subscription URLs and server names.
+The default listener is local. For a separate Prometheus server, make the exporter reachable only from your monitoring network and scrape `/metrics`. The collector reads the latest sample every time Prometheus requests it. It does not run extra probes. Match the `section` and `channel` labels to the IDs in `hybrid-failover rpc ListRoutes`.
 
 | What to plot | PromQL |
 | --- | --- |
@@ -243,6 +257,27 @@ The default listener is local. For a separate Prometheus server, make the export
 | Active connections | `hybrid_failover_channel_active_connections` |
 
 `channel_up` reflects the failure threshold. `channel_probe_success` shows the last individual result. Failed probes have no latency value. Check `channel_probe_timestamp_seconds` and `channel_probes_paused` to spot old measurements. If the engine stops or the sample is over 15 seconds old, `hybrid_failover_sample_fresh` is 0 and the collector omits channel metrics. A gap means no data. Use CSV for the chart history from before Prometheus started collecting.
+
+### Channel names in Prometheus
+
+Under **Routing → General settings → Main**, enable **Channel and subscription names in Prometheus** and save the changes. Anyone who can read the metrics will see those names. By default, `name` contains the channel ID and `subscription` is empty. When enabled, a missing display name falls back to the ID and an untitled subscription appears as its number. Subscription URLs are never exported. Turning names off affects future samples. Prometheus retains names in previously collected data.
+
+The labels live on `hybrid_failover_channel_info`, which has a value of 1. Renaming a server keeps the original traffic counters. A channel can be up and excluded at the same time. Use `hybrid_failover_channel_excluded == 1` to find these exclusions. To display reachability with names, use
+
+```promql
+hybrid_failover_channel_up
+  * on(job, instance, section, channel) group_left(name, subscription)
+    hybrid_failover_channel_info
+```
+
+### Grafana
+
+1. Check that Prometheus collects the router's metrics and add it as a data source in Grafana.
+2. In **Overview → Tools → Prometheus metrics**, click **Download for Grafana (.json)** or use the [dashboard from the repository](../../grafana/dashboards/hybrid-failover.json). The file contains the layout and queries only.
+3. In Grafana, open **Dashboards → New → Import**, upload the JSON and click **Import**.
+4. Select **Prometheus**, **Job**, **Router** and the sections you want. Check **Engine** and **Sample** first. For traffic rates, wait for at least two scrapes.
+
+![Grafana dashboard with two test channels](../img/grafana.png)
 
 ---
 

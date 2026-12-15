@@ -1,11 +1,13 @@
 package subscription
 
 import (
-	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 )
 
 func TestSubscriptionTargetMustUseItsImportedChannels(t *testing.T) {
@@ -35,5 +37,21 @@ func TestInactiveVPNImportFailsBeforeWritingUCI(t *testing.T) {
 	after, _ := os.ReadFile(path)
 	if string(after) != conf {
 		t.Fatal("inactive VPN config changed")
+	}
+}
+
+func TestRefreshOnlyExcludedChannelsKeepsExistingList(t *testing.T) {
+	const link = "socks5://one.test:1080"
+	path := filepath.Join(t.TempDir(), "config")
+	conf := "config section 'glob'\n option connection_type 'proxy'\n option proxy_config_type 'urltest'\n list excluded_channels '" + channels.ID(link) + "'\n list urltest_proxy_links 'socks5://two.test:1080'\n"
+	if err := os.WriteFile(path, []byte(conf), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ApplyToUCI(path, "glob", []string{link + "#New"}, false)
+	if err == nil || !strings.Contains(err.Error(), "previous channels kept") {
+		t.Fatalf("error=%v", err)
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != conf {
+		t.Fatal("saved configuration changed")
 	}
 }

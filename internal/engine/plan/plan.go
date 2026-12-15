@@ -56,10 +56,13 @@ type Plan struct {
 
 // ChannelPlan is one channel of a section: a stable id and its outbound tag.
 type ChannelPlan struct {
-	Section string
-	ID      string
-	Name    string
-	Tag     string
+	Section      string
+	ID           string
+	Name         string
+	Excluded     bool   `json:",omitempty"`
+	MetricName   string `json:",omitempty"`
+	Subscription string `json:",omitempty"`
+	Tag          string
 }
 
 // BindingPlan is one list_route as compiled.
@@ -120,7 +123,9 @@ const (
 )
 
 type URLTestPlan struct {
-	Balance           bool `json:",omitempty"`
+	// ProbeOnly members never participate in routing, including fallback.
+	ProbeOnly         []string `json:",omitempty"`
+	Balance           bool     `json:",omitempty"`
 	LogLevel          string
 	URL               string
 	Interval          string

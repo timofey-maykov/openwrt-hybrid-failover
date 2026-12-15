@@ -352,7 +352,7 @@ return view.extend({
 				]),
 				E('div', { 'class': 'hfs-load' }, [
 					E('div', { 'class': 'hfs-load__bar' }, E('span', { 'style': 'width:' + pct + '%' })),
-					E('div', { 'class': 'hfs-load__txt' }, sec.disabled ? (sec.service_disabled ? _('Hybrid Failover выключен') : _('Секция выключена')) : mine.lists.length ?
+					E('div', { 'class': 'hfs-load__txt' }, sec.disabled ? (sec.service_disabled ? _('Hybrid Failover выключен') : _('Секция выключена')) : c.excluded ? _('Исключён из выбора') : mine.lists.length ?
 						_('Закреплено %d%% ожидаемой нагрузки').format(pct) : _('Списки не закреплены, работает в пуле'))
 				]),
 				E('div', { 'class': 'hfs-chips' }, mine.lists.map(function(l) {
@@ -426,6 +426,7 @@ return view.extend({
 			var cur = st.lists[l.key] || 'auto';
 			var opts = [E('option', { 'value': 'auto' }, sec.balance ? _('Пул секции') : _('Пул (самый быстрый)'))];
 			sec.channels.forEach(function(c) {
+				if (c.excluded && c.id !== cur) return;
 				opts.push(E('option', { 'value': c.id }, hfui.routeLabel(sec, c) + (c.up === false ? ' ' + _('(недоступен)') : '')));
 			});
 			opts.push(E('option', { 'value': 'balance' }, _('Делить по каналам')));
@@ -531,11 +532,12 @@ return view.extend({
 			hflists.listText(existing, 'domains'));
 		var subnets = E('textarea', { 'class': 'cbi-input-textarea', 'placeholder': '10.20.0.0/16\n203.0.113.7' },
 			hflists.listText(existing, 'subnets'));
-		var chOpts = [E('option', { 'value': 'auto' }, sec.balance ? _('Пул секции') : _('Пул (самый быстрый)'))].concat(sec.channels.map(function(c) {
+		var current = l ? (this.stateFor(sec).lists[l.key] || 'auto') : 'auto';
+		var selectable = sec.channels.filter(function(c) { return !c.excluded || c.id === current; });
+		var chOpts = [E('option', { 'value': 'auto' }, sec.balance ? _('Пул секции') : _('Пул (самый быстрый)'))].concat(selectable.map(function(c) {
 			return E('option', { 'value': c.id }, hfui.routeLabel(sec, c));
 		}), [E('option', { 'value': 'balance' }, _('Делить по каналам')), E('option', { 'value': 'direct' }, _('Напрямую')),
 			E('option', { 'value': 'block' }, _('Блокировать'))]);
-		var current = l ? (this.stateFor(sec).lists[l.key] || 'auto') : 'auto';
 		if (!chOpts.some(function(opt) { return opt.value === current; }))
 			chOpts.push(E('option', { 'value': current }, _('Удаленный канал %s').format(current)));
 		var ch = E('select', { 'class': 'cbi-input-select' }, chOpts);

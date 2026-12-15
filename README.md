@@ -56,6 +56,8 @@ wget -O /tmp/hf-install.sh https://raw.githubusercontent.com/timofey-maykov/open
 | Настроить первый канал, проверить сайт или разобраться со сбоем | [Пошаговая инструкция](docs/HOWTO.md) |
 | Найти настройку в веб-интерфейсе | [Вкладки LuCI](docs/LUCI.md) |
 | Посмотреть или скачать метрики каналов | [Метрики Prometheus в LuCI](docs/LUCI.md#metrics) |
+| Временно убрать сервер из выбора и оставить проверки | [Как исключить канал](docs/LUCI.md#exclude) |
+| Смотреть каналы в Grafana | [Как подключить](docs/LUCI.md#grafana) · [Готовый JSON](grafana/dashboards/hybrid-failover.json) |
 | Получать уведомления и управлять роутером из Telegram | [Настройка бота](bot/README.md) |
 | Разобраться в порядке правил, DNS и переключении каналов | [Как всё работает](docs/OVERVIEW.md) |
 | Проверить состояние по SSH или изменить конфигурацию вручную | [Команды и RPC](docs/CLI.md) · [Настройки UCI](docs/UCI.md) |

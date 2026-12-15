@@ -156,6 +156,8 @@ Click **Apply** and look under **In effect now**.
 
 [See screenshots and learn how to read the values](LUCI.md#metrics).
 
+To track a server over time, [import the Grafana dashboard](LUCI.md#grafana). To keep measuring a server without sending traffic through it, [exclude it from selection](LUCI.md#exclude).
+
 ## Troubleshooting
 
 Start with **Diagnostics → Full check**. It takes up to a minute and leaves settings alone.

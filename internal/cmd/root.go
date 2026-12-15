@@ -465,6 +465,8 @@ func runRPC(args []string) int {
 		return runRPCGlobalCheck()
 	case "DecodeURI", "decode_uri":
 		return runRPCDecodeURI(rest)
+	case "SetChannelExcluded", "set_channel_excluded":
+		return runRPCSetChannelExcluded(rest)
 	case "SwitchProxy", "switch_proxy":
 		return runRPCSwitchProxy(rest)
 	case "ExportHistory", "export_history":
@@ -700,7 +702,17 @@ func runSubscriptionRefresh(args []string) int {
 		fmt.Println("subscription: dry-run, UCI not modified")
 		return 0
 	}
-	listKey, err := subscription.ApplyLinks(*uciPath, mainSection, links, *merge)
+	var listKey string
+	apply := func() error {
+		var err error
+		listKey, err = subscription.ApplyLinks(*uciPath, mainSection, links, *merge)
+		return err
+	}
+	if *uciPath == paths.UCIConfig {
+		err = uci.WithConfigLock(apply)
+	} else {
+		err = apply()
+	}
 	if err != nil {
 		_ = subscription.WriteStatus(subscription.Status{UpdatedAt: time.Now(), Error: secrets.MaskSecrets(err.Error()), Sources: res.Sources})
 		fmt.Fprintln(os.Stderr, secrets.MaskSecrets(err.Error()))

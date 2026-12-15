@@ -13,6 +13,17 @@ import (
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/uci"
 )
 
+func selectablePeers(section string, sec *uci.Section, links []string) []string {
+	excluded := channels.Exclusions(sec)
+	var tags []string
+	for i, link := range links {
+		if len(excluded) == 0 || !excluded[channels.ID(link)] {
+			tags = append(tags, singbox.PeerTag(section, i+1))
+		}
+	}
+	return tags
+}
+
 // SelectorMembers returns outbound tags allowed for manual switch on a section.
 func SelectorMembers(pkg *uci.Package, section string) ([]string, error) {
 	if pkg == nil {
@@ -40,9 +51,7 @@ func SelectorMembers(pkg *uci.Package, section string) ([]string, error) {
 		}
 		pol := sec.Get("failover_policy", "")
 		members := []string{singbox.AWGTag(section), singbox.URLTestTag(section)}
-		for i := range links {
-			members = append(members, singbox.PeerTag(section, i+1))
-		}
+		members = append(members, selectablePeers(section, sec, links)...)
 		if strings.EqualFold(pol, "fastest") || pol == "latency" || pol == "urltest" {
 			return []string{singbox.OutboundTag(section)}, nil
 		}
@@ -53,9 +62,7 @@ func SelectorMembers(pkg *uci.Package, section string) ([]string, error) {
 		}
 		links := channels.URLTestLinks(sec)
 		members := []string{singbox.URLTestTag(section)}
-		for i := range links {
-			members = append(members, singbox.PeerTag(section, i+1))
-		}
+		members = append(members, selectablePeers(section, sec, links)...)
 		return members, nil
 	default:
 		return nil, fmt.Errorf("unsupported section type for switch")

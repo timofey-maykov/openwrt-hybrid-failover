@@ -33,13 +33,16 @@ var (
 
 // Channel describes one series.
 type Channel struct {
-	Key     string `json:"key"` // section/id
-	Section string `json:"section"`
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Tag     string `json:"tag"`
-	Iface   string `json:"iface,omitempty"`
-	Kind    string `json:"kind,omitempty"`
+	MetricName   string `json:"-"`
+	Subscription string `json:"-"`
+	Excluded     bool   `json:"excluded,omitempty"`
+	Key          string `json:"key"` // section/id
+	Section      string `json:"section"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Tag          string `json:"tag"`
+	Iface        string `json:"iface,omitempty"`
+	Kind         string `json:"kind,omitempty"`
 	// Lists bound to this channel by list_route, for the legend.
 	Lists []string `json:"lists,omitempty"`
 }
@@ -354,13 +357,16 @@ func writeJSON(path string, f any) error {
 }
 
 // WriteMonitor exposes only the latest sample, keyed by stable section/id.
-// Neither channel names nor subscription details are needed by the collector.
+// Only explicitly enabled display labels can leave the router. Never export raw names or links.
 func WriteMonitor(path string, f File) error {
 	type sample struct {
 		Totals
-		RXRate  int64 `json:"rx_rate"`
-		TXRate  int64 `json:"tx_rate"`
-		NewRate int64 `json:"new_rate"`
+		Name         string `json:"name,omitempty"`
+		Subscription string `json:"subscription,omitempty"`
+		Excluded     bool   `json:"excluded,omitempty"`
+		RXRate       int64  `json:"rx_rate"`
+		TXRate       int64  `json:"tx_rate"`
+		NewRate      int64  `json:"new_rate"`
 	}
 	rows := make(map[string]sample, len(f.Totals))
 	for key, total := range f.Totals {
@@ -371,6 +377,14 @@ func WriteMonitor(path string, f File) error {
 			v.NewRate = s.New[len(s.New)-1]
 		}
 		rows[key] = v
+	}
+	for _, ch := range f.Channels {
+		v, ok := rows[ch.Key]
+		if !ok {
+			continue
+		}
+		v.Name, v.Subscription, v.Excluded = ch.MetricName, ch.Subscription, ch.Excluded
+		rows[ch.Key] = v
 	}
 	return writeJSON(path, map[string]any{"updated": f.Updated, "channels": rows})
 }
