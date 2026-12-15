@@ -56,9 +56,26 @@ The chart shows the full history window of 10 to 200 samples, with a default of 
 
 **Switches.** Recent switches of the selected section: time, from, to, reason and latency. Reasons are in plain words, for example "main VPN stopped responding". It shows the last 15 or 50 events.
 
-**Tools.** Buttons **Check channels now**, **Full check**, **Check engine DNS**, **Export history** (downloads `failover-history.json`) and **Reset charts**. Reset charts clears only the latency history kept in the browser. The history on the router stays. The **Switch manually** block is located here.
+**Tools.** Run a full check, test the engine DNS or open the channel metrics. **Export history** saves the switch log as `failover-history.json`. **Clear latency history in this browser** leaves the history on the router intact.
+
+![Checks and data in the Tools tab](img/luci-tools.png)
 
 **Check channels now** runs only when you press it. It re-checks every channel, which is a noticeable load on small routers, so the auto refresh does not do it. Without it, latencies come from the last background check.
+
+<a id="metrics"></a>
+
+### View Prometheus metrics in your browser
+
+Open **Overview → Tools → Prometheus metrics**. LuCI shows the latest sample across all sections. This works without installing an exporter or opening another port.
+
+![Prometheus metrics for two test channels](img/luci-metrics.png)
+
+- Enter `channel_up` to see which channels are available. A value of `1` means up and `0` means down. A single failed probe can set `channel_probe_success` to `0` while the channel stays up until it reaches the failure threshold.
+- Search for `probe_duration_seconds` to see latency in seconds. For example, `0.125` means 125 ms. Failed probes have no duration. A value of `1` for `probes_paused` means checks are paused due to low traffic.
+- Enter a section name or channel ID to narrow the results. **Copy** and **Download .prom** use the lines on screen. Clear the search to include all metrics and the `# HELP` and `# TYPE` lines in `hybrid-failover.prom`.
+- **Refresh** reads the latest sample without starting new probes. The window keeps the current sample until you refresh it. If the engine stops or the sample is over 15 seconds old, only the engine and freshness indicators remain.
+
+For a history of readings, use **Charts** or [connect Prometheus](#prometheus).
 
 ### AWG channels
 
@@ -204,6 +221,8 @@ The same view in dark mode.
 ![Charts in the dark theme](img/luci-charts-dark.png)
 
 ### Prometheus
+
+To check the current values once, [open the metrics in LuCI](#metrics). Follow the steps below for continuous monitoring.
 
 The LuCI package includes a collector for `prometheus-node-exporter-ucode`. If you already use this exporter, check the metrics after updating. To start from scratch on OpenWrt 25.12, run these commands on the router.
 

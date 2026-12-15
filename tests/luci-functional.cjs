@@ -30,6 +30,40 @@ function load(name) {
 const hf = ctx.hfui = load('hybrid-failover/hf-ui');
 ctx.hflists = load('hybrid-failover/hf-lists');
 const view = name => load('view/hybrid-failover/' + name);
+const prometheusText = vm.runInContext('(' + fs.readFileSync('luci/root/www/luci-static/resources/view/hybrid-failover/dashboard.js', 'utf8')
+	.match(/function prometheusText\(sample\) \{[^]*?\n\}/)[0] + ')', ctx);
+const acl = JSON.parse(fs.readFileSync('luci/root/usr/share/rpcd/acl.d/luci-app-hybrid-failover.json'))['luci-app-hybrid-failover'];
+assert(acl.read.ubus['hybrid-failover'].includes('channel_metrics'));
+assert.equal(typeof hf.rpc.channelMetrics, 'function');
+const probe = {delay:125, checked:99, up:true, paused:false, rx:12, tx:0, conns:3, active:1, rx_rate:2, tx_rate:0, new_rate:25};
+const sample = {running:true, fresh:true, updated:100, channels:{
+	'main/a':probe, 'main/b':{...probe, held:true, paused:true},
+	'office/c':{...probe, delay:-1, up:false}, 'office/d':{delay:0, up:false, private:'hidden'}
+}};
+const prom = prometheusText(sample);
+const collector = fs.readFileSync('luci/root/usr/share/ucode/node-exporter/lib/hybrid_failover.uc', 'utf8');
+const fields = [...collector.matchAll(/(gauge|counter)\((prefix \+ )?"([^"]+)", "([^"]+)"\)/g)];
+assert.equal(fields.length, 15);
+for (const [, type, prefix, suffix, help] of fields) {
+	const name = (prefix ? 'hybrid_failover_channel_' : '') + suffix;
+	assert(prom.includes('# HELP ' + name + ' ' + help + '\n# TYPE ' + name + ' ' + type + '\n' + name));
+}
+const values = key => prom.split('\n').filter(line => line.startsWith('hybrid_failover_channel_' + key + '{'))
+	.map(line => line.split('} ')[1]);
+assert.deepEqual(values('up'), ['1', '1', '0']);
+assert.deepEqual(values('probe_success'), ['1', '0', '0']);
+assert.deepEqual(values('probe_duration_seconds'), ['0.125']);
+assert.deepEqual(values('probes_paused'), ['0', '1', '0', '0']);
+assert.deepEqual(values('new_connections_per_second'), ['0.25', '0.25', '0.25']);
+assert(prom.includes('section="office",channel="c"'));
+assert(!/hidden|NaN|undefined|Infinity/.test(prom));
+for (const running of [true,false]) {
+	const stale = prometheusText({...sample, running, fresh:false});
+	assert(stale.includes('hybrid_failover_engine_running ' + Number(running) + '\n'));
+	assert(stale.endsWith('hybrid_failover_sample_fresh 0\n'));
+	assert(!stale.includes('hybrid_failover_channel_'));
+}
+assert.throws(() => prometheusText({}));
 const services = view('services');
 const validSubnet = vm.runInContext('(' + fs.readFileSync('luci/root/www/luci-static/resources/view/hybrid-failover/services.js', 'utf8')
 	.match(/function validSubnet\(value\) \{[^]*?\n\}/)[0] + ')', ctx);

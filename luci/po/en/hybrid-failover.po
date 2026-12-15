@@ -3420,3 +3420,42 @@ msgstr "Enter a list name and at least one domain."
 
 msgid "Именованные списки"
 msgstr "Named lists"
+
+msgid "Метрики Prometheus"
+msgstr "Prometheus metrics"
+
+msgid "Поиск по метрике, секции или ID канала"
+msgstr "Search by metric, section or channel ID"
+
+msgid "Поиск по метрикам"
+msgstr "Search metrics"
+
+msgid "Найдено строк: %d"
+msgstr "Matching lines: %d"
+
+msgid "Ничего не найдено"
+msgstr "No matches"
+
+msgid "Загружаю метрики…"
+msgstr "Loading metrics…"
+
+msgid "Движок остановлен. Данных по каналам нет."
+msgstr "Engine stopped. No channel data."
+
+msgid "Свежих данных по каналам пока нет. Нажмите «Обновить» через несколько секунд."
+msgstr "No recent channel data. Try refreshing in a few seconds."
+
+msgid "Все секции · Каналов: %d · Замер в %s"
+msgstr "All sections · Channels: %d · Sampled at %s"
+
+msgid "Не удалось получить метрики. Проверьте вход в LuCI и повторите попытку."
+msgstr "Could not load metrics. Check your LuCI session and try again."
+
+msgid "Скопировано"
+msgstr "Copied"
+
+msgid "Текст выделен. Скопируйте его вручную."
+msgstr "Text selected. Copy it manually."
+
+msgid "Скачать .prom"
+msgstr "Download .prom"

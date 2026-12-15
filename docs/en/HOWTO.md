@@ -148,6 +148,14 @@ Click **Apply** and look under **In effect now**.
 
 <a id="help"></a>
 
+## How do I save the current channel metrics?
+
+1. Open **Overview → Tools → Prometheus metrics**.
+2. Click **Refresh** when the problem occurs. To see just one channel, enter its ID in the search box.
+3. Click **Copy** or **Download .prom**. Clear the search first if you need the full file.
+
+[See screenshots and learn how to read the values](LUCI.md#metrics).
+
 ## Troubleshooting
 
 Start with **Diagnostics → Full check**. It takes up to a minute and leaves settings alone.

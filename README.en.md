@@ -55,6 +55,7 @@ Use the built-in lists or add your own domains and subnets. Supported links incl
 | Install, upgrade or install individual packages | [Installation](docs/en/INSTALL.md) |
 | Set up a channel, test a site or troubleshoot a failure | [Step-by-step guide](docs/en/HOWTO.md) |
 | Find a setting in the web interface | [LuCI tabs](docs/en/LUCI.md) |
+| View or download channel metrics | [Prometheus metrics in LuCI](docs/en/LUCI.md#metrics) |
 | Receive alerts and manage routers from Telegram | [Bot setup](bot/README.en.md) |
 | Understand rule order, DNS and failover | [How it works](docs/en/OVERVIEW.md) |
 | Inspect the router over SSH or edit the configuration | [Commands and RPC](docs/en/CLI.md) · [UCI settings](docs/en/UCI.md) |

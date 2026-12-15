@@ -67,6 +67,10 @@ Use `/etc/init.d/hybrid-failover stop` to stop the service and its monitor. The 
 
 The `clash_ok` field in the report is kept for compatibility and mirrors `engine_running`.
 
+### Metrics
+
+`hybrid-failover rpc Metrics` returns service and section metrics in the `prometheus` field. For the latest channel sample in JSON, run `ubus call hybrid-failover channel_metrics`. The [LuCI viewer](LUCI.md#metrics) formats this sample as Prometheus text and can save it as a `.prom` file.
+
 ## Updates
 
 | Command | What it does |
@@ -87,7 +91,7 @@ Details in [INSTALL.md](INSTALL.md#releases-and-updates).
 | `ExplainRoute <domain> [watch]` | Predict a route or watch a hostname |
 | `Validate`, `Apply` | Check and apply UCI |
 | `CapturePending`, `PendingValidate`, `PendingApply`, `PendingRollback` | Pending config |
-| `History`, `ExportHistory`, `DelayHistory`, `Metrics` | Switch log, delay history, channel counters |
+| `History`, `ExportHistory`, `DelayHistory`, `Metrics` | Switch log, delay history, service and section metrics |
 | `SwitchProxy` | Manual switch of a section selector |
 | `DecodeURI` | Show how core parsed a link |
 | `ListClients` | Effective client rules |

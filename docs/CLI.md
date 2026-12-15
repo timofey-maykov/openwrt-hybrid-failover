@@ -67,6 +67,10 @@ hybrid-failover rpc ExplainRoute video.example
 
 Поле `clash_ok` в отчёте осталось для совместимости и повторяет `engine_running`.
 
+### Метрики
+
+`hybrid-failover rpc Metrics` возвращает метрики сервиса и секций в поле `prometheus`. Чтобы получить последний замер по каналам в JSON, выполните `ubus call hybrid-failover channel_metrics`. [В LuCI](LUCI.md#metrics) этот замер можно посмотреть в формате Prometheus и скачать в файле `.prom`.
+
 ## Обновление
 
 | Команда | Что делает |
@@ -87,7 +91,7 @@ hybrid-failover rpc ExplainRoute video.example
 | `ExplainRoute <домен> [watch]` | Прогноз маршрута или наблюдение за доменом |
 | `Validate`, `Apply` | Проверка и применение UCI |
 | `CapturePending`, `PendingValidate`, `PendingApply`, `PendingRollback` | Pending-конфиг |
-| `History`, `ExportHistory`, `DelayHistory`, `Metrics` | Журнал переключений, история задержек, счётчики каналов |
+| `History`, `ExportHistory`, `DelayHistory`, `Metrics` | Журнал переключений, история задержек, метрики сервиса и секций |
 | `SwitchProxy` | Ручное переключение selector секции |
 | `DecodeURI` | Показать, как core разобрал ссылку |
 | `ListClients` | Действующие правила клиентов |

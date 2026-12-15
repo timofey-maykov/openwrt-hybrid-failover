@@ -23,6 +23,128 @@ function subscriptionWarnings(status, now) {
 	return pills;
 }
 
+// Keep names, units and unknown states in sync with the ucode collector.
+function prometheusText(sample) {
+	if (!sample || typeof sample.running !== 'boolean')
+		throw new Error(_('Нет данных'));
+	var lines = [];
+	function metric(name, help, type, rows) {
+		if (!rows.length) return;
+		name = 'hybrid_failover_' + name;
+		lines.push('# HELP ' + name + ' ' + help, '# TYPE ' + name + ' ' + type);
+		rows.forEach(function(row) { lines.push(name + row); });
+	}
+	metric('engine_running', 'Engine running marker present.', 'gauge', [sample.running ? ' 1' : ' 0']);
+	metric('sample_fresh', 'Channel sample available from the last 15 seconds.', 'gauge', [sample.fresh ? ' 1' : ' 0']);
+	if (sample.running && sample.fresh) {
+		if (!Number.isFinite(sample.updated) || !sample.channels)
+			throw new Error(_('Нет данных'));
+		metric('sample_timestamp_seconds', 'Unix time of the latest sample.', 'gauge', [' ' + sample.updated]);
+		var channels = Object.keys(sample.channels).sort().map(function(key) {
+			var parts = key.split('/'), r = sample.channels[key];
+			if (parts.length !== 2 || !r) throw new Error(_('Нет данных'));
+			return {
+				labels: '{section=' + JSON.stringify(parts[0]) + ',channel=' + JSON.stringify(parts[1]) + '} ',
+				values: Object.assign({}, r, {
+					up: r.delay ? Number(r.up) : null,
+					success: r.checked ? Number(r.delay > 0 && !r.held) : null,
+					duration: r.checked && r.delay > 0 && !r.held ? r.delay / 1000 : null,
+					paused: Number(!!r.paused),
+					new_rate: r.new_rate / 100
+				})
+			};
+		});
+		[
+			['up', 'Availability after the configured failure threshold.', 'up'],
+			['probe_success', 'Raw result of the last completed probe.', 'success'],
+			['probe_duration_seconds', 'Latency of the latest successful probe in seconds.', 'duration'],
+			['probe_timestamp_seconds', 'Unix time of the last completed probe.', 'checked'],
+			['probes_paused', 'Probe loop paused due to low traffic.', 'paused'],
+			['receive_bytes_total', 'Total bytes received.', 'rx', 'counter'],
+			['transmit_bytes_total', 'Total bytes transmitted.', 'tx', 'counter'],
+			['connections_total', 'Total connections opened.', 'conns', 'counter'],
+			['active_connections', 'Currently open connections.', 'active'],
+			['receive_bytes_per_second', 'Received bytes per second.', 'rx_rate'],
+			['transmit_bytes_per_second', 'Transmitted bytes per second.', 'tx_rate'],
+			['new_connections_per_second', 'Connections opened per second.', 'new_rate']
+		].forEach(function(field) {
+			var rows = [];
+			channels.forEach(function(c) {
+				var value = c.values[field[2]];
+				if (Number.isFinite(value)) rows.push(c.labels + value);
+			});
+			metric('channel_' + field[0], field[1], field[3] || 'gauge', rows);
+		});
+	}
+	return lines.join('\n') + '\n';
+}
+
+function showMetrics() {
+	var title = _('Метрики Prometheus');
+	var info = E('div', { 'class':'hf-metrics-info', role:'status' });
+	var status = E('small', { role:'status' });
+	var search = E('input', { type:'search', 'class':'cbi-input-text',
+		placeholder:_('Поиск по метрике, секции или ID канала'),
+		'aria-label':_('Поиск по метрикам') });
+	var output = E('textarea', { readonly:'', spellcheck:'false', wrap:'soft', 'aria-label':title });
+	var text = '';
+	function button(label, click) {
+		return E('button', { type:'button', 'class':'btn cbi-button cbi-button-action', click:click }, label);
+	}
+	function render() {
+		var q = search.value.trim().toLowerCase();
+		var matches = q ? text.split('\n').filter(function(line) {
+			return line && line[0] !== '#' && line.toLowerCase().includes(q);
+		}) : [];
+		output.value = q ? (matches.length ? matches.join('\n') + '\n' : '') : text;
+		output.scrollTop = 0;
+		copy.disabled = download.disabled = !output.value;
+		status.textContent = !text || !q ? '' : matches.length ? _('Найдено строк: %d').format(matches.length) : _('Ничего не найдено');
+	}
+	function refresh() {
+		if (reload.hasAttribute('aria-busy')) return;
+		reload.setAttribute('aria-busy', 'true');
+		info.textContent = _('Загружаю метрики…');
+		return hfui.rpc.channelMetrics().then(function(sample) {
+			text = prometheusText(sample);
+			info.textContent = !sample.running ? _('Движок остановлен. Данных по каналам нет.') :
+				!sample.fresh ? _('Свежих данных по каналам пока нет. Нажмите «Обновить» через несколько секунд.') :
+				_('Все секции · Каналов: %d · Замер в %s').format(Object.keys(sample.channels).length, new Date(sample.updated * 1000).toLocaleTimeString());
+		}).catch(function() {
+			text = '';
+			info.textContent = _('Не удалось получить метрики. Проверьте вход в LuCI и повторите попытку.');
+		}).then(function() {
+			reload.removeAttribute('aria-busy');
+			render();
+		});
+	}
+	var reload = button(_('Обновить'), refresh);
+	var copy = button(_('Копировать'), function() {
+		function manual() {
+			output.focus();
+			output.select();
+			var ok = false;
+			try { ok = document.execCommand('copy'); } catch (e) {}
+			status.textContent = ok ? _('Скопировано') : _('Текст выделен. Скопируйте его вручную.');
+		}
+		if (!navigator.clipboard || !navigator.clipboard.writeText) return manual();
+		navigator.clipboard.writeText(output.value).then(function() { status.textContent = _('Скопировано'); }, manual);
+	});
+	var download = button(_('Скачать .prom'), function() {
+		var a = document.createElement('a');
+		a.href = URL.createObjectURL(new Blob([output.value], { type:'text/plain;charset=utf-8' }));
+		a.download = 'hybrid-failover.prom';
+		a.click();
+		setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+	});
+	search.addEventListener('input', render);
+	render();
+	hfui.showModal(title, [E('div', { 'class':'hf-metrics' }, [
+		info, E('div', { 'class':'hf-metrics-bar' }, [search, reload, copy, download]), output, status
+	])], null, { wide:true });
+	refresh();
+}
+
 function exportHistoryFile() {
 	return hfui.rpc.exportHistory().then(function(res) {
 		var data = hfui.unwrapData(res);
@@ -207,6 +329,10 @@ return view.extend({
 						});
 					})
 				}, _('Проверить DNS движка')),
+				E('button', {
+					'type': 'button', 'class': 'btn cbi-button cbi-button-action',
+					'id': 'hf-btn-metrics', 'click': showMetrics
+				}, _('Метрики Prometheus')),
 				E('button', {
 					'class': 'btn cbi-button cbi-button-neutral',
 					'click': ui.createHandlerFn(self, function() {

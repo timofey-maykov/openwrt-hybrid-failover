@@ -31,13 +31,15 @@ var HF_CSS = [
 	'.hf-ent-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color, rgba(127,127,127,.25)); }',
 	'.hf-ent-tab { appearance: none; background: transparent; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 14px; font-size: 13px; font-weight: 500; cursor: pointer; color: inherit; opacity: .75; }',
 	'.hf-ent-tab:hover { opacity: 1; }',
-	'.hf-ent-tab--active { opacity: 1; font-weight: 700; border-bottom-color: #2980b9; color: #2980b9; }',
+	'.hf-ent-tab--active { opacity: 1; font-weight: 700; border-bottom-color: currentColor; }',
 	'.hf-ent-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }',
 	'.hf-ent-sidebar { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 8px; }',
 	'.hf-ent-card { border: 1px solid var(--border-color, rgba(127,127,127,.3)); border-radius: 10px; padding: 14px 16px; background: var(--cbi-section-background-color, rgba(127,127,127,.04)); }',
 	'.hf-ent-card__title { margin: 0 0 12px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; opacity: .7; }',
-	'.hf-ent-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }',
-	'.hf-ent-tools .btn { width: 100%; text-align: left; justify-content: flex-start; }',
+	'.hf-ent-tools { display: flex; flex-wrap: wrap; gap: 8px; }',
+	'.hf-page .hf-ent-tools .btn { flex: 1 1 auto; width: auto; min-width: 0; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: center; justify-content: center; line-height: 1.35; }',
+	'#view .hf-page .hf-ent-tools .btn { min-height: 44px; }',
+	'@media (max-width: 540px) { .hf-page .hf-ent-tools .btn { flex-basis: 100%; } }',
 	'.hf-ent-channels { margin-bottom: 16px; }',
 	'.hf-ent-channels__summary { margin: 0 0 12px; font-size: 13px; opacity: .85; }',
 	'.hf-ent-channel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }',
@@ -147,7 +149,7 @@ var HF_CSS = [
 // pills, the "More" menu, result box, panels and chips. Colours come from
 // the Nimbus theme tokens with fallbacks for the stock themes.
 var HF_PAGE_CSS = [
-	'.hf-page, .hf-mon { --hf-acc: var(--nb-accent, #4f46e5); --hf-acc-soft: var(--nb-accent-soft, rgba(79,70,229,.1)); --hf-ok: var(--nb-success, #16a34a); --hf-ok-soft: var(--nb-success-soft, rgba(22,163,74,.1)); --hf-bad: var(--nb-danger, #dc2626); --hf-bad-soft: var(--nb-danger-soft, rgba(220,38,38,.09)); --hf-warn: var(--nb-warning, #d97706); --hf-warn-soft: var(--nb-warning-soft, rgba(217,119,6,.11)); --hf-line: var(--nb-border, rgba(127,127,127,.25)); --hf-surface: var(--nb-surface-2, rgba(127,127,127,.05)); --hf-card: var(--nb-surface, transparent); --hf-muted: var(--nb-text-2, inherit); --hf-mono: var(--font-mono, ui-monospace, Menlo, Consolas, monospace); }',
+	'.hf-page, .hf-mon { --hf-acc: var(--nb-accent, var(--primary-color-high, #4f46e5)); --hf-acc-soft: var(--nb-accent-soft, rgba(79,70,229,.1)); --hf-ok: var(--nb-success, #16a34a); --hf-ok-soft: var(--nb-success-soft, rgba(22,163,74,.1)); --hf-bad: var(--nb-danger, #dc2626); --hf-bad-soft: var(--nb-danger-soft, rgba(220,38,38,.09)); --hf-warn: var(--nb-warning, #d97706); --hf-warn-soft: var(--nb-warning-soft, rgba(217,119,6,.11)); --hf-line: var(--nb-border, rgba(127,127,127,.25)); --hf-surface: var(--nb-surface-2, rgba(127,127,127,.05)); --hf-card: var(--nb-surface, transparent); --hf-muted: var(--nb-text-2, inherit); --hf-mono: var(--font-mono, ui-monospace, Menlo, Consolas, monospace); }',
 	'.hf-head { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; justify-content: space-between; padding: 18px 20px; margin-bottom: 18px; border: 1px solid var(--hf-line); border-radius: var(--nb-radius-lg, 14px); background: var(--hf-card); box-shadow: var(--nb-shadow-sm, none); }',
 	'.hf-head__info { flex: 1 1 320px; min-width: 0; }',
 	'.hf-head__title { margin: 0 0 8px; font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; }',
@@ -1833,7 +1835,7 @@ var HF_DESIGN = `.hf-page,.hf-mon-modal { font-variant-numeric:tabular-nums; ove
 .hf-page .hf-rows .hf-unknown { color:var(--hf-muted) }
 .hf-page :is(.hf-ent-card,.hf-panel,.hf-head,.hf-sheet,.hf-lookup,.hf-mon-table-wrap,.hf-chl__row,.hf-head__actions,.hf-ent-tabs,.hf-flex,.hf-sticky,.hf-statline) { box-sizing:border-box; max-width:100%; min-width:0 }
 .hf-page .hf-ent-tabs {display:flex; flex-wrap:wrap; gap:0; margin-bottom:12px}
-.hf-page .hf-ent-tab { flex:0 1 auto; padding:10px 13px; color:inherit }
+.hf-page .hf-ent-tab { flex:0 1 auto; padding:10px 13px; color:inherit; border-radius:0; white-space:normal }
 .hf-page .hf-ent-tab[aria-selected=true] {color:var(--hf-acc); border-color:var(--hf-acc);opacity:1}
 .hf-page .hf-stack :is(.hfs-now,.hf-pill) {white-space:normal;overflow-wrap:anywhere}
 .hf-page.hf-clients .hf-panel {margin-bottom:12px}
@@ -1869,6 +1871,16 @@ var HF_DESIGN = `.hf-page,.hf-mon-modal { font-variant-numeric:tabular-nums; ove
  .hf-page .hf-controls summary{padding:10px 0}
 }
 .hf-mon-modal { overscroll-behavior:contain }
+.hf-metrics {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.hf-metrics-bar {display:flex;align-items:stretch;gap:8px;flex-wrap:wrap}
+.hf-metrics-bar input[type=search] {flex:1 1 18rem;min-width:0;width:100%}
+.hf-metrics-bar button.btn {flex:1 0 auto;min-height:38px;white-space:normal}
+.hf-metrics textarea[readonly] {display:block;width:100%;height:48vh;min-height:9rem;margin:0;padding:12px;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-family:ui-monospace,monospace;font-size:13px;background:rgba(127,127,127,.08);color:inherit;border:1px solid rgba(127,127,127,.4);opacity:1;cursor:text}
+.hf-metrics small:empty {display:none}
+@media(max-width:560px) {
+ .hf-metrics-bar input[type=search] {flex-basis:100%}
+ .hf-metrics-bar button.btn {padding:5px;min-width:0;overflow-wrap:anywhere}
+}
 @media(max-width:720px),(pointer:coarse) {
 .hf-page :is(button,.btn,select,summary),.hf-mon-modal :is(button,select) {min-height:44px;white-space:normal;box-sizing:border-box}
 .hf-page .hf-stack td .hfs-icon-btn,.hf-page .hfs-chan__rename { min-width:44px; min-height:44px; opacity:1 }
@@ -2061,6 +2073,7 @@ return baseclass.extend({
 		listClients: rpcListClients,
 		dhcpLeases: rpcDhcpLeases,
 		metrics: rpcMetrics,
+		channelMetrics: rpc.declare({ object: 'hybrid-failover', method: 'channel_metrics' }),
 		subscriptionStatus: rpcSubscriptionStatus,
 		listRoutes: rpcListRoutes
 	},
