@@ -3,6 +3,9 @@
 # HF_PKG_FORMAT=ipk|apk|both (default: both)
 set -euo pipefail
 
+# Package contents must remain readable by LuCI even with a private caller umask.
+umask 022
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=scripts/lib/arch-map.sh
 source "$ROOT_DIR/scripts/lib/arch-map.sh"
@@ -195,6 +198,8 @@ build_luci_unified_pkg() {
 	[[ -f "$luci_root/usr/share/rpcd/ucode/hybrid-failover" ]] && \
 		cp "$luci_root/usr/share/rpcd/ucode/hybrid-failover" "$pkg_root/usr/share/rpcd/ucode/"
 
+	chmod 644 "$pkg_root/www/luci-static/resources/view/hybrid-failover/"*.js \
+		"$pkg_root/www/luci-static/resources/hybrid-failover/"*.js
 	cp "$ROOT_DIR/packages/luci-app-hybrid-failover/CONTROL/postinst" "$pkg_root/CONTROL/"
 
 	write_control "$pkg_root/CONTROL/control" "luci-app-hybrid-failover" "all" \
