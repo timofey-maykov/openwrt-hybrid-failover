@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-var secretURLRe = regexp.MustCompile(`(?i)\b(?:https?|vless|vmess|trojan|ss|ssr|hy2|hysteria2?|tuic|socks5?|wireguard|awg2|amneziawg)://[^\s'"<>]+`)
+var secretURLRe = regexp.MustCompile(`(?i)\b(?:https?|vless|vmess|trojan|ss|ssr|hy2|hysteria2?|tuic|socks5?|wireguard|awg2|vpn|amneziawg)://[^\s'"<>]+`)
 
 // MaskURL hides what makes a link a credential (user info, path, query) and
 // keeps enough to recognise it: scheme, host and the last characters.
@@ -21,7 +21,7 @@ func MaskURL(u string) string {
 	// In these schemes the "host" part is the whole encoded config: nothing in
 	// it is safe to show.
 	switch strings.ToLower(strings.TrimSuffix(scheme, "://")) {
-	case "amneziawg", "vmess", "ssr":
+	case "vpn", "amneziawg", "vmess", "ssr":
 		return scheme + "•••"
 	}
 	end := strings.IndexAny(rest, "/?#")

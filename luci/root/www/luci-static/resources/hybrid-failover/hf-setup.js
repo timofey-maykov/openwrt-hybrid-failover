@@ -24,26 +24,79 @@ var errors = {
 	device:_('Выберите устройство или введите его IPv4-адрес.'),
 	link:_('Вставьте ссылку на подписку или один сервер целиком.'),
 	interface:_('Туннель выключен. Включите его в настройках сети.'),
-	denied:_('Провайдер отказал в доступе. Проверьте срок подписки и ссылку.'),
-	empty:_('В подписке нет поддерживаемых серверов.'),
-	fetch:_('Не удалось загрузить подписку. Проверьте ссылку и интернет.'),
-	limit:_('В подписке больше 256 серверов. Добавьте её вручную в настройках.'),
-	awg:_('Для этого туннеля установите утилиту awg.'),
-	offline:_('Через эти серверы не удалось открыть тестовую страницу. Проверьте подключение или попробуйте другую ссылку.'),
-	storage:_('Не удалось сохранить настройки. Проверьте свободное место.'),
+	selection:_('Проверьте названия сайтов и IPv4-адреса устройств.'),
+	input:_('Роутер не принял запрос. Обновите страницу и откройте мастер заново.'),
+	config:_('Не удалось прочитать настройки. Проверьте файл /etc/config/hybrid-failover.'),
+	worker:_('Роутер не смог запустить мастер. Проверьте свободную память и установку Hybrid Failover.'),
+	timeout:_('Роутер не успел ответить. Проверьте состояние сервиса в обзоре перед повторной попыткой.'),
 	expired:_('Проверка устарела. Проверьте подключение ещё раз.'),
 	busy:_('Уже идёт настройка. Подождите и повторите попытку.'),
-	packages:_('Проверьте установку Hybrid Failover и модулей nft_tproxy и nft_socket.'),
 	changed:_('Настройки изменились. Закройте мастер и начните заново.'),
 	pending:_('Сначала примените или отмените несохранённые изменения в LuCI.'),
-	selection:_('Проверьте названия сайтов и IPv4-адреса устройств.'),
+	storage:_('Не удалось сохранить настройки. Проверьте свободное место.'),
+	packages:_('Не удалось проверить компоненты роутера. Обновите Hybrid Failover и приложение LuCI до одной версии.'),
+	missing_uci:_('На роутере нет команды uci. Установите пакет uci.'),
+	missing_ip:_('Команда ip недоступна. Установите ip-tiny или ip-full.'),
+	missing_crontab:_('Команда crontab недоступна. Проверьте, что в BusyBox включён crontab.'),
+	missing_init:_('Не запускается /etc/init.d/hybrid-failover. Проверьте права на запуск или переустановите Hybrid Failover.'),
+	missing_dnsmasq:_('Не запускается /etc/init.d/dnsmasq. Проверьте установку dnsmasq и права на запуск.'),
+	missing_nft:_('Команда nft недоступна. Установите nftables-json для вашей версии OpenWrt.'),
+	nft_tables:_('Не удалось прочитать таблицы nftables. Выполните nft list tables по SSH и проверьте ошибку в системном журнале.'),
+	nft_tproxy:_('Не работает перехват трафика (nft_tproxy). Установите kmod-nft-tproxy для текущего ядра.'),
+	denied:_('Провайдер отказал в доступе. Проверьте срок подписки и ссылку.'),
+	not_found:_('Подписка по этой ссылке не найдена. Скопируйте новую ссылку у провайдера.'),
+	rate_limit:_('Слишком много запросов к подписке. Подождите несколько минут и повторите проверку.'),
+	provider:_('Ошибка на сервере подписки. Попробуйте позже или обратитесь к провайдеру.'),
+	too_large:_('Подписка больше 4 МБ. Запросите у провайдера список поменьше.'),
+	fetch_timeout:_('Сервер подписки не ответил вовремя. Проверьте доступ к нему с роутера и повторите попытку.'),
+	fetch:_('Не удалось загрузить подписку. Проверьте ссылку и интернет.'),
+	empty:_('Сервер не вернул ни одного поддерживаемого подключения. Скопируйте ссылку на подписку из раздела импорта у провайдера.'),
+	limit:_('В подписке больше 256 серверов. Добавьте её вручную в настройках.'),
+	amnezia:_('Не удалось прочитать ключ Amnezia. Заново скопируйте всю ссылку из приложения, включая начало и конец.'),
+	amnezia_duplicate:_('Этот ключ Amnezia добавлен дважды. Оставьте одну страну и один протокол для каждого ключа.'),
+	amnezia_api:_('Ключ API Amnezia не подходит. Скопируйте ключ Amnezia Premium целиком или экспортируйте профиль AmneziaWG или Xray.'),
+	amnezia_network:_('Шлюз Amnezia не ответил. Проверьте интернет и DNS на роутере и повторите попытку.'),
+	amnezia_denied:_('Amnezia отклонила ключ. Скопируйте действующий ключ из приложения.'),
+	amnezia_confirm:_('Откройте приложение Amnezia, подтвердите доступ и повторите попытку.'),
+	amnezia_limit:_('Свободных мест нет. Удалите ненужное устройство в приложении Amnezia и повторите проверку.'),
+	amnezia_expired:_('Подписка Amnezia истекла. Продлите её и повторите проверку.'),
+	amnezia_rate:_('Слишком много запросов к Amnezia. Подождите несколько минут.'),
+	amnezia_country:_('Для этой страны нет выбранного протокола. Выберите другую страну или протокол.'),
+	amnezia_response:_('Amnezia не вернула подходящий профиль. Выберите другую страну или протокол и попробуйте снова.'),
+	amnezia_version:_('Amnezia требует новую версию клиента. Проверьте обновления Hybrid Failover.'),
+	unsupported_export:_('В ключе Amnezia нет поддерживаемого профиля. Экспортируйте профиль AmneziaWG или Xray с настройками сервера.'),
+	awg:_('Не найдена команда awg. Установите amneziawg-tools и проверьте, что kmod-amneziawg подходит для вашего ядра.'),
+	awg_interface:_('Не удалось создать интерфейс AmneziaWG. Проверьте, что установлен kmod-amneziawg для текущего ядра и доступна команда ip link.'),
+	awg_version:_('Для параметров этого профиля нужны amneziawg-tools и kmod-amneziawg версии 3.1 или новее. Обновите оба пакета.'),
+	awg_config:_('Команда awg не приняла настройки туннеля. Экспортируйте профиль заново и проверьте версию amneziawg-tools.'),
+	awg_address:_('Не удалось назначить адрес интерфейсу AmneziaWG. Проверьте IP-адрес и маску в профиле.'),
+	proxy_config:_('Не удалось создать подключение. Проверьте протокол и параметры сервера или получите новую ссылку.'),
+	lookup:_('Роутер не смог определить IP-адрес по имени. Проверьте адрес сервера и настройки DNS на роутере.'),
+	refused:_('Сервер отклонил соединение. Проверьте адрес и порт или выберите другой сервер.'),
+	certificate:_('Роутер не смог проверить сертификат подписки. Проверьте дату на роутере и сертификат сайта.'),
+	probe_timeout:_('Время проверки подключения истекло. Проверьте доступ к серверу с роутера или попробуйте другой сервер.'),
+	probe_tls:_('Не удалось установить защищённое соединение с тестовым сайтом. Проверьте время на роутере и попробуйте другой сервер.'),
+	probe_http:_('Тестовый сайт вернул ошибку или перенаправление. Проверьте доступ к www.gstatic.com через туннель.'),
+	offline:_('Через эти серверы не удалось открыть тестовую страницу. Проверьте подключение или попробуйте другую ссылку.'),
+	enable:_('Не удалось включить автозапуск. Проверьте свободное место и права на /etc/rc.d.'),
+	restart:_('Сервис не перезапустился. Проверьте записи Hybrid Failover в системном журнале.'),
+	engine:_('Движок не запустился за 28 секунд. Проверьте свободную память и журнал Hybrid Failover.'),
+	rules:_('Проверка правил перехвата не прошла. Проверьте правила nftables и маршруты в диагностике.'),
+	dns:_('dnsmasq не передаёт запросы из локальной сети движку. Проверьте настройки пересылки DNS и другие DNS-сервисы.'),
+	fakeip:_('Проверка Fake IP не прошла. В обзоре откройте Инструменты и нажмите «Проверить DNS движка».'),
+	cron:_('В crontab нет подтверждённого задания для обновления подписки. Проверьте crontab -l и работу cron.'),
+	subscription_status:_('Не удалось записать состояние подписки. Проверьте свободное место и права на запись.'),
 	rolled_back:_('После запуска проверка не прошла. Вернул прежние настройки.'),
 	restore:_('Не удалось подтвердить восстановление. Проверьте состояние сервиса в диагностике.')
 };
 
 function data(res) {
 	var d = hfui.unwrapData(res);
-	if (!d || !res.ok || d.error) throw Error(d && d.error || 'config');
+	if (!d || !res.ok || d.error) {
+		var err = Error(d && d.error || 'rpc');
+		err.issues = d && Array.isArray(d.issues) ? d.issues : [];
+		throw err;
+	}
 	return d;
 }
 
@@ -58,8 +111,26 @@ async function run(request) {
 		await new Promise(function(resolve) { window.setTimeout(resolve, 1000); });
 		result = data(await submit(JSON.stringify({ action:'status', job:result.job })));
 	}
-	if (result.busy) throw Error('config');
+	if (result.busy) throw Error('timeout');
 	return result;
+}
+
+function errorText(code) {
+	return typeof code === 'string' && Object.prototype.hasOwnProperty.call(errors, code) ? errors[code] : '';
+}
+
+function showFailure(message, e) {
+	var details = (e.issues || []).map(errorText).filter(Boolean);
+	var title = errorText(e.message) || _('Нет ответа от роутера. Обновите страницу и проверьте состояние сервиса.');
+	if (e.message === 'packages' && details.length)
+		title = _('Проверка роутера не пройдена');
+	message.className = 'error';
+	message.textContent = '';
+	message.appendChild(E(details.length ? 'strong' : 'span', {}, title));
+	details.forEach(function(text) { message.appendChild(E('div', {}, text)); });
+	if (e.message === 'packages' && details.length)
+		message.appendChild(E('small', {}, _('После исправления повторите проверку.')));
+	message.focus();
 }
 
 function words(s) {
@@ -91,6 +162,26 @@ function wizard(config) {
 	var message = E('div', { role:'status', 'aria-live':'polite', tabindex:'-1' });
 	var link = E('input', { type:'password', autocomplete:'off', autocapitalize:'none', spellcheck:'false',
 		maxlength:16384, placeholder:'https://…', 'aria-label':_('Ссылка на подписку или сервер') });
+	var account, country, protocol;
+	function showCountries(info) {
+		account = info;
+		country = E('select', {'aria-label':_('Страна сервера')}, info.available_countries.map(function(c) {
+			var label = c.server_country_name || c.server_country_code.toUpperCase();
+			try { label = new Intl.DisplayNames([document.documentElement.lang || navigator.language], {type:'region'}).of(c.server_country_code.toUpperCase()); } catch (_) {}
+			return E('option', {value:c.server_country_code}, label);
+		}));
+		protocol = E('select', {'aria-label':_('Протокол подключения')});
+		function updateProtocols() {
+			var choice = protocol.value || info.protocol;
+			var list = info.available_countries[country.selectedIndex].available_protocols;
+			protocol.replaceChildren();
+			list.forEach(function(p) { protocol.appendChild(E('option', {value:p}, p === 'awg' ? 'AmneziaWG' : 'VLESS')); });
+			if (list.includes(choice)) protocol.value = choice;
+		}
+		country.addEventListener('change', updateProtocols);
+		updateProtocols();
+		go(0);
+	}
 	var iface = E('select', { 'aria-label':_('Туннель') }, (config.interfaces || []).map(function(v) { return E('option', {value:v}, v); }));
 	var sites = E('textarea', { rows:2, placeholder:'example.org, example.net', 'aria-label':_('Свои домены') });
 	var ips = E('input', { type:'text', placeholder:'192.168.1.15', 'aria-label':_('IPv4-адреса устройств') });
@@ -114,6 +205,7 @@ function wizard(config) {
 		'.hf-setup label input[type=checkbox]{flex:none;margin:0}.hf-setup small{display:block;opacity:.85}',
 		'.hf-setup [role=status]:not(:empty),.hf-setup .note{padding:.7rem;border-inline-start:3px solid #168675;background:#16867510}',
 		'.hf-setup [role=status].error,.hf-setup .warn{border-color:#dc882b;background:#dc882b14}',
+		'.hf-setup [role=status].error>*+*{margin-top:.55rem}',
 		'.hf-setup [role=status]:empty{display:none}.hf-setup .leases{max-height:10rem;overflow:auto}'
 	].join('\n'));
 
@@ -135,9 +227,7 @@ function wizard(config) {
 		return E('label', {}, [input, E('span', {}, title)]);
 	}
 	function fail(e) {
-		message.className = 'error';
-		message.textContent = errors[e.message] || _('Нет ответа от роутера. Обновите страницу и проверьте состояние сервиса.');
-		message.focus();
+		showFailure(message, e);
 	}
 	async function execute(req, text, done) {
 		if (busy) return;
@@ -148,7 +238,7 @@ function wizard(config) {
 		try {
 			var d = await run(req);
 			if ((req.action === 'apply' && !d.applied) || (req.action === 'undo' && !d.restored) ||
-				(req.action === 'preview' && !d.preview)) throw Error('config');
+				(req.action === 'preview' && !d.preview && !d.amnezia)) throw Error('rpc');
 			busy = false;
 			if (req.action !== 'preview') saved = true;
 			if (root.isConnected) done(d);
@@ -166,8 +256,19 @@ function wizard(config) {
 	function test() {
 		var req = useInterface ? {interface:iface.value} : {link:link.value.trim()};
 		if (!req.interface && !req.link) return fail(Error('link'));
+		if (!useInterface && account) {
+			if (!account.registered && account.max_device_count > 0 && account.active_device_count >= account.max_device_count) {
+				account = null;
+				render();
+				return fail(Error('amnezia_limit'));
+			}
+			req.amneziaCountry = country.value;
+			req.amneziaProtocol = protocol.value;
+		}
 		req.action = 'preview';
 		execute(req, _('Проверяю подключение через серверы…'), function(d) {
+			if (d.amnezia) return showCountries(d.amnezia);
+			if (req.amneziaProtocol) account.registered = true;
 			preview = d;
 			confirmed = false;
 			go(1);
@@ -210,12 +311,18 @@ function wizard(config) {
 			if (iface.options.length) add(check(_('Использовать готовый туннель на роутере'), useInterface, function(v) { useInterface = v; render(); }));
 			if (!useInterface) add(E('div', {}, link.getAttribute('aria-label')));
 			add(useInterface ? iface : link);
-			add(E('small', {}, _('Проверю, открывается ли тестовая страница через туннель. Пока ничего не поменяется.')));
+			if (!useInterface && account) {
+				add(E('strong', {}, 'Amnezia Premium' + (account.max_device_count ? ' · ' + _('Занято мест %d из %d').format(account.active_device_count, account.max_device_count) : '')));
+				add(E('div', {'class':'grid'}, [country, protocol]));
+				note(account.registered ? _('Этот роутер уже в подписке. Запрос нового профиля может заменить его текущее подключение.') :
+					_('Получение профиля займёт одно место в подписке, даже если потом закрыть мастер. Освободить место можно в приложении Amnezia.'), true);
+			} else add(E('small', {}, _('Проверю, открывается ли тестовая страница через туннель. Пока ничего не поменяется.')));
 			if (!config.factory) note(_('У вас уже настроен Hybrid Failover. На последнем шаге можно заменить настройки целиком.'), true);
 			if (config.restore) actions.push(button(_('Вернуть прежние настройки'), undo));
-			actions.push(button(_('Проверить'), test, true));
+			actions.push(button(!useInterface && account ? _('Получить профиль и проверить') : _('Проверить'), test, true));
 		} else if (step === 1) {
-			note(_('Ответили серверы: %d из %d').format(preview.available, preview.total)
+			if (preview.deferred && !preview.available) note(_('Профиль AmneziaWG получен. Проверю соединение при запуске туннеля.'));
+			else note(_('Ответили серверы: %d из %d').format(preview.available, preview.total)
 				+ (preview.available > 1 ? ' · ' + _('Есть резерв') : '')
 				+ (preview.deferred ? ' · ' + _('AWG проверю при запуске') : ''));
 			add(E('h3', {}, _('Что открывать через туннель?')));
@@ -273,7 +380,10 @@ function wizard(config) {
 		add(E('div', {'class':'foot'}, actions));
 		root.replaceChildren.apply(root, body);
 	}
-	link.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); test(); } });
+	link.addEventListener('input', function() {
+		if (account) { account = null; render(); link.focus(); }
+	});
+	link.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); if (account) country.focus(); else test(); } });
 	render();
 	ui.showModal(_('Быстрая настройка'), [root]);
 	hfui.preference('setupSkipped', '1');
@@ -291,12 +401,13 @@ function openSetup(auto) {
 	return info().then(function(res) {
 		var d = data(res);
 		if (!auto || (d.factory && !hfui.preference('setupSkipped') && !document.body.classList.contains('modal-overlay-active'))) wizard(d);
-	}).catch(function() {
-		if (!auto) ui.addNotification(null, E('p', {}, _('Не удалось открыть мастер. Проверьте версии LuCI и Hybrid Failover.')));
+	}).catch(function(e) {
+		if (!auto) ui.addNotification(null, E('p', {}, errorText(e.message) || _('Не удалось открыть мастер. Проверьте версии LuCI и Hybrid Failover.')));
 	});
 }
 
 return baseclass.extend({
+	errorText:errorText,
 	auto:function() { return openSetup(true); },
 	button:function() { return button(_('Быстрая настройка'), function() { return openSetup(false); }); }
 });

@@ -298,7 +298,7 @@ return view.extend({
 				st.state === 'done' ? hfui.kvList([
 					[_('Установлена'), x.s.installed || '?'],
 					[_('Состояние после обновления'), hfui.buildStatusPill(hfui.overallState(this._verified))],
-					[_('Сейчас через'), this._verified && hfui.proxyRunning(this._verified) ? hfui.tagTitle(hfui.activeChannelTag(this._verified),this._verified) : '—']
+					[_('Сейчас через'), this._verified && hfui.proxyRunning(this._verified) && !hfui.selectedChannelDown(this._verified) ? hfui.tagTitle(hfui.activeChannelTag(this._verified),this._verified) : '—']
 				]) : '',
 				(st.log && st.log.length) ? E('details', { 'class': 'hf-details' }, [
 					E('summary', {}, _('Журнал')),

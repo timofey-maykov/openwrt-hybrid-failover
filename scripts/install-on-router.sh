@@ -238,12 +238,9 @@ install_deps() {
 		[ "$pkg" = wget ] && [ "$_pm" = apk ] && continue
 		pkg_install_named "$pkg" || warn "не удалось установить $pkg"
 	done
-	# nft tproxy rules need these kernel modules; stock images do not always ship them.
+	# The rules use tproxy. No nftables socket expression is required.
 	if [ "$_pm" = apk ] || [ "$_pm" = opkg ]; then
-		for pkg in kmod-nft-tproxy kmod-nft-socket; do
-			pkg_is_installed "$pkg" && continue
-			pkg_install_named "$pkg" || warn "не удалось установить $pkg"
-		done
+		pkg_is_installed kmod-nft-tproxy || pkg_install_named kmod-nft-tproxy || warn "не удалось установить kmod-nft-tproxy"
 	fi
 	case "$HF_MODE" in
 		full)

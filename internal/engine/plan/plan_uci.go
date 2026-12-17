@@ -31,6 +31,9 @@ func CompilePlan(pkg *uci.Package) (*Plan, error) {
 	if len(pkg.SectionNames("section")) == 0 {
 		return nil, fmt.Errorf("no routing section in UCI")
 	}
+	if err := subscription.CheckAmneziaKeys(pkg.Section("settings").GetList("subscription_urls")); err != nil {
+		return nil, err
+	}
 	c := &compiler{pkg: pkg, plan: &Plan{}}
 	if err := c.compileSettings(); err != nil {
 		return nil, err

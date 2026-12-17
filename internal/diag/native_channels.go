@@ -512,6 +512,11 @@ func mergeEngineDelayCache(base map[string]delayhistory.Sample) map[string]delay
 
 func proxyScheme(raw string) string {
 	raw = strings.TrimSpace(raw)
+	if strings.HasPrefix(raw, "vpn://") {
+		if decoded, err := amnezia.DecodeVPNURI(raw); err == nil {
+			raw = decoded
+		}
+	}
 	if i := strings.Index(raw, "://"); i > 0 {
 		return raw[:i]
 	}

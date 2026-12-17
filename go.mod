@@ -1,8 +1,9 @@
 module github.com/tmaykov/openwrt-hybrid-failover
 
-go 1.22
+go 1.23
 
 require (
+	github.com/amnezia-vpn/libagw v1.0.8
 	github.com/metacubex/utls v1.8.0
 	github.com/miekg/dns v1.1.62
 	github.com/sagernet/quic-go v0.49.0-beta.1

@@ -290,8 +290,10 @@ func shortProxyLabel(uri string) string {
 	if uri == "" {
 		return ""
 	}
-	if i := strings.Index(uri, "@"); i >= 0 && i+1 < len(uri) {
-		host := uri[i+1:]
+	authority, _, _ := strings.Cut(uri, "?")
+	authority, _, _ = strings.Cut(authority, "#")
+	if i := strings.LastIndex(authority, "@"); i >= 0 && i+1 < len(authority) {
+		host := authority[i+1:]
 		if j := strings.IndexAny(host, "/?#"); j >= 0 {
 			host = host[:j]
 		}
@@ -299,8 +301,5 @@ func shortProxyLabel(uri string) string {
 			return host
 		}
 	}
-	if len(uri) > 48 {
-		return uri[:45] + "..."
-	}
-	return uri
+	return chanlist.DefaultName(uri)
 }

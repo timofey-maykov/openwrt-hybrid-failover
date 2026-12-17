@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/amnezia"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/paths"
@@ -64,8 +65,26 @@ func setupAWG2Interface(section, rawURI string, updateUCI bool) (string, bool, e
 
 	_ = exec.Command("ip", "link", "del", "dev", ifname).Run()
 	if out, err := exec.Command("ip", "link", "add", "dev", ifname, "type", "amneziawg").CombinedOutput(); err != nil {
-		return "", false, fmt.Errorf("create amneziawg: %w: %s", err, strings.TrimSpace(string(out)))
+		// The official userspace backend exposes the same awg control socket.
+		// Never adopt an unrelated interface if creation failed with EEXIST.
+		if _, e := os.Stat("/sys/class/net/" + ifname); !os.IsNotExist(e) {
+			return "", false, fmt.Errorf("create amneziawg: %w: %s", err, strings.TrimSpace(string(out)))
+		}
+		// OpenWrt procd holds its service lock on fd 1000 during init.
+		// If the daemon inherits it, even "status" blocks until the tunnel exits.
+		if lock, _ := os.Readlink("/proc/self/fd/1000"); filepath.Base(lock) == "procd_hybrid-failover.lock" {
+			syscall.CloseOnExec(1000)
+		}
+		if fallbackErr := exec.Command("amneziawg-go", ifname).Run(); fallbackErr != nil {
+			return "", false, fmt.Errorf("create amneziawg: %w: %s (amneziawg-go: %v)", err, strings.TrimSpace(string(out)), fallbackErr)
+		}
 	}
+	ready := false
+	defer func() {
+		if !ready {
+			_ = exec.Command("ip", "link", "del", "dev", ifname).Run()
+		}
+	}()
 	if params.MTU != "" {
 		_ = exec.Command("ip", "link", "set", "mtu", params.MTU, "dev", ifname).Run()
 	}
@@ -87,6 +106,7 @@ func setupAWG2Interface(section, rawURI string, updateUCI bool) (string, bool, e
 		return "", false, fmt.Errorf("link up: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 
+	ready = true
 	ensureAWG2NetworkUCI(ifname)
 	if updateUCI {
 		uciSetSectionInterface(section, ifname)

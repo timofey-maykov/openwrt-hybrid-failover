@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -10,8 +11,10 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
+	"github.com/tmaykov/openwrt-hybrid-failover/internal/amnezia"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/ipc"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/outbound"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/engine/plan"
@@ -21,20 +24,23 @@ import (
 )
 
 type setupInput struct {
-	Link      string
-	Interface string
-	Preview   string
-	Services  []string
-	Domains   []string
-	Devices   []string
-	Direct    bool
-	Replace   bool
+	Link            string
+	AmneziaCountry  string
+	AmneziaProtocol string
+	Interface       string
+	Preview         string
+	Services        []string
+	Domains         []string
+	Devices         []string
+	Direct          bool
+	Replace         bool
 }
 
 type setupPreview struct {
 	ID, Revision, Interface, URL string
 	Created                      time.Time
 	Result                       subscription.Result
+	Account                      *amnezia.Account `json:"-"`
 }
 
 func setupInterfaces() []string {
@@ -55,32 +61,99 @@ func setupInterfaces() []string {
 
 func safeSetupValue(s string) bool { return len(s) <= 16384 && !strings.ContainsAny(s, "'\"\r\n\x00") }
 
+func setupFetchError(err error) string {
+	var apiErr amnezia.APIError
+	if errors.As(err, &apiErr) {
+		return string(apiErr)
+	}
+	var status *subscription.HTTPError
+	if errors.As(err, &status) {
+		switch status.Code {
+		case 401, 403:
+			return "denied"
+		case 404, 410:
+			return "not_found"
+		case 429:
+			return "rate_limit"
+		}
+		if status.Code >= 500 {
+			return "provider"
+		}
+		return "fetch"
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.HasPrefix(msg, "subscription has no supported links"), strings.HasPrefix(msg, "subscription empty"), strings.HasPrefix(msg, "subscription provider:"):
+		return "empty"
+	case strings.HasPrefix(msg, "subscription exceeds"):
+		return "too_large"
+	case strings.HasPrefix(msg, "subscription url must"):
+		return "link"
+	case strings.Contains(msg, "connection refused"):
+		return "refused"
+	case strings.Contains(msg, "no such host"), strings.Contains(msg, "server misbehaving"):
+		return "lookup"
+	case strings.Contains(msg, "x509:"):
+		return "certificate"
+	case strings.Contains(msg, "timeout"), strings.Contains(msg, "deadline exceeded"):
+		return "fetch_timeout"
+	}
+	return "fetch"
+}
+
 func setupSource(ctx context.Context, in setupInput) (setupPreview, string) {
 	var p setupPreview
 	link := strings.TrimSpace(in.Link)
 	if !safeSetupValue(link) || (link == "") == (in.Interface == "") {
 		return p, "link"
 	}
+	if scheme, value, ok := strings.Cut(link, "://"); ok {
+		link = strings.ToLower(scheme) + "://" + value
+	}
+	if strings.HasPrefix(link, "vpn://") {
+		if _, err := amnezia.DecodeVPNURI(link); errors.Is(err, amnezia.ErrAPIKey) {
+			api, e := amnezia.ParseAccessKey(link)
+			if e != nil {
+				return p, "amnezia_api"
+			}
+			_, awgErr := exec.LookPath("awg")
+			if in.AmneziaCountry == "" && in.AmneziaProtocol == "" {
+				info, e := api.Info(ctx)
+				if e != nil {
+					return p, setupFetchError(e)
+				}
+				if awgErr != nil {
+					info.Protocol = "vless"
+				}
+				p.Account = &info
+				return p, ""
+			}
+			if in.AmneziaProtocol == "awg" && awgErr != nil {
+				return p, "awg"
+			}
+			link, e = amnezia.SubscriptionURL(link, in.AmneziaCountry, in.AmneziaProtocol)
+			if e != nil {
+				return p, setupFetchError(e)
+			}
+			p.URL = link
+		}
+	}
 	if in.Interface != "" {
 		if !slices.Contains(setupInterfaces(), in.Interface) {
 			return p, "interface"
 		}
 		p.Interface = in.Interface
-	} else if strings.HasPrefix(link, "https://") || strings.HasPrefix(link, "http://") {
+	} else if p.URL != "" || strings.HasPrefix(link, "https://") || strings.HasPrefix(link, "http://") {
 		p.URL = link
 		res, err := subscription.NewFetcher().FetchContext(ctx, []string{link})
 		if err != nil {
-			if strings.Contains(err.Error(), "403") || strings.Contains(err.Error(), "401") {
-				return p, "denied"
-			}
-			if strings.Contains(err.Error(), "supported") || strings.Contains(strings.ToLower(err.Error()), "html") {
-				return p, "empty"
-			}
-			return p, "fetch"
+			return p, setupFetchError(err)
 		}
 		p.Result = res
 	} else if item, ok := subscription.ParseLink(link); ok {
 		p.Result.Links = []subscription.Link{item}
+	} else if amnezia.IsConfURI(link) || strings.HasPrefix(link, "vpn://") {
+		return p, "amnezia"
 	} else {
 		return p, "link"
 	}
@@ -90,6 +163,25 @@ func setupSource(ctx context.Context, in setupInput) (setupPreview, string) {
 	for i, l := range p.Result.Links {
 		if !safeSetupValue(l.URI) {
 			return p, "link"
+		}
+		uri := l.URI
+		if strings.HasPrefix(uri, "vpn://") {
+			decoded, err := amnezia.DecodeVPNURI(uri)
+			if errors.Is(err, amnezia.ErrAPIKey) {
+				return setupPreview{}, "amnezia_api"
+			}
+			if errors.Is(err, amnezia.ErrUnsupportedExport) {
+				return p, "unsupported_export"
+			}
+			if err != nil {
+				return p, "amnezia"
+			}
+			uri = decoded
+		}
+		if strings.HasPrefix(uri, "awg2://") {
+			if _, err := amnezia.ParseAWG2URI(uri); err != nil {
+				return p, "amnezia"
+			}
 		}
 		if !safeSetupValue(l.Name) || strings.Contains(l.Name, "://") {
 			p.Result.Links[i].Name = ""
@@ -186,6 +278,24 @@ func setupConfig(p setupPreview, in setupInput) ([]byte, []byte, error) {
 	return []byte(b.String()), state, nil
 }
 
+func setupProbeError(err error) string {
+	var dns *net.DNSError
+	var netErr net.Error
+	switch {
+	case errors.As(err, &dns):
+		return "lookup"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "refused"
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+		return "probe_timeout"
+	case strings.HasPrefix(err.Error(), "TLS:"):
+		return "probe_tls"
+	case strings.HasPrefix(err.Error(), "HTTP status "):
+		return "probe_http"
+	}
+	return "offline"
+}
+
 // Probe real outbound handlers without starting the live engine or redirects.
 // Limit simultaneous handshakes on small routers. AWG needs an interface
 // created at apply time and must not be presented as tested before that.
@@ -195,9 +305,21 @@ func setupProbe(ctx context.Context, p *plan.Plan, live bool) (map[string]int, i
 	var wg sync.WaitGroup
 	tickets := make(chan struct{}, 4)
 	deferred := 0
+	// A single explanation is only accurate when all failed probes agree.
+	var reason string
+	failed := func(code string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if reason == "" {
+			reason = code
+		} else if reason != code {
+			reason = "offline"
+		}
+	}
 	for _, ob := range p.Outbounds {
 		if ob.Kind == plan.OutboundAWG2Bind && !live {
 			if _, err := exec.LookPath("awg"); err != nil {
+				wg.Wait()
 				return nil, 0, "awg"
 			}
 			deferred++
@@ -218,23 +340,33 @@ func setupProbe(ctx context.Context, p *plan.Plan, live bool) (map[string]int, i
 			defer cancel()
 			reg, err := outbound.NewRegistry(c, []plan.OutboundPlan{o})
 			if err != nil {
+				failed("proxy_config")
 				return
 			}
 			defer reg.Stop()
 			h, err := reg.Handler(o.Tag)
 			if err != nil {
+				failed("proxy_config")
 				return
 			}
 			if ms, err := outbound.ProbeHTTP(c, h, ""); err == nil {
 				mu.Lock()
 				times[o.Tag] = ms
 				mu.Unlock()
+			} else {
+				failed(setupProbeError(err))
 			}
 		}(ob)
 	}
 	wg.Wait()
 	if len(times)+deferred == 0 {
-		return nil, 0, "offline"
+		if ctx.Err() != nil {
+			reason = "probe_timeout"
+		}
+		if reason == "" {
+			reason = "offline"
+		}
+		return nil, 0, reason
 	}
 	return times, deferred, ""
 }
@@ -253,6 +385,15 @@ func prepareSetup(ctx context.Context, p *setupPreview) map[string]any {
 		return setupError("link")
 	}
 	delays, later, code := setupProbe(ctx, compiled, false)
+	// A freshly issued VLESS profile may take a moment to reach the server.
+	// Retry the handshake once without issuing another profile.
+	if code != "" && strings.HasPrefix(p.URL, "vpn://") && strings.HasSuffix(p.URL, ",vless") && code != "proxy_config" {
+		select {
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
+			delays, later, code = setupProbe(ctx, compiled, false)
+		}
+	}
 	if code != "" {
 		return setupError(code)
 	}
@@ -263,9 +404,16 @@ func prepareSetup(ctx context.Context, p *setupPreview) map[string]any {
 			ms   int
 		}
 		var usable []peer
+		deferred := make(map[string]bool)
+		for _, ob := range compiled.Outbounds {
+			if ob.Kind == plan.OutboundAWG2Bind {
+				deferred[ob.Tag] = true
+			}
+		}
 		for i, l := range p.Result.Links {
-			ms := delays[plan.PeerTag("glob", i+1)]
-			if ms == 0 && later > 0 && (strings.HasPrefix(l.URI, "awg2://") || strings.HasPrefix(l.URI, "vpn://")) {
+			tag := plan.PeerTag("glob", i+1)
+			ms := delays[tag]
+			if ms == 0 && deferred[tag] {
 				ms = 999999
 			}
 			if ms > 0 {

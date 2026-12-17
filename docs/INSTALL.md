@@ -131,11 +131,11 @@ apk update &&
 | `luci-app-hybrid-failover` | `luci-base`, `luci-compat`, `luci-i18n-hybrid-failover`, `hybrid-failover-core` |
 | `luci-i18n-hybrid-failover` | `luci-base` |
 
-Установщик дополнительно ставит из фидов OpenWrt `curl`, `ca-bundle`, `wget` (только на opkg, на apk пакет `wget` собран без SSL) и модули ядра `kmod-nft-tproxy` и `kmod-nft-socket`, которых нет в части стоковых образов. Остальные зависимости менеджер пакетов подтягивает сам. Внешний sing-box, `jq`, `python3` и `bind-dig` не нужны.
+Установщик дополнительно ставит из фидов OpenWrt `curl`, `ca-bundle`, `wget` (только на opkg, на apk пакет `wget` собран без SSL) и модуль ядра `kmod-nft-tproxy`. Для правил Hybrid Failover достаточно TPROXY, пакет `kmod-nft-socket` не нужен. Остальные зависимости менеджер пакетов подтягивает сам. Внешний sing-box, `jq`, `python3` и `bind-dig` не нужны.
 
 ## AmneziaWG 3.1
 
-`kmod-amneziawg` и `amneziawg-tools` в релизы не входят и ставятся отдельно. Они нужны, если в urltest или failover есть `vpn://` или `awg2://` с параметрами Amnezia 3.1 (`RandomTrailers`, `HeaderProtectionKey`).
+Для [Amnezia Premium](HOWTO.md#amnezia-premium) через VLESS пакеты AWG не нужны. Для AmneziaWG отдельно установите `amneziawg-tools` и модуль под ваше ядро. Если ядро не может создать интерфейс AWG, Hybrid Failover попробует запустить установленный `amneziawg-go` с `kmod-tun`. Эти пакеты в релиз не входят. Для профилей с `RandomTrailers` или `HeaderProtectionKey` проверьте версии инструментов и модуля.
 
 | Пакет | Требование |
 |-------|------------|

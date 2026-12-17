@@ -131,11 +131,11 @@ Run both scripts from the repository root. The SSH user is `root` unless `ROUTER
 | `luci-app-hybrid-failover` | `luci-base`, `luci-compat`, `luci-i18n-hybrid-failover`, `hybrid-failover-core` |
 | `luci-i18n-hybrid-failover` | `luci-base` |
 
-The installer also installs from the OpenWrt feeds `curl`, `ca-bundle`, `wget` (opkg only, the apk `wget` package is built without SSL) and the kernel modules `kmod-nft-tproxy` and `kmod-nft-socket`, which some stock images lack. The package manager pulls in the other dependencies on its own. No external sing-box, `jq`, `python3` or `bind-dig` is needed.
+The installer also installs from the OpenWrt feeds `curl`, `ca-bundle`, `wget` (opkg only, the apk `wget` package is built without SSL) and the `kmod-nft-tproxy` kernel module. Hybrid Failover needs TPROXY support and works without `kmod-nft-socket`. The package manager pulls in the other dependencies on its own. No external sing-box, `jq`, `python3` or `bind-dig` is needed.
 
 ## AmneziaWG 3.1
 
-`kmod-amneziawg` and `amneziawg-tools` are not part of the releases and have to be installed separately. You need them when urltest or failover contains `vpn://` or `awg2://` links with Amnezia 3.1 parameters (`RandomTrailers`, `HeaderProtectionKey`).
+For [Amnezia Premium](HOWTO.md#amnezia-premium) over VLESS, no AWG packages are required. For AmneziaWG, install `amneziawg-tools` and a compatible kernel module separately. If the kernel cannot create an AWG interface, Hybrid Failover can also use an installed `amneziawg-go` with `kmod-tun`. These packages are not bundled. For profiles with `RandomTrailers` or `HeaderProtectionKey`, use compatible tools and a backend supporting the profile.
 
 | Package | Requirement |
 |---------|-------------|

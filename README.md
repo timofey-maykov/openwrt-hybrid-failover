@@ -46,7 +46,7 @@ wget -O /tmp/hf-install.sh https://raw.githubusercontent.com/timofey-maykov/open
 
 ![Списки Video и Music с разными каналами и правилами на случай сбоя](docs/img/luci-services.png)
 
-Есть готовые списки сервисов, можно добавить свои домены и подсети. Для каналов подходят VLESS, Shadowsocks, Trojan, SOCKS, Hysteria 2 и экспорт Amnezia. Для AmneziaWG нужны [модули под вашу прошивку](docs/INSTALL.md). Если нужен пример провайдера подписок с AmneziaWG, есть [PulseVPN](https://t.me/vpnpulsemain_bot?start=router). Можно использовать и свои серверы.
+Есть готовые списки сервисов, можно добавить свои домены и подсети. Для каналов подходят VLESS, Shadowsocks, Trojan, SOCKS, Hysteria 2 и экспорт Amnezia. Для [Amnezia Premium](docs/HOWTO.md#amnezia-premium) вставьте ключ `vpn://` в быструю настройку и выберите страну и протокол. VLESS работает без [пакетов AmneziaWG](docs/INSTALL.md#amneziawg-31). Если нужен пример провайдера подписок с AmneziaWG, есть [PulseVPN](https://t.me/vpnpulsemain_bot?start=router). Можно использовать и свои серверы.
 
 ## Документация
 

@@ -20,7 +20,24 @@ On a fresh install the wizard opens when you first visit **Overview**. Click **Q
 
 Initially, the wizard adds responding servers and deferred AmneziaWG channels. Subscriptions refresh daily. Start the 60-second watch and open the exact domain on the device shown. For multiple devices the wizard shows the first one.
 
+If the wizard stops at the first step, check the message below the link. For example, if `nft_tproxy` is unavailable, install `kmod-nft-tproxy` for the running kernel and click **Check** again. If the `awg` command is missing, check the [AmneziaWG packages](INSTALL.md#amneziawg-31). The wizard keeps the link in the field.
+
+In 1.8.4 the wizard could stop when `nft_socket` was missing even if traffic interception worked. If the old message mentions both modules, update Hybrid Failover and its LuCI app together, then refresh the page.
+
 If the startup check fails, the wizard attempts to restore the previous settings. You can also click **Restore previous settings** after a successful setup or reopen the wizard to restore them until the configuration changes. The preview expires after 15 minutes.
+
+### Amnezia Premium
+
+1. Open **Overview → Quick setup**, paste the entire `vpn://` key and click **Check**. The router asks Amnezia for the list of countries and the device count. This step uses no device slot.
+2. Pick a country and choose **VLESS** or **AmneziaWG**. If you have no [AWG packages](INSTALL.md#amneziawg-31), choose VLESS.
+3. Click **Get profile and test**. The first request registers the router even if you close the wizard afterwards. A new request on this router can replace its previous profile. If all slots are in use, remove an unused device in the Amnezia app.
+4. Choose sites and devices, then review the changes. Applying quick setup replaces your existing Hybrid Failover configuration. VLESS is tested immediately. AmneziaWG is tested after the interface starts.
+
+The wizard sets up a daily refresh. **Subscriptions** shows the country, protocol and expiry date if supplied. You can change the schedule or refresh manually. A timeout on one server is a reason to try a different country. Removing the subscription from the router does not free a slot in the Amnezia app.
+
+Use each key once. By default the router checks the last three tunnel tests every minute. If all three failed, it retries the tunnel and contacts Amnezia. If the gateway responds and the tunnel is still down, it requests one other country with the same protocol. Countries cycle by country code. The new country stays selected across refreshes. Attempts are at least 10 minutes apart while the router is running. Turn off **Switch Amnezia country on failure** in **Subscriptions** to keep a fixed country. This requires a running cron service and regular channel checks.
+
+Keep the key and backups private. The router stores the key in its configuration and the device identity in `/etc/hybrid-failover/amnezia.seed`. Save that file separately before a reset. Restoring just the configuration on a clean system can use another slot. A `vpn://` export with a built-in server profile is imported locally without contacting the API.
 
 The steps below cover manual configuration.
 

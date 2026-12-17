@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
@@ -80,16 +81,18 @@ func ApplyToUCI(uciPath, mainSection string, links []string, merge bool) (listKe
 		}
 	}
 
-	if _, err := uci.Exec("delete", uciKey); err != nil && !strings.Contains(strings.ToLower(err.Error()), "not found") {
-		return "", fmt.Errorf("uci delete %s: %w", uciKey, err)
-	}
-	for _, link := range finalLinks {
-		if _, err := uci.Exec("add_list", uciKey+"="+link); err != nil {
-			return "", fmt.Errorf("uci add_list %s: %w", uciKey, err)
+	if !slices.Equal(sec.GetList(listKey), finalLinks) {
+		if _, err := uci.Exec("delete", uciKey); err != nil && !strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return "", fmt.Errorf("uci delete %s: %w", uciKey, err)
 		}
-	}
-	if _, err := uci.Exec("commit", paths.UCIPackage); err != nil {
-		return "", fmt.Errorf("uci commit: %w", err)
+		for _, link := range finalLinks {
+			if _, err := uci.Exec("add_list", uciKey+"="+link); err != nil {
+				return "", fmt.Errorf("uci add_list %s: %w", uciKey, err)
+			}
+		}
+		if _, err := uci.Exec("commit", paths.UCIPackage); err != nil {
+			return "", fmt.Errorf("uci commit: %w", err)
+		}
 	}
 	saveOwned(mainSection, owned)
 	return listKey, nil
@@ -220,16 +223,18 @@ func applyNames(uciPath, mainSection string, links []Link) error {
 	st := loadOwnedState(mainSection)
 	final, owned := planNames(sec.GetList("channel_names"), st.Names, links)
 	key := paths.UCIPackage + "." + mainSection + ".channel_names"
-	if _, err := uci.Exec("delete", key); err != nil && !strings.Contains(strings.ToLower(err.Error()), "not found") {
-		return fmt.Errorf("uci delete %s: %w", key, err)
-	}
-	for _, entry := range final {
-		if _, err := uci.Exec("add_list", key+"="+entry); err != nil {
-			return fmt.Errorf("uci add_list %s: %w", key, err)
+	if !slices.Equal(sec.GetList("channel_names"), final) {
+		if _, err := uci.Exec("delete", key); err != nil && !strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return fmt.Errorf("uci delete %s: %w", key, err)
 		}
-	}
-	if _, err := uci.Exec("commit", paths.UCIPackage); err != nil {
-		return fmt.Errorf("uci commit: %w", err)
+		for _, entry := range final {
+			if _, err := uci.Exec("add_list", key+"="+entry); err != nil {
+				return fmt.Errorf("uci add_list %s: %w", key, err)
+			}
+		}
+		if _, err := uci.Exec("commit", paths.UCIPackage); err != nil {
+			return fmt.Errorf("uci commit: %w", err)
+		}
 	}
 	st.Section, st.Names = mainSection, owned
 	if st.Links == nil {

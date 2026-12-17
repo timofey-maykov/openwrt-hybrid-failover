@@ -5,6 +5,7 @@
 'require rpc';
 'require ui';
 'require hybrid-failover.hf-ui as hfui';
+'require hybrid-failover.hf-setup as hfsetup';
 
 var refresh = rpc.declare({object:'hybrid-failover',method:'subscription_refresh'});
 
@@ -55,7 +56,7 @@ function subscriptionStatusNode(st) {
 		if (/^https?:\/\//i.test(src.support_url || ''))
 			row.appendChild(E('a', { 'href': src.support_url, 'target': '_blank', 'rel': 'noopener', 'style': 'margin-left:8px' }, _('Продлить или спросить')));
 		if (src.error)
-			row.appendChild(E('div', { 'class': 'hf-bad', 'style': 'font-size:12px' }, '⚠ ' + src.error));
+			row.appendChild(E('div', { 'class': 'hf-bad', 'style': 'font-size:12px' }, '⚠ ' + (hfsetup.errorText(src.error) || src.error)));
 		box.appendChild(row);
 	});
 	if (st.last_success) box.appendChild(E('p',{},_('Последнее успешное обновление') + ' · ' + new Date(st.last_success).toLocaleString()));
@@ -71,7 +72,7 @@ function subscriptionStatusNode(st) {
 	if (st.applied || st.excluded)
 		box.appendChild(E('div', {}, _('Добавлено каналов: %d; исключено по словам: %d').format(st.applied || 0, st.excluded || 0)));
 	if (st.error)
-		box.appendChild(E('div', { 'class': 'hf-bad', 'style': 'margin-top:4px' }, _('Последнее обновление не удалось: %s').format(st.error)));
+		box.appendChild(E('div', { 'class': 'hf-bad', 'style': 'margin-top:4px' }, _('Последнее обновление не удалось: %s').format(hfsetup.errorText(st.error) || st.error)));
 	else if (st.updated_at)
 		box.appendChild(E('div', { 'class': 'hf-muted', 'style': 'font-size:12px;margin-top:4px' }, _('Обновлено: %s').format(new Date(st.updated_at).toLocaleString())));
 	return box;
@@ -86,8 +87,18 @@ return view.extend({
 		var st = m.section(form.NamedSection,'settings','settings',_('Настройки подписок')), o;
 		o = st.option(form.DynamicList, 'subscription_urls', _('Ссылки на подписки'));
 		o.placeholder = 'https://…';
+		var hidden = new Map();
+		o.cfgvalue = function(sectionid) {
+			return L.toArray(uci.get('hybrid-failover', sectionid, 'subscription_urls')).map(function(raw, index) {
+				if (!/^vpn:\/\//i.test(raw)) return raw;
+				var choice = /#hf=([a-z]{2}),(awg|vless)$/.exec(raw);
+				var label = 'Amnezia #' + (index + 1) + (choice ? ' · ' + choice[1].toUpperCase() + ' · ' + choice[2].toUpperCase() : '') + ' •••';
+				hidden.set(label, raw);
+				return label;
+			});
+		};
 		o.write = function(sectionid, value) {
-			var urls = L.toArray(value).map(function(v) { return String(v).trim(); }).filter(function(v, i, all) { return v && all.indexOf(v) === i; });
+			var urls = L.toArray(value).map(function(v) { return hidden.get(v) || String(v).trim(); }).filter(function(v, i, all) { return v && all.indexOf(v) === i; });
 			if (urls.length)
 				uci.set('hybrid-failover', sectionid, 'subscription_urls', urls);
 			else
@@ -96,7 +107,7 @@ return view.extend({
 		o.validate = function(sectionid, value) {
 			var valid = L.toArray(value).every(function(v) {
 				v = String(v).trim();
-				if (!v) return true;
+				if (!v || hidden.has(v)) return true;
 				try {
 					var url = new URL(v);
 					return (url.protocol === 'http:' || url.protocol === 'https:') && !!url.hostname;
@@ -104,7 +115,7 @@ return view.extend({
 			});
 			return valid || _('Укажите полный адрес подписки с http:// или https://');
 		};
-		o.description = _('Каналы из подписки добавляются в основную секцию. Для VPN включите резервные каналы. Для работы только через подписку выберите «Через прокси-каналы» и «Несколько ссылок, работает самая быстрая».');
+		o.description = _('Ключ Amnezia Premium добавляется через быструю настройку. Здесь можно удалить его или изменить расписание обновлений.') + ' ' + _('Каналы из подписки добавляются в основную секцию. Для VPN включите резервные каналы. Для работы только через подписку выберите «Через прокси-каналы» и «Несколько ссылок, работает самая быстрая».');
 
 		o = st.option(form.DynamicList, 'subscription_exclude_keywords', _('Исключить серверы по словам'));
 		o.placeholder = _('Например: Россия');
@@ -131,6 +142,12 @@ return view.extend({
                 option.description = _('Если подписка привязана к приложению, укажите его ID и параметры клиента. Пустые поля заполняются данными роутера.');
         });
 
+		if (L.toArray(uci.get('hybrid-failover','settings','subscription_urls')).some(function(v) { return /^vpn:\/\//i.test(v); })) {
+			o = st.option(form.Flag, 'amnezia_failover', _('Менять страну Amnezia при обрыве'));
+			o.default = '1';
+			o.rmempty = false;
+			o.description = _('После трёх ошибок подряд роутер ещё раз проверит туннель. Если связи нет, он запросит другую страну с тем же протоколом. Не чаще раза в 10 минут.');
+		}
 		o = st.option(form.ListValue, 'subscription_update_interval', _('Обновлять подписки'));
 		o.value('off', _('вручную'));
 		o.value('1h', _('раз в час'));

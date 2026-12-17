@@ -1,6 +1,6 @@
 module github.com/tmaykov/openwrt-hybrid-failover/bot
 
-go 1.22
+go 1.23
 
 require (
 	github.com/go-telegram-bot-api/telegram-bot-api/v5 v5.5.1
@@ -9,6 +9,7 @@ require (
 )
 
 require (
+	github.com/amnezia-vpn/libagw v1.0.8 // indirect
 	github.com/andybalholm/brotli v1.0.6 // indirect
 	github.com/go-task/slim-sprig v0.0.0-20230315185526-52ccab3ef572 // indirect
 	github.com/gofrs/uuid/v5 v5.3.2 // indirect

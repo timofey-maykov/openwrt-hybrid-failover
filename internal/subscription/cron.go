@@ -30,12 +30,27 @@ func InstallCron(uciPath string) error {
 	if !ok {
 		return fmt.Errorf("invalid subscription_update_interval %q", interval)
 	}
+	if settings.GetBool("amnezia_failover", true) {
+		for _, raw := range settings.GetList("subscription_urls") {
+			if strings.HasPrefix(raw, "vpn://") {
+				if on {
+					job += "\n"
+				}
+				job += "* * * * * " + refreshCronMarker + " --amnezia-check"
+				on = true
+				break
+			}
+		}
+	}
 	if !on {
 		return nil
 	}
-	cmd := exec.Command("sh", "-c", fmt.Sprintf("(crontab -l 2>/dev/null; echo %q) | crontab -", job))
+	cmd := exec.Command("sh", "-c", `(crontab -l 2>/dev/null; printf "%s\n" "$1") | crontab -`, "hf", job)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("install cron: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	if strings.Contains(job, "--amnezia-check") && exec.Command("/etc/init.d/cron", "enabled").Run() == nil && exec.Command("pidof", "crond").Run() != nil {
+		return exec.Command("/etc/init.d/cron", "start").Run()
 	}
 	return nil
 }

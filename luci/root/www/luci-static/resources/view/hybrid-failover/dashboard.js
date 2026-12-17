@@ -506,7 +506,7 @@ return view.extend({
 				var delay = ch.delay_ms > 0 ? ch.delay_ms : Infinity;
 				var current = !c.excluded && !sec.balance && hfui.proxyRunning(data) && active === ch.name;
 				var name = c.name ? (c.index ? '№' + c.index + ' · ' : '') + hfui.routeLabel(sec,c) : hfui.channelTitle(ch);
-				var role = [current ? _('Активный') : '',lists.join(', ')].filter(Boolean).join(' · ') || (c.excluded ? _('Только проверки') : _('Пул секции'));
+				var role = [current ? (status === 'up' ? _('Активный') : _('Выбран')) : '',lists.join(', ')].filter(Boolean).join(' · ') || (c.excluded ? _('Только проверки') : _('Пул секции'));
 				var x = { key:ch.name, name:name, role:role, id:c.id, excluded:!!c.excluded, lists:lists,
 					canExclude:!!c.can_exclude && !data.service_disabled && (!L.hasViewPermission || L.hasViewPermission()),
 					last:!c.excluded && remaining <= 1, bound:!!lists.length, status:status,
@@ -541,8 +541,9 @@ return view.extend({
 			var event = (self._lastHistory || []).slice().reverse().find(function(ev) { return (ev.section || ev.Section) === section; });
 			var when = ctrl.last_switch_at || (event && (event.time || event.Time));
 			var reason = ctrl.last_switch_reason || (event && (event.reason || event.Reason));
-			stats.replaceChildren(metric(_('Сейчас через'),sec.balance ? _('Делить по каналам') : current ? current.name : (hfui.proxyRunning(data) && hfui.tagTitle(active,data)) || _('Нет данных'),
-				sec.balance ? '' : [hfui.policyName(ctrl.policy || (data.failover || {}).policy),current && current.ms].filter(Boolean).join(' · ')),
+			var unconfirmed = !sec.balance && current && current.status !== 'up';
+			stats.replaceChildren(metric(unconfirmed ? _('Выбранный канал') : _('Сейчас через'),sec.balance ? _('Делить по каналам') : current ? current.name : (hfui.proxyRunning(data) && hfui.tagTitle(active,data)) || _('Нет данных'),
+				sec.balance ? '' : [hfui.policyName(ctrl.policy || (data.failover || {}).policy),(unconfirmed ? current.state : current && current.ms)].filter(Boolean).join(' · ')),
 				metric(_('Каналы на связи'),up + ' / ' + entries.length,
 					data.failover && data.failover.urltest_paused && data.failover.section === section
 						? _('Проверки на паузе, показаны последние результаты')
@@ -768,7 +769,7 @@ return view.extend({
 		var pills = [ hfui.buildStatusPill(hfui.overallState(data, this._sectionFilter)) ];
 		pills = pills.concat(subscriptionWarnings(this._subscriptions, Date.now()));
 		var tag = hfui.activeChannelTag(data, this._sectionFilter);
-		if (tag && (!this._monRoot || this._activeTab === 'tools' || this._activeTab === 'events') && hfui.proxyRunning(data))
+		if (tag && !hfui.selectedChannelDown(data, this._sectionFilter) && (!this._monRoot || this._activeTab === 'tools' || this._activeTab === 'events') && hfui.proxyRunning(data))
 			pills.push(hfui.pill(_('Сейчас через: %s').format(hfui.tagTitle(tag, data)), 'plain'));
 		var meta = hfui.buildEnterpriseMeta(data);
 		if (meta)

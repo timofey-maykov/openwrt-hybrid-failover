@@ -1,2 +1,3 @@
 /etc/config/hybrid-failover
 /etc/hybrid-failover/dnsmasq-dhcp.bak
+/etc/hybrid-failover/amnezia.seed

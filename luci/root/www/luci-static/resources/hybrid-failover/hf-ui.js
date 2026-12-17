@@ -279,7 +279,7 @@ function parseLink(raw) {
 			return out;
 		} catch (e) {}
 	}
-	if (out.scheme === 'vpn')
+	if (out.scheme === 'vpn' || out.scheme === 'amneziawg' || out.scheme === 'vmess')
 		return out;
 
 	var hash = rest.indexOf('#');
@@ -302,8 +302,8 @@ function parseLink(raw) {
 	var hp = at >= 0 ? rest.slice(at + 1) : rest;
 	if (at < 0 && out.scheme === 'ss') {
 		var dec = b64decode(rest.replace(/\/.*$/, ''));
-		if (dec && dec.lastIndexOf('@') >= 0)
-			hp = dec.slice(dec.lastIndexOf('@') + 1);
+		if (!dec || dec.lastIndexOf('@') < 0) return out;
+		hp = dec.slice(dec.lastIndexOf('@') + 1);
 	}
 	var h = splitHostPort(hp);
 	out.host = h.host;
@@ -338,6 +338,9 @@ function sourceLabel(sources) {
 function routeLabel(sec, ch) {
 	var label = sourceLabel((sec.link_sources || {})[ch.index]);
 	var name = ch.name;
+	// Older routers may supply the encoded Amnezia export as the name.
+	if (/^(?:vpn|amneziawg)(?: |:\/\/)/i.test(name) && /[a-z0-9_+=-]{64,}/i.test(name))
+		name = 'Amnezia';
 	if (ch.index && (sec.channels || []).some(function(other) {
 		return other.name === name && other.index !== ch.index;
 	}))
@@ -1295,6 +1298,12 @@ function activeChannelTag(data, section) {
 	return tag;
 }
 
+function selectedChannelDown(data, section) {
+	var tag = activeChannelTag(data, section);
+	var ch = ((data && data.channels) || []).find(function(c) { return c.name === tag; });
+	return !!ch && channelAliveState(ch, false, controllerForSection(data, section), data) === 'down';
+}
+
 function buildTabBar(tabs, activeId, onSelect) {
 	var bar = E('div', { 'class': 'hf-ent-tabs', 'role': 'tablist', 'aria-label': _('Обзор') });
 	bar.addEventListener('keydown', function(ev) {
@@ -1394,6 +1403,7 @@ function buildMetricCards(data, section) {
 	var policy = (data && data.failover && data.failover.policy) || (ctrl && ctrl.policy) || '';
 	var engineRunning = proxyRunning(data);
 	var tag = activeChannelTag(data, section);
+	var down = selectedChannelDown(data, section);
 	var activeState = tag ? 'ok' : '';
 	if (ctrl && primaryProbeApplicable(ctrl) && ctrl.mode === 'backup' && !ctrl.primary_ok)
 		activeState = 'warn';
@@ -1411,7 +1421,7 @@ function buildMetricCards(data, section) {
 		stat(_('Движок'), engineRunning ? _('работает') : _('остановлен'), engineRunning ? 'ok' : 'bad'),
 		stat(_('Перехват трафика'), data && data.nft_ok ? _('в порядке') : _('ошибка'), data && data.nft_ok ? 'ok' : 'bad', _('Правила nftables, которые заворачивают трафик в движок')),
 		stat(_('DNS движка (fake-IP)'), dnsVal, dnsState, data && data.dont_touch_dhcp ? _('Настройка dnsmasq вручную') : ''),
-		stat(_('Сейчас через'), tag ? tagTitle(tag, data) : '-', activeState),
+		stat(_('Сейчас через'), down ? _('нет связи') : tag ? tagTitle(tag, data) : '-', down ? 'bad' : activeState),
 		stat(_('Каналы на связи'), total ? (alive + ' / ' + total) : '-', !total ? '' : (alive === total ? 'ok' : (alive ? 'warn' : 'bad'))),
 		stat(_('Режим'), sectionDisabled(data, section) ? _('Секция выключена') : policyName(policy), '', sectionDisabled(data, section) ? '' : policyHint(policy))
 	];
@@ -1482,7 +1492,7 @@ function buildFailoverPanels(data, sectionFilter) {
 		[_('Секция'), (ctrl && ctrl.section) || (fo && fo.section) || sectionFilter || '-'],
 		[_('Режим'), policyName(policy)],
 		[_('Как работает'), policyHint(policy)],
-		[_('Сейчас через'), tag ? tagTitle(tag, data) : '-'],
+		[_('Сейчас через'), selectedChannelDown(data, sectionFilter) ? _('нет связи') : tag ? tagTitle(tag, data) : '-'],
 		[_('На этом канале'), ctrl && ctrl.active_since ? channelDuration(ctrl.active_since) : '-'],
 		[_('Последнее переключение'), ctrl && ctrl.last_switch_at ? formatRelativeTime(ctrl.last_switch_at) : _('не было')]
 	];
@@ -1764,7 +1774,7 @@ function parseChecklist(data) {
 		items.push({ ok: true, info: true, text: _('Настройки dnsmasq и DHCP вы задаёте вручную. Проверка DNS обращается прямо к движку и не проверяет пересылку от клиентов.') });
 	if (!isNativeEngine(d) && d.clash_ok != null)
 		items.push({ ok: !!d.clash_ok, text: 'Clash API: ' + (d.clash_ok ? _('в порядке') : _('недоступен')) });
-	if (d.active_outbound)
+	if (d.active_outbound && !selectedChannelDown(d, d.failover && d.failover.section))
 		items.push({ ok: true, text: _('Активный канал: %s').format(tagTitle(activeChannelTag(d, d.failover && d.failover.section), d)) });
 	if (d.errors && Array.isArray(d.errors))
 		d.errors.forEach(function(e) { items.push({ ok: false, text: statusMessage(String(e)) }); });
@@ -2152,6 +2162,7 @@ return baseclass.extend({
 	channelLabelNode: channelLabelNode,
 	setChannelNames: setChannelNames,
 	activeChannelTag: activeChannelTag,
+	selectedChannelDown: selectedChannelDown,
 	tagTitle: tagTitle,
 	policyName: policyName,
 	modeName: modeName,

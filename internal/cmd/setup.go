@@ -177,7 +177,7 @@ func dispatchSetup(req setupRequest) map[string]any {
 	}
 	self, err := os.Executable()
 	if err != nil {
-		return setupError("config")
+		return setupError("worker")
 	}
 	cmd := exec.Command(self, "setup", "worker")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -200,7 +200,7 @@ func dispatchSetup(req setupRequest) map[string]any {
 	}
 	cmd.Stdin = f
 	if cmd.Start() != nil {
-		return setupError("config")
+		return setupError("worker")
 	}
 	_ = cmd.Process.Release()
 	return waiting
@@ -220,31 +220,12 @@ func setupWorker() int {
 	return 0
 }
 
-func setupChecks() string {
-	for _, tool := range []string{"uci", "nft", "ip", "crontab", paths.CoreInit, "/etc/init.d/dnsmasq"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			return "packages"
-		}
-	}
-	if exec.Command("nft", "list", "tables").Run() != nil {
-		return "packages"
-	}
-	for _, mod := range []string{"nft_tproxy", "nft_socket"} {
-		if _, err := os.Stat("/sys/module/" + mod); err != nil {
-			if exec.Command("modprobe", mod).Run() != nil {
-				return "packages"
-			}
-		}
-	}
-	return ""
-}
-
 func doSetup(req setupRequest) map[string]any {
 	if req.Action == "undo" {
 		return undoSetup()
 	}
-	if code := setupChecks(); code != "" {
-		return setupError(code)
+	if issues := setupChecks(); len(issues) != 0 {
+		return map[string]any{"error": "packages", "issues": issues}
 	}
 	raw, err := os.ReadFile(paths.UCIConfig)
 	if err != nil {
@@ -257,9 +238,19 @@ func doSetup(req setupRequest) map[string]any {
 		_ = os.Remove(file)
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 		defer cancel()
+		if req.AmneziaProtocol != "" {
+			lock, e := lockRefresh()
+			if e != nil {
+				return setupError("busy")
+			}
+			defer lock.Close()
+		}
 		p, code := setupSource(ctx, req.setupInput)
 		if code != "" {
 			return setupError(code)
+		}
+		if p.Account != nil {
+			return map[string]any{"amnezia": p.Account}
 		}
 		p.ID = setupID()
 		p.Revision = setupRevision(raw)
@@ -346,22 +337,87 @@ func replaceSetup(old []byte, b setupSnapshot) error {
 }
 
 func setupInit(action string) error {
+	return setupInitCommand(action, nil)
+}
+
+func setupInitCommand(action string, stderr io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, paths.CoreInit, action)
 	cmd.Env = append(os.Environ(), "HF_START_RETRIES=1")
+	cmd.Stderr = stderr
+	cmd.WaitDelay = time.Second
 	return cmd.Run()
 }
 
-func setupReady(manual bool) bool {
+func setupReady(manual bool) string {
 	deadline := time.Now().Add(28 * time.Second)
+	reason := "engine"
 	for time.Now().Before(deadline) {
-		if engine.Alive() && netlink.Check() == nil && (manual || dnsmasq.LANForwardingOK()) {
-			return true
+		switch {
+		case !engine.Alive():
+			reason = "engine"
+		case netlink.Check() != nil:
+			reason = "rules"
+		case !manual && !dnsmasq.LANForwardingOK():
+			reason = "dns"
+		default:
+			return ""
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	return false
+	return reason
+}
+
+// procd may exit successfully even if start_service failed. Match known
+// lifecycle errors before waiting for the engine. Never forward the log.
+func setupStartupIssue(log string) string {
+	switch {
+	case strings.Contains(log, "create amneziawg:"):
+		return "awg_interface"
+	case strings.Contains(log, "awg setconf: need amneziawg-tools"):
+		return "awg_version"
+	case strings.Contains(log, "awg setconf:"):
+		return "awg_config"
+	case strings.Contains(log, "address add:"):
+		return "awg_address"
+	}
+	return ""
+}
+
+func startSetup(p setupPreview, pl *plan.Plan) string {
+	if setupInit("enable") != nil {
+		return "enable"
+	}
+	var stderr bytes.Buffer
+	err := setupInitCommand("restart", &stderr)
+	if reason := setupStartupIssue(stderr.String()); reason != "" {
+		return reason
+	}
+	if err != nil {
+		return "restart"
+	}
+	if reason := setupReady(false); reason != "" {
+		return reason
+	}
+	if diag.CheckFakeIP() != nil {
+		return "fakeip"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	if _, _, reason := setupProbe(ctx, pl, true); reason != "" {
+		return reason
+	}
+	if p.URL != "" {
+		cron, err := exec.Command("crontab", "-l").Output()
+		if err != nil || !strings.Contains(string(cron), "hybrid-failover subscription-refresh") {
+			return "cron"
+		}
+		if subscription.WriteStatus(subscription.Status{UpdatedAt: time.Now(), OK: true, Sources: p.Result.Sources, Applied: len(p.Result.Links)}) != nil {
+			return "subscription_status"
+		}
+	}
+	return ""
 }
 
 func restoreSetup(old []byte, b setupSnapshot) error {
@@ -396,7 +452,7 @@ func restoreSetup(old []byte, b setupSnapshot) error {
 	if err := setupInit("restart"); err != nil {
 		return err
 	}
-	if cfg.ServiceEnabled() && !setupReady(manual) {
+	if cfg.ServiceEnabled() && setupReady(manual) != "" {
 		return errors.New("restore")
 	}
 	return nil
@@ -433,26 +489,12 @@ func installSetup(raw, next, owned []byte, p setupPreview, pl *plan.Plan) map[st
 		}
 		return setupError("storage")
 	}
-	ok := setupInit("enable") == nil && setupInit("restart") == nil && setupReady(false) && diag.CheckFakeIP() == nil
-	if ok {
-		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		times, _, _ := setupProbe(ctx, pl, true)
-		cancel()
-		ok = len(times) > 0
-	}
-	if ok && p.URL != "" {
-		cron, e := exec.Command("crontab", "-l").Output()
-		ok = e == nil && strings.Contains(string(cron), "hybrid-failover subscription-refresh")
-		if ok {
-			ok = subscription.WriteStatus(subscription.Status{UpdatedAt: time.Now(), OK: true, Sources: p.Result.Sources, Applied: len(p.Result.Links)}) == nil
-		}
-	}
-	if !ok {
+	if reason := startSetup(p, pl); reason != "" {
 		if restoreSetup(next, backup) != nil {
-			return setupError("restore")
+			return map[string]any{"error": "restore", "issues": []string{reason}}
 		}
 		_ = os.Remove(setupBackup)
-		return setupError("rolled_back")
+		return map[string]any{"error": "rolled_back", "issues": []string{reason}}
 	}
 	return map[string]any{"applied": true}
 }

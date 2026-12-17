@@ -47,6 +47,10 @@ func WriteStatus(st Status) error {
 	if st.OK {
 		st.LastSuccess = &st.UpdatedAt
 	}
+	return storeStatus(st)
+}
+
+func storeStatus(st Status) error {
 	raw, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err

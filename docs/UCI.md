@@ -40,7 +40,8 @@
 | `history_max_lines` | int | `500` | Сколько строк держать в `/var/log/hybrid-failover/history.jsonl`. Допустимо от 50 до 10000, меньше 50 значит 500 |
 | `delay_history_points` | int | `50` | Точек задержки на канал в `/var/run/hybrid-failover/delay-history.json`, от 10 до 200. Нечисловое значение даёт 10 |
 | `output_network_interface` | string | пусто | Читается в план engine, но native engine его не применяет |
-| `list subscription_urls` | list | - | URL подписок. `hybrid-failover subscription-refresh` или LuCI записывают ссылки в `main_section` |
+| `amnezia_failover` | `0` / `1` | `1` | Автоматически менять страну Amnezia при повторных сбоях. Работает независимо от расписания обновления подписки. |
+| `list subscription_urls` | list | - | URL подписок. `hybrid-failover subscription-refresh` или LuCI записывают ссылки в `main_section` Для Amnezia Premium мастер записывает `vpn://<ключ>#hf=de,vless` или `vpn://<ключ>#hf=nl,awg`. Не публикуйте это значение. |
 | `subscription_user_agent` | string | авто | Свой User-Agent отключает автоматический подбор. Настройка общая для всех подписок |
 | `subscription_hwid` | string | авто | Идентификатор устройства. Если поле пустое, вычисляется из MAC и модели роутера |
 | `subscription_device_os` | string | `OpenWrt Linux` | Название ОС клиента |

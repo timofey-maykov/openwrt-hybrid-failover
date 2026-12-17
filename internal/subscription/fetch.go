@@ -91,7 +91,11 @@ func (f *Fetcher) FetchContext(ctx context.Context, urls []string) (Result, erro
 	defer cancel()
 	seen := map[string]int{}
 	var res Result
-	for i, u := range NormalizeURLs(urls) {
+	urls = NormalizeURLs(urls)
+	if err := CheckAmneziaKeys(urls); err != nil {
+		return res, err
+	}
+	for i, u := range urls {
 		src, entries, err := f.fetchOne(ctx, u)
 		if err != nil {
 			src.Error = err.Error()
@@ -156,6 +160,15 @@ func usableLink(raw string) (Link, bool) {
 	if providerNotice([]string{raw}) != "" {
 		return Link{}, false
 	}
+	// Only the scheme is case-insensitive. Preserve the encoded payload.
+	if prefix, payload, ok := strings.Cut(raw, "://"); ok && (strings.EqualFold(prefix, "vpn") || strings.EqualFold(prefix, "amneziawg")) {
+		raw = strings.ToLower(prefix) + "://" + payload
+	}
+	if strings.HasPrefix(raw, "vpn://") {
+		if _, err := amnezia.DecodeVPNURI(raw); errors.Is(err, amnezia.ErrAPIKey) {
+			return Link{}, false
+		}
+	}
 	name := channels.LinkName(raw)
 	if amnezia.IsConfURI(raw) {
 		conv, err := amnezia.ConfURIToAWG2(raw)
@@ -179,6 +192,18 @@ func (f *Fetcher) FetchOne(subURL string) ([]string, error) {
 }
 
 func (f *Fetcher) fetchOne(ctx context.Context, subURL string) (Source, []string, error) {
+	if strings.HasPrefix(subURL, "vpn://") {
+		link, title, expire, err := amnezia.FetchSubscription(ctx, subURL)
+		src := Source{URL: secrets.MaskURL(subURL), Title: title, Expire: expire}
+		if err != nil {
+			return src, nil, err
+		}
+		if _, ok := usableLink(link); !ok {
+			return src, nil, amnezia.APIError("amnezia_response")
+		}
+		return src, []string{link}, nil
+	}
+
 	if err := validateSubscriptionURL(subURL); err != nil {
 		// A missing scheme also prevents MaskURL from recognizing the token.
 		return Source{URL: "[invalid subscription URL]"}, nil, err
@@ -230,6 +255,14 @@ func supportedEntries(entries []string) bool {
 // go straight to the next tunnel, keeping blocked WAN attempts bounded.
 type responseError struct{ error }
 
+func (e responseError) Unwrap() error { return e.error }
+
+// HTTPError lets the wizard report a status without exposing the URL or body.
+type HTTPError struct {
+	Code int
+	error
+}
+
 func (f *Fetcher) fetchRoute(ctx context.Context, client *http.Client, subURL string) (Source, []string, error) {
 	var first Source
 	var firstErr error
@@ -273,7 +306,7 @@ func fetchWithClient(ctx context.Context, client *http.Client, subURL string, he
 		return src, nil, fmt.Errorf("subscription exceeds 4 MiB: %s", src.URL)
 	}
 	if resp.StatusCode/100 != 2 {
-		err := fmt.Errorf("%s: %s", src.URL, httpStatusText(resp.StatusCode, body))
+		err := &HTTPError{resp.StatusCode, fmt.Errorf("%s: %s", src.URL, httpStatusText(resp.StatusCode, body))}
 		switch resp.StatusCode {
 		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotAcceptable, http.StatusUnsupportedMediaType:
 			return src, nil, responseError{err}

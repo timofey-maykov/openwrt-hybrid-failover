@@ -46,7 +46,7 @@ Here I pinned Video to North and Music to West. The **Now** column shows which c
 
 ![Video and Music with different channels and fallback rules](docs/en/img/luci-services.png)
 
-Use the built-in lists or add your own domains and subnets. Supported links include VLESS, Shadowsocks, Trojan, SOCKS, Hysteria 2 and Amnezia exports. AmneziaWG requires [modules for your firmware](docs/en/INSTALL.md). [PulseVPN](https://t.me/vpnpulsemain_bot?start=router) is one example of a subscription provider with AmneziaWG servers. You can also use your own servers.
+Use the built-in lists or add your own domains and subnets. Supported links include VLESS, Shadowsocks, Trojan, SOCKS, Hysteria 2 and Amnezia exports. For [Amnezia Premium](docs/en/HOWTO.md#amnezia-premium), paste the `vpn://` key into Quick setup and select a country and protocol. VLESS works without [AWG packages](docs/en/INSTALL.md#amneziawg-31). [PulseVPN](https://t.me/vpnpulsemain_bot?start=router) is one example of a subscription provider with AmneziaWG servers. You can also use your own servers.
 
 ## Documentation
 

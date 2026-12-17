@@ -7,38 +7,56 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"strings"
 )
 
+var ErrUnsupportedExport = errors.New("no supported proxy in vpn export")
+var ErrAPIKey = errors.New("Amnezia API access key without an embedded tunnel profile")
+
 // DecodeVPNURI decodes Amnezia vpn:// export and returns a proxy URI (vless://, trojan://, ss://, or awg2://).
 func DecodeVPNURI(raw string) (string, error) {
+	doc, err := decodeDocument(raw, "")
+	if err != nil {
+		return "", err
+	}
+	return extractProxyURI(doc)
+}
+
+func decodeDocument(raw, private string) (map[string]any, error) {
 	raw = strings.TrimSpace(raw)
 	if !strings.HasPrefix(raw, "vpn://") {
-		return "", fmt.Errorf("not a vpn:// uri")
+		return nil, fmt.Errorf("not a vpn:// uri")
 	}
 	payload := strings.TrimPrefix(raw, "vpn://")
-	data, err := base64.RawURLEncoding.DecodeString(padB64(payload))
+	data, err := base64.URLEncoding.DecodeString(padB64(payload))
 	if err != nil {
-		data, err = base64.URLEncoding.DecodeString(padB64(payload))
-	}
-	if err != nil {
-		return "", fmt.Errorf("decode vpn payload: %w", err)
+		return nil, fmt.Errorf("decode vpn payload: %w", err)
 	}
 	if len(data) < 8 {
-		return "", fmt.Errorf("vpn payload too short")
+		return nil, fmt.Errorf("vpn payload too short")
 	}
 	zr, err := zlib.NewReader(bytes.NewReader(data[4:]))
 	if err != nil {
-		return "", fmt.Errorf("zlib: %w", err)
+		return nil, fmt.Errorf("zlib: %w", err)
 	}
 	defer zr.Close()
-	var doc map[string]any
-	if err := json.NewDecoder(zr).Decode(&doc); err != nil {
-		return "", fmt.Errorf("json: %w", err)
+	const limit = 2 << 20
+	plain, err := io.ReadAll(io.LimitReader(zr, limit+1))
+	if err != nil || len(plain) > limit {
+		return nil, errors.New("invalid or oversized Amnezia profile")
 	}
-	return extractProxyURI(doc)
+	if private != "" {
+		plain = bytes.ReplaceAll(plain, []byte("$WIREGUARD_CLIENT_PRIVATE_KEY"), []byte(private))
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(plain, &doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
 }
 
 func padB64(s string) string {
@@ -84,7 +102,14 @@ func extractProxyURI(doc map[string]any) (string, error) {
 			return uri, nil
 		}
 	}
-	return "", fmt.Errorf("no supported proxy in vpn export")
+	// API access keys share the vpn:// envelope with local profiles.
+	// Never send their auth data to an API while parsing a link.
+	if _, api := doc["api_config"].(map[string]any); api && len(containers) == 0 {
+		if _, auth := doc["auth_data"].(map[string]any); auth {
+			return "", ErrAPIKey
+		}
+	}
+	return "", ErrUnsupportedExport
 }
 
 func awg2ContainerToURI(awg map[string]any) (string, error) {
@@ -116,7 +141,10 @@ func awg2ContainerToURI(awg map[string]any) (string, error) {
 	}
 	q := url.Values{}
 	if v := stringField(inner, "client_ip"); v != "" {
-		q.Set("address", v+"/32")
+		if !strings.Contains(v, "/") {
+			v += "/32"
+		}
+		q.Set("address", v)
 	}
 	if v := stringField(inner, "client_priv_key"); v != "" {
 		q.Set("private_key", v)

@@ -28,6 +28,31 @@ function load(name) {
 	return vm.runInContext('(function(){' + fs.readFileSync(file, 'utf8') + '\n})()', ctx);
 }
 const hf = ctx.hfui = load('hybrid-failover/hf-ui');
+const wizard = vm.runInContext('(function(){' + fs.readFileSync('luci/root/www/luci-static/resources/hybrid-failover/hf-setup.js', 'utf8')
+	.split('return baseclass.extend(')[0] + 'return {data, showFailure};})()', ctx);
+function setupFailure(reply) {
+	const view = {items:[], appendChild(el) { this.items.push(el.children); }, focus() {}};
+	assert.throws(() => wizard.data({ok:true, data:reply}), e => { wizard.showFailure(view,e); return true; });
+	return view.items.join(' ');
+}
+const reason = setupFailure({error:'packages',issues:['missing_crontab','nft_tproxy','constructor','private']});
+assert.match(reason,/crontab/);
+assert.match(reason,/kmod-nft-tproxy/);
+assert.doesNotMatch(reason,/nft_socket|private|constructor/);
+assert.match(setupFailure({error:'packages'}), /LuCI/);
+assert.match(setupFailure({error:'amnezia_api'}), /API Amnezia.*AmneziaWG.*Xray/);
+assert.match(setupFailure({error:'rolled_back',issues:['enable']}), /Вернул прежние настройки.*автозапуск/);
+assert.match(setupFailure({error:'restore',issues:['engine']}), /Не удалось подтвердить.*28 секунд/);
+assert.doesNotMatch(setupFailure({error:'https:\/\/private'}), /private/);
+assert.match(setupFailure({error:'amnezia_limit'}), /мест нет/);
+assert.match(setupFailure({error:'amnezia_network'}), /DNS/);
+assert.match(setupFailure({error:'amnezia_expired'}), /истекла/);
+const chosen = {engine_running:true, active_outbound:'glob-1-out', channels:[{name:'glob-1-out',available:false}]};
+assert.equal(hf.selectedChannelDown(chosen,'glob'),true);
+chosen.channels[0].available = true;
+assert.equal(hf.selectedChannelDown(chosen,'glob'),false);
+assert.equal(hf.routeLabel({}, {name:'vpn ' + 'a'.repeat(140)}), 'Amnezia');
+assert.equal(hf.parseLink('amneziawg://Private').host,'');
 ctx.hflists = load('hybrid-failover/hf-lists');
 const view = name => load('view/hybrid-failover/' + name);
 const prometheusText = vm.runInContext('(' + fs.readFileSync('luci/root/www/luci-static/resources/view/hybrid-failover/dashboard.js', 'utf8')

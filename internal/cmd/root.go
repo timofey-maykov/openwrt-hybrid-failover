@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -641,10 +642,19 @@ func runListUpdate(args []string) int {
 func runSubscriptionRefresh(args []string) int {
 	fs := flag.NewFlagSet("subscription-refresh", flag.ExitOnError)
 	dryRun := fs.Bool("dry-run", false, "")
+	check := fs.Bool("amnezia-check", false, "")
 	merge := fs.Bool("merge", true, "")
 	uciPath := fs.String("uci", paths.UCIConfig, "")
 	section := fs.String("section", paths.DefaultMainSection, "")
 	_ = fs.Parse(args)
+	if *uciPath == paths.UCIConfig && !*dryRun {
+		lock, e := lockRefresh()
+		if e != nil {
+			fmt.Fprintln(os.Stderr, "subscription refresh busy")
+			return 1
+		}
+		defer lock.Close()
+	}
 	pkg, err := uci.Load(*uciPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, secrets.MaskSecrets(err.Error()))
@@ -660,6 +670,12 @@ func runSubscriptionRefresh(args []string) int {
 		mainSection = override
 	}
 	urls := subscription.NormalizeURLs(settings.GetList("subscription_urls"))
+	if *check {
+		if *dryRun || *uciPath != paths.UCIConfig {
+			return 1
+		}
+		return checkAmnezia()
+	}
 	if len(urls) == 0 {
 		fmt.Println("subscription: no urls configured")
 		return 0
@@ -679,6 +695,14 @@ func runSubscriptionRefresh(args []string) int {
 		}
 		fmt.Fprintln(os.Stderr, secrets.MaskSecrets(err.Error()))
 		return 1
+	}
+	if *dryRun {
+		for _, raw := range urls {
+			if strings.HasPrefix(raw, "vpn://") {
+				fmt.Fprintln(os.Stderr, "Amnezia profile issuance is disabled in dry-run mode")
+				return 1
+			}
+		}
 	}
 	res, err := f.Fetch(urls)
 	if err != nil {

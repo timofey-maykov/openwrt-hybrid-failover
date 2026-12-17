@@ -3235,17 +3235,11 @@ msgstr "The tunnel is down. Enable it in network settings."
 msgid "Провайдер отказал в доступе. Проверьте срок подписки и ссылку."
 msgstr "Access denied. Check the subscription expiry date and link."
 
-msgid "В подписке нет поддерживаемых серверов."
-msgstr "No supported servers in this subscription."
-
 msgid "Не удалось загрузить подписку. Проверьте ссылку и интернет."
 msgstr "Cannot download the subscription. Check the link and internet access."
 
 msgid "В подписке больше 256 серверов. Добавьте её вручную в настройках."
 msgstr "Over 256 servers. Add this subscription manually in settings."
-
-msgid "Для этого туннеля установите утилиту awg."
-msgstr "Install the awg utility for this tunnel."
 
 msgid "Через эти серверы не удалось открыть тестовую страницу. Проверьте подключение или попробуйте другую ссылку."
 msgstr "Could not reach the test page through these servers. Check connectivity or try another link."
@@ -3258,9 +3252,6 @@ msgstr "Preview expired. Test the connection again."
 
 msgid "Уже идёт настройка. Подождите и повторите попытку."
 msgstr "Setup is already running. Wait and try again."
-
-msgid "Проверьте установку Hybrid Failover и модулей nft_tproxy и nft_socket."
-msgstr "Check the installation of Hybrid Failover and the nft_tproxy and nft_socket modules."
 
 msgid "Настройки изменились. Закройте мастер и начните заново."
 msgstr "Settings changed. Close the wizard and start again."
@@ -3510,3 +3501,202 @@ msgstr "Channel and subscription names in Prometheus"
 
 msgid "Названия увидят все, у кого есть доступ к метрикам. Если выключено, Grafana покажет ID каналов."
 msgstr "Anyone with access to metrics can see these names. When off, Grafana shows channel IDs."
+
+msgid "Не удалось записать состояние подписки. Проверьте свободное место и права на запись."
+msgstr "Could not save subscription status. Check free space and write permissions."
+
+msgid "В crontab нет подтверждённого задания для обновления подписки. Проверьте crontab -l и работу cron."
+msgstr "Could not confirm the subscription refresh job. Check crontab -l and the cron service."
+
+msgid "Проверка Fake IP не прошла. В обзоре откройте Инструменты и нажмите «Проверить DNS движка»."
+msgstr "Fake IP check failed. Open Tools in Overview and run the engine DNS check."
+
+msgid "dnsmasq не передаёт запросы из локальной сети движку. Проверьте настройки пересылки DNS и другие DNS-сервисы."
+msgstr "dnsmasq is not forwarding LAN queries to the engine. Check DNS forwarding and other DNS services."
+
+msgid "Проверка правил перехвата не прошла. Проверьте правила nftables и маршруты в диагностике."
+msgstr "Traffic interception check failed. Check nftables rules and routes in Diagnostics."
+
+msgid "Движок не запустился за 28 секунд. Проверьте свободную память и журнал Hybrid Failover."
+msgstr "The engine did not start within 28 seconds. Check free memory and the Hybrid Failover log."
+
+msgid "Сервис не перезапустился. Проверьте записи Hybrid Failover в системном журнале."
+msgstr "The service failed to restart. Check Hybrid Failover in the system log."
+
+msgid "Не удалось включить автозапуск. Проверьте свободное место и права на /etc/rc.d."
+msgstr "Could not enable startup. Check free space and permissions on /etc/rc.d."
+
+msgid "Тестовый сайт вернул ошибку или перенаправление. Проверьте доступ к www.gstatic.com через туннель."
+msgstr "The test site returned an error or redirect. Check access to www.gstatic.com through the tunnel."
+
+msgid "Не удалось установить защищённое соединение с тестовым сайтом. Проверьте время на роутере и попробуйте другой сервер."
+msgstr "TLS handshake with the test site failed. Check the router clock and try another server."
+
+msgid "Время проверки подключения истекло. Проверьте доступ к серверу с роутера или попробуйте другой сервер."
+msgstr "Connection test timed out. Check server access from the router or try another server."
+
+msgid "Сервер отклонил соединение. Проверьте адрес и порт или выберите другой сервер."
+msgstr "Connection refused. Check the address and port or choose another server."
+
+msgid "Не удалось создать подключение. Проверьте протокол и параметры сервера или получите новую ссылку."
+msgstr "Cannot set up the connection. Check the protocol and server settings or get a new link."
+
+msgid "Сервер подписки не ответил вовремя. Проверьте доступ к нему с роутера и повторите попытку."
+msgstr "The subscription request timed out. Check access from the router and retry."
+
+msgid "Роутер не смог проверить сертификат подписки. Проверьте дату на роутере и сертификат сайта."
+msgstr "Cannot verify the subscription certificate. Check the router clock and the site certificate."
+
+msgid "Роутер не смог определить IP-адрес по имени. Проверьте адрес сервера и настройки DNS на роутере."
+msgstr "The router could not resolve a host name. Check the server address and router DNS settings."
+
+msgid "Подписка больше 4 МБ. Запросите у провайдера список поменьше."
+msgstr "The subscription exceeds 4 MiB. Ask your provider for a smaller list."
+
+msgid "Ошибка на сервере подписки. Попробуйте позже или обратитесь к провайдеру."
+msgstr "Subscription server error. Retry later or contact the provider."
+
+msgid "Слишком много запросов к подписке. Подождите несколько минут и повторите проверку."
+msgstr "Too many subscription requests. Wait a few minutes and retry."
+
+msgid "Подписка по этой ссылке не найдена. Скопируйте новую ссылку у провайдера."
+msgstr "Subscription not found. Copy a new link from your provider."
+
+msgid "Сервер не вернул ни одного поддерживаемого подключения. Скопируйте ссылку на подписку из раздела импорта у провайдера."
+msgstr "No supported connections were returned. Copy the subscription link from the provider’s import page."
+
+msgid "Не найдена команда awg. Установите amneziawg-tools и проверьте, что kmod-amneziawg подходит для вашего ядра."
+msgstr "The awg command is missing. Install amneziawg-tools and check that kmod-amneziawg matches your kernel."
+
+msgid "В ключе Amnezia нет поддерживаемого профиля. Экспортируйте профиль AmneziaWG или Xray с настройками сервера."
+msgstr "No supported profile in this Amnezia key. Export an AmneziaWG or Xray profile with server settings."
+
+msgid "Не удалось прочитать ключ Amnezia. Заново скопируйте всю ссылку из приложения, включая начало и конец."
+msgstr "Cannot read the Amnezia key. Copy the entire link from the app again, including the beginning and end."
+
+msgid "Роутер не успел ответить. Проверьте состояние сервиса в обзоре перед повторной попыткой."
+msgstr "The router took too long to respond. Check Overview before retrying."
+
+msgid "Роутер не принял запрос. Обновите страницу и откройте мастер заново."
+msgstr "The router rejected the request. Refresh the page and reopen the wizard."
+
+msgid "Не удалось прочитать настройки. Проверьте файл /etc/config/hybrid-failover."
+msgstr "Cannot read the configuration. Check /etc/config/hybrid-failover."
+
+msgid "Не работает перехват трафика (nft_tproxy). Установите kmod-nft-tproxy для текущего ядра."
+msgstr "Traffic interception is unavailable (nft_tproxy). Install kmod-nft-tproxy for the running kernel."
+
+msgid "Не удалось прочитать таблицы nftables. Выполните nft list tables по SSH и проверьте ошибку в системном журнале."
+msgstr "Could not read nftables tables. Run nft list tables over SSH and check the system log."
+
+msgid "Команда nft недоступна. Установите nftables-json для вашей версии OpenWrt."
+msgstr "The nft command is unavailable. Install nftables-json for your OpenWrt version."
+
+msgid "Не запускается /etc/init.d/dnsmasq. Проверьте установку dnsmasq и права на запуск."
+msgstr "Cannot run /etc/init.d/dnsmasq. Check the dnsmasq installation and execute permissions."
+
+msgid "Не запускается /etc/init.d/hybrid-failover. Проверьте права на запуск или переустановите Hybrid Failover."
+msgstr "Cannot run /etc/init.d/hybrid-failover. Check execute permissions or reinstall Hybrid Failover."
+
+msgid "Команда crontab недоступна. Проверьте, что в BusyBox включён crontab."
+msgstr "The crontab command is unavailable. Check that BusyBox includes crontab."
+
+msgid "Команда ip недоступна. Установите ip-tiny или ip-full."
+msgstr "The ip command is unavailable. Install ip-tiny or ip-full."
+
+msgid "На роутере нет команды uci. Установите пакет uci."
+msgstr "The uci command is unavailable. Install the uci package."
+
+msgid "Не удалось проверить компоненты роутера. Обновите Hybrid Failover и приложение LuCI до одной версии."
+msgstr "Could not verify router components. Update Hybrid Failover and its LuCI app to the same version."
+
+msgid "Проверка роутера не пройдена"
+msgstr "Router check failed"
+
+msgid "После исправления повторите проверку."
+msgstr "Run the check again after fixing these issues."
+
+msgid "Выбран"
+msgstr "Selected"
+
+msgid "Выбранный канал"
+msgstr "Selected channel"
+
+msgid "Роутер не смог запустить мастер. Проверьте свободную память и установку Hybrid Failover."
+msgstr "The router could not start the wizard. Check free memory and the Hybrid Failover installation."
+
+msgid "Не удалось создать интерфейс AmneziaWG. Проверьте, что установлен kmod-amneziawg для текущего ядра и доступна команда ip link."
+msgstr "Could not create an AmneziaWG interface. Check that kmod-amneziawg matches the running kernel and ip link is available."
+
+msgid "Для параметров этого профиля нужны amneziawg-tools и kmod-amneziawg версии 3.1 или новее. Обновите оба пакета."
+msgstr "This profile needs amneziawg-tools and kmod-amneziawg 3.1 or later. Update both packages."
+
+msgid "Команда awg не приняла настройки туннеля. Экспортируйте профиль заново и проверьте версию amneziawg-tools."
+msgstr "The awg command rejected the tunnel configuration. Export the profile again and check the amneziawg-tools version."
+
+msgid "Не удалось назначить адрес интерфейсу AmneziaWG. Проверьте IP-адрес и маску в профиле."
+msgstr "Could not assign the AmneziaWG interface address. Check the IP address and subnet mask in the profile."
+
+
+msgid "Ключ API Amnezia не подходит. Скопируйте ключ Amnezia Premium целиком или экспортируйте профиль AmneziaWG или Xray."
+msgstr "Invalid Amnezia API key. Copy the full Amnezia Premium key or export an AmneziaWG or Xray profile."
+
+msgid "Шлюз Amnezia не ответил. Проверьте интернет и DNS на роутере и повторите попытку."
+msgstr "Amnezia gateway did not respond. Check router connectivity and DNS and retry."
+
+msgid "Amnezia отклонила ключ. Скопируйте действующий ключ из приложения."
+msgstr "Amnezia rejected the key. Copy a valid key from the app."
+
+msgid "Откройте приложение Amnezia, подтвердите доступ и повторите попытку."
+msgstr "Confirm access in the Amnezia app and retry."
+
+msgid "Свободных мест нет. Удалите ненужное устройство в приложении Amnezia и повторите проверку."
+msgstr "No device slots left. Remove an unused device in the Amnezia app and retry."
+
+msgid "Подписка Amnezia истекла. Продлите её и повторите проверку."
+msgstr "Your Amnezia subscription expired. Renew it and retry."
+
+msgid "Слишком много запросов к Amnezia. Подождите несколько минут."
+msgstr "Too many Amnezia requests. Wait a few minutes."
+
+msgid "Для этой страны нет выбранного протокола. Выберите другую страну или протокол."
+msgstr "The protocol is unavailable in this country. Change the country or protocol."
+
+msgid "Amnezia не вернула подходящий профиль. Выберите другую страну или протокол и попробуйте снова."
+msgstr "Amnezia returned no usable profile. Try another country or protocol."
+
+msgid "Amnezia требует новую версию клиента. Проверьте обновления Hybrid Failover."
+msgstr "Amnezia requires a newer client. Check for Hybrid Failover updates."
+
+msgid "Страна сервера"
+msgstr "Server country"
+
+msgid "Протокол подключения"
+msgstr "Connection protocol"
+
+msgid "Занято мест %d из %d"
+msgstr "Device slots used %d of %d"
+
+msgid "Этот роутер уже в подписке. Запрос нового профиля может заменить его текущее подключение."
+msgstr "This router is already registered. Requesting a profile may replace its current connection."
+
+msgid "Получение профиля займёт одно место в подписке, даже если потом закрыть мастер. Освободить место можно в приложении Amnezia."
+msgstr "Requesting a profile uses one device slot even if you close the wizard. You can free it in the Amnezia app."
+
+msgid "Получить профиль и проверить"
+msgstr "Get profile and test"
+
+msgid "Ключ Amnezia Premium добавляется через быструю настройку. Здесь можно удалить его или изменить расписание обновлений."
+msgstr "Use quick setup to add an Amnezia Premium key. Here you can remove it or change the update schedule."
+
+msgid "Профиль AmneziaWG получен. Проверю соединение при запуске туннеля."
+msgstr "AmneziaWG profile received. The connection will be tested when the tunnel starts."
+
+msgid "Этот ключ Amnezia добавлен дважды. Оставьте одну страну и один протокол для каждого ключа."
+msgstr "This Amnezia key is listed twice. Keep one country and protocol per key."
+
+msgid "Менять страну Amnezia при обрыве"
+msgstr "Switch Amnezia country on failure"
+
+msgid "После трёх ошибок подряд роутер ещё раз проверит туннель. Если связи нет, он запросит другую страну с тем же протоколом. Не чаще раза в 10 минут."
+msgstr "After three failed checks the router tests the tunnel again. If still offline it requests another country with the same protocol, at most once every 10 minutes."

@@ -598,7 +598,7 @@ return view.extend({
 			var running = data.engine_running || data.singbox_running;
 			pills.push(data.service_disabled ? hfui.buildStatusPill(hfui.overallState(data)) : hfui.pill(running ? _('Движок работает') : _('Движок остановлен'), running ? 'ok' : 'bad'));
 			var tag = hfui.activeChannelTag(data);
-			if (tag && running) {
+			if (tag && running && !hfui.selectedChannelDown(data)) {
 				var active = null;
 				(data.channels || []).forEach(function(c) { if (c.name === tag) active = c; });
 				pills.push(hfui.pill(_('Сейчас через: %s').format(hfui.tagTitle(tag, data, names)) +

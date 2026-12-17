@@ -40,7 +40,8 @@ The "Default" column shows what the code uses when the option is absent. If the 
 | `history_max_lines` | int | `500` | How many lines to keep in `/var/log/hybrid-failover/history.jsonl`. Allowed range is 50 to 10000, anything below 50 means 500 |
 | `delay_history_points` | int | `50` | Delay points per channel in `/var/run/hybrid-failover/delay-history.json`, from 10 to 200. A non-numeric value gives 10 |
 | `output_network_interface` | string | empty | Read into the engine plan, but the native engine does not apply it |
-| `list subscription_urls` | list | - | Subscription URLs. `hybrid-failover subscription-refresh` or LuCI write the links into `main_section` |
+| `amnezia_failover` | `0` / `1` | `1` | Automatically change the Amnezia country on repeated failures. Independent of the refresh schedule. |
+| `list subscription_urls` | list | - | Subscription URLs. `hybrid-failover subscription-refresh` or LuCI write the links into `main_section` For Amnezia Premium, Quick setup stores `vpn://<key>#hf=de,vless` or `vpn://<key>#hf=nl,awg`. Keep this value private. |
 | `subscription_user_agent` | string | auto | An explicit User-Agent disables automatic selection for all subscriptions |
 | `subscription_hwid` | string | auto | Device ID. Defaults to a value derived from the router MAC and model |
 | `subscription_device_os` | string | `OpenWrt Linux` | Client OS name |

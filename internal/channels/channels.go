@@ -88,19 +88,32 @@ func ShortName(name string) string {
 // host, e.g. "hysteria2 77.110.127.13".
 func DefaultName(link string) string {
 	link = strings.TrimSpace(link)
-	if strings.HasPrefix(link, "vpn://") {
-		if decoded, err := amnezia.DecodeVPNURI(link); err == nil {
-			link = decoded
+	prefix, payload, _ := strings.Cut(link, "://")
+	switch strings.ToLower(prefix) {
+	case "vpn":
+		decoded, err := amnezia.DecodeVPNURI("vpn://" + payload)
+		if err != nil {
+			return "Amnezia"
 		}
+		link = decoded
+	case "amneziawg":
+		decoded, err := amnezia.ConfURIToAWG2("amneziawg://" + payload)
+		if err != nil {
+			return "AmneziaWG"
+		}
+		link = decoded
 	}
 	u, err := url.Parse(link)
-	if err != nil || u.Host == "" {
-		if len(link) > 24 {
-			return link[:24]
-		}
-		return link
+	if err != nil || u.Hostname() == "" {
+		return "Proxy"
 	}
 	scheme := strings.ToLower(u.Scheme)
+	if scheme == "ss" && u.User == nil {
+		return "Shadowsocks"
+	}
+	if len(u.Hostname()) > 63 && !strings.Contains(u.Hostname(), ".") {
+		return scheme
+	}
 	switch scheme {
 	case "hy2":
 		scheme = "hysteria2"

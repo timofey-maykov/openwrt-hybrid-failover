@@ -45,3 +45,12 @@ func TestMaskBotToken(t *testing.T) {
 		t.Fatalf("plain text changed: %q", got)
 	}
 }
+
+func TestOpaqueAmneziaKey(t *testing.T) {
+	for _, prefix := range []string{"vpn://", "VPN://"} {
+		raw := prefix + "opaque-KEY_123==#hf=nl,awg"
+		if MaskURL(raw) != prefix+"•••" || MaskSecrets("test "+raw) != "test "+prefix+"•••" {
+			t.Fatal("access key leaked")
+		}
+	}
+}

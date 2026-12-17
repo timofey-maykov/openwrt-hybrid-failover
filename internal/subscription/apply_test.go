@@ -1,6 +1,7 @@
 package subscription
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -41,5 +42,26 @@ func TestDropOwnedWithoutState(t *testing.T) {
 	existing := []string{"hy2://manual"}
 	if got := dropOwned(existing, nil); !reflect.DeepEqual(got, existing) {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestRefreshSameProfilePreservesWizardConfig(t *testing.T) {
+	dir := t.TempDir()
+	old := paths.SubscriptionState
+	paths.SubscriptionState = filepath.Join(dir, "state")
+	t.Cleanup(func() { paths.SubscriptionState = old })
+	link := Link{URI: "vless://test@192.0.2.1:443", Name: "Amnezia DE VLESS"}
+	names, _, err := InitialState("glob", []Link{link})
+	if err != nil || len(names) != 1 {
+		t.Fatal("initial state")
+	}
+	cfg := filepath.Join(dir, "config")
+	raw := "config section 'glob'\n option connection_type 'proxy'\n option proxy_config_type 'urltest'\n list urltest_proxy_links '" + link.URI + "'\n list channel_names '" + names[0] + "'\n"
+	if err := os.WriteFile(cfg, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir) // any unnecessary UCI write would fail
+	if _, err := ApplyLinks(cfg, "glob", []Link{link}, false); err != nil {
+		t.Fatal(err)
 	}
 }
