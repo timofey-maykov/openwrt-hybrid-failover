@@ -2,9 +2,11 @@ package outbound
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"log"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +25,7 @@ type vlessHandler struct {
 	server M.Socksaddr
 	tls    aTLS.Config
 	dialer N.Dialer
+	via    Handler
 
 	transport vlessTransport
 	// serverName is the name used for the TLS handshake and as the HTTP/2
@@ -187,7 +190,28 @@ func newVLESSHandler(p plan.OutboundPlan) (Handler, error) {
 			}
 		}
 	}
+	// Amnezia Xray profiles may require a VLESS entry before the exit.
+	// Never fall back to dialing the exit directly when the relay is invalid.
+	var via Handler
+	parsed, parseErr := url.Parse(p.ProxyURI)
+	if parseErr != nil {
+		return nil, fmt.Errorf("invalid vless URI")
+	}
+	if q := parsed.Query(); q.Has("hf_via") {
+		raw, err := base64.RawURLEncoding.DecodeString(q.Get("hf_via"))
+		hop, e := url.Parse(string(raw))
+		if err != nil || e != nil || hop.Scheme != "vless" || hop.Query().Has("hf_via") || len(q["hf_via"]) != 1 || transport.kind != "" {
+			return nil, fmt.Errorf("unsupported VLESS relay")
+		}
+		relay := p
+		relay.ProxyURI = string(raw)
+		via, err = newVLESSHandler(relay)
+		if err != nil {
+			return nil, fmt.Errorf("invalid VLESS relay: %w", err)
+		}
+	}
 	return &vlessHandler{
+		via:        via,
 		tag:        p.Tag,
 		client:     client,
 		server:     parseSocksaddrHostPort(server, strconv.Itoa(port)),
@@ -213,7 +237,16 @@ func (h *vlessHandler) dialStream(ctx context.Context) (net.Conn, error) {
 	if h.transport.http3 {
 		return h.dialXHTTP3(ctx)
 	}
-	conn, err := h.dialer.DialContext(ctx, "tcp", h.server)
+	var conn net.Conn
+	var err error
+	if h.via != nil {
+		conn, err = h.via.DialTCP(ctx, "tcp", h.server.String())
+		if err != nil {
+			return nil, fmt.Errorf("VLESS relay: %w", err)
+		}
+	} else {
+		conn, err = h.dialer.DialContext(ctx, "tcp", h.server)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -290,4 +323,9 @@ func (h *vlessHandler) DialUDP(ctx context.Context, network, address string) (ne
 	return &boundPacketConn{conn: pc, dest: dest}, nil
 }
 
-func (h *vlessHandler) Close() error { return nil }
+func (h *vlessHandler) Close() error {
+	if h.via != nil {
+		return h.via.Close()
+	}
+	return nil
+}

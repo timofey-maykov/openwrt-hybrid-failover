@@ -249,7 +249,36 @@ func xrayConfigToURI(cfg map[string]any) (string, error) {
 	stream, _ := ob["streamSettings"].(map[string]any)
 	switch proto {
 	case "vless":
-		return buildVLESS(settings, stream)
+		link, err := buildVLESS(settings, stream)
+		sock, _ := stream["sockopt"].(map[string]any)
+		tag := stringField(sock, "dialerProxy")
+		if err != nil || tag == "" {
+			return link, err
+		}
+		if tag == stringField(ob, "tag") {
+			return "", ErrUnsupportedExport
+		}
+		var via string
+		for _, item := range outbounds[1:] {
+			hop, _ := item.(map[string]any)
+			if stringField(hop, "tag") != tag {
+				continue
+			}
+			hs, _ := hop["streamSettings"].(map[string]any)
+			opts, _ := hs["sockopt"].(map[string]any)
+			if via != "" || stringField(hop, "protocol") != "vless" || stringField(opts, "dialerProxy") != "" {
+				return "", ErrUnsupportedExport
+			}
+			cfg, _ := hop["settings"].(map[string]any)
+			via, err = buildVLESS(cfg, hs)
+			if err != nil {
+				return "", err
+			}
+		}
+		if via == "" {
+			return "", ErrUnsupportedExport
+		}
+		return link + "&hf_via=" + base64.RawURLEncoding.EncodeToString([]byte(via)), nil
 	case "trojan":
 		return buildTrojan(settings, stream)
 	case "shadowsocks":
@@ -336,6 +365,14 @@ func streamToQuery(stream map[string]any) url.Values {
 		net = "tcp"
 	}
 	q.Set("type", net)
+	if net == "xhttp" {
+		x, _ := stream["xhttpSettings"].(map[string]any)
+		for _, k := range []string{"mode", "path", "host"} {
+			if v := stringField(x, k); v != "" {
+				q.Set(k, v)
+			}
+		}
+	}
 	sec, _ := stream["security"].(string)
 	if sec == "" {
 		sec = "none"

@@ -29,13 +29,17 @@ If the startup check fails, the wizard attempts to restore the previous settings
 ### Amnezia Premium
 
 1. Open **Overview → Quick setup**, paste the entire `vpn://` key and click **Check**. The router asks Amnezia for the list of countries and the device count. This step uses no device slot.
-2. Pick a country and choose **VLESS** or **AmneziaWG**. If you have no [AWG packages](INSTALL.md#amneziawg-31), choose VLESS.
+2. Leave **Automatic by latency** selected or pick a country, then choose **VLESS** or **AmneziaWG**. If you have no [AWG packages](INSTALL.md#amneziawg-31), choose VLESS.
 3. Click **Get profile and test**. The first request registers the router even if you close the wizard afterwards. A new request on this router can replace its previous profile. If all slots are in use, remove an unused device in the Amnezia app.
-4. Choose sites and devices, then review the changes. Applying quick setup replaces your existing Hybrid Failover configuration. VLESS is tested immediately. AmneziaWG is tested after the interface starts.
+4. Choose sites and devices, then review the changes. Applying quick setup replaces your existing Hybrid Failover configuration. With manual selection, VLESS is tested immediately and AmneziaWG after the interface starts. Automatic selection uses temporary tunnels to compare countries.
+
+For VLESS subscriptions added in 1.8.6 or earlier, click **Subscriptions → Refresh subscriptions** after upgrading. This restores the intermediate XHTTP server when required by the profile. You do not need to repeat quick setup.
 
 The wizard sets up a daily refresh. **Subscriptions** shows the country, protocol and expiry date if supplied. You can change the schedule or refresh manually. A timeout on one server is a reason to try a different country. Removing the subscription from the router does not free a slot in the Amnezia app.
 
-Each key starts with one channel. Select 1–7 connections in the wizard. Choose the first country and pick distinct countries for the remaining channels or leave them on automatic. Each channel uses a device slot and the same protocol. The router checks channels separately and selects the fastest. Four other devices on a seven-device plan leave room for three router channels.
+Each key starts with one channel. Select 1–7 connections in the wizard. Automatic selection is the default. You can choose any country manually. Those countries are excluded from automatic selection.
+
+For one automatic channel the router samples up to five countries, for two up to six, and for seven up to eleven. It uses one requested slot for sequential tests. After one warm-up request it averages two successful HTTPS requests per tunnel. A failed sample disqualifies that country. This can take several minutes. The wizard shows the selected countries and HTTPS response times including TLS. Increasing the count under **Subscriptions** runs selection only for new connections. Each channel uses a device slot and the same protocol. The router checks channels separately and selects the fastest. Four other devices on a seven-device plan leave room for three router channels.
 
 To resize without resetting rules, open **Subscriptions → Amnezia → Number of connections** and click **Apply**. Reducing the count removes the last channels and requests that Amnezia free their slots. Check the device list in the Amnezia app if the API was unreachable.
 

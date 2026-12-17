@@ -41,6 +41,7 @@ type setupInput struct {
 }
 
 type setupPreview struct {
+	Measurements                 []amnezia.Measurement
 	ExtraURLs                    []string
 	ID, Revision, Interface, URL string
 	Created                      time.Time
@@ -143,7 +144,8 @@ func setupSource(ctx context.Context, in setupInput) (setupPreview, string) {
 			if e != nil {
 				return p, setupFetchError(e)
 			}
-			urls, e := info.Choices(link, in.AmneziaProtocol, in.AmneziaCount, append([]string{in.AmneziaCountry}, in.AmneziaExtra...))
+			urls, selected, e := info.Select(ctx, link, in.AmneziaProtocol, in.AmneziaCount, append([]string{in.AmneziaCountry}, in.AmneziaExtra...), measureTunnel)
+			p.Measurements = selected
 			if e != nil {
 				return p, setupFetchError(e)
 			}
@@ -408,11 +410,26 @@ func prepareSetup(ctx context.Context, p *setupPreview) map[string]any {
 	delays, later, code := setupProbe(ctx, compiled, false)
 	// A freshly issued VLESS profile may take a moment to reach the server.
 	// Retry the handshake once without issuing another profile.
-	if code != "" && strings.HasPrefix(p.URL, "vpn://") && strings.HasSuffix(p.URL, ",vless") && code != "proxy_config" {
+	if len(delays) < len(p.Result.Links) && strings.HasPrefix(p.URL, "vpn://") && strings.HasSuffix(p.URL, ",vless") && code != "proxy_config" {
 		select {
 		case <-ctx.Done():
 		case <-time.After(2 * time.Second):
-			delays, later, code = setupProbe(ctx, compiled, false)
+			pending := &plan.Plan{}
+			for _, ob := range compiled.Outbounds {
+				if ob.Kind == plan.OutboundVLESS && delays[ob.Tag] == 0 {
+					pending.Outbounds = append(pending.Outbounds, ob)
+				}
+			}
+			if len(pending.Outbounds) > 0 {
+				retry, _, reason := setupProbe(ctx, pending, false)
+				if len(delays) == 0 {
+					delays, code = retry, reason
+				} else {
+					for tag, ms := range retry {
+						delays[tag] = ms
+					}
+				}
+			}
 		}
 	}
 	if code != "" {
@@ -453,5 +470,5 @@ func prepareSetup(ctx context.Context, p *setupPreview) map[string]any {
 			return setupError("offline")
 		}
 	}
-	return map[string]any{"preview": p.ID, "available": len(delays), "total": total, "deferred": later, "subscription": p.URL != "", "iface": p.Interface}
+	return map[string]any{"measured": p.Measurements, "preview": p.ID, "available": len(delays), "total": total, "deferred": later, "subscription": p.URL != "", "iface": p.Interface}
 }

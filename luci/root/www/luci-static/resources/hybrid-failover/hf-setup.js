@@ -58,6 +58,8 @@ var errors = {
 	amnezia_network:_('Шлюз Amnezia не ответил. Проверьте интернет и DNS на роутере и повторите попытку.'),
 	amnezia_denied:_('Amnezia отклонила ключ. Скопируйте действующий ключ из приложения.'),
 	amnezia_confirm:_('Откройте приложение Amnezia, подтвердите доступ и повторите попытку.'),
+	amnezia_slow:_('Недостаточно ответивших серверов. Уменьшите число подключений или выберите страны вручную.'),
+	amnezia_cleanup:_('Не удалось освободить тестовое место. Проверьте устройства в приложении Amnezia.'),
 	amnezia_limit:_('Свободных мест нет. Удалите ненужное устройство в приложении Amnezia и повторите проверку.'),
 	amnezia_expired:_('Подписка Amnezia истекла. Продлите её и повторите проверку.'),
 	amnezia_rate:_('Слишком много запросов к Amnezia. Подождите несколько минут.'),
@@ -107,7 +109,7 @@ async function run(request) {
 			throw Error('pending');
 	}
 	var result = data(await submit(JSON.stringify(request)));
-	for (var i = 0; result.busy && i < 210; i++) {
+	for (var i = 0; result.busy && i < 360; i++) {
 		await new Promise(function(resolve) { window.setTimeout(resolve, 1000); });
 		result = data(await submit(JSON.stringify({ action:'status', job:result.job })));
 	}
@@ -195,7 +197,7 @@ function slotPicker(info, existing, protocol, first) {
 	update();
 	return {node:E('div', {}, [
 		E('p', {}, _('На роутере %d, свободно %d').format(slots.length, free)),
-		E('label', {}, [_('Количество подключений'), count]), extra, warning
+		E('label', {}, [_('Количество подключений'), count]), extra, warning, E('p', {}, _('Автовыбор сравнит несколько стран через туннель. Это может занять несколько минут.'))
 	]), update:update, count:count, values:function() { return fields.map(function(f) { return f.value; }); }};
 }
 
@@ -234,15 +236,16 @@ function wizard(config) {
 	var account, country, protocol, picker;
 	function showCountries(info) {
 		account = info;
-		country = E('select', {'aria-label':_('Страна сервера')}, info.available_countries.map(function(c) {
+		country = E('select', {'aria-label':_('Страна сервера')}, [E('option', {value:''}, _('Автоматически по задержке'))].concat(info.available_countries.map(function(c) {
 			var label = c.server_country_name || c.server_country_code.toUpperCase();
 			try { label = new Intl.DisplayNames([document.documentElement.lang || navigator.language], {type:'region'}).of(c.server_country_code.toUpperCase()); } catch (_) {}
 			return E('option', {value:c.server_country_code}, label);
-		}));
+		})));
 		protocol = E('select', {'aria-label':_('Протокол подключения')});
 		function updateProtocols() {
 			var choice = protocol.value || info.protocol;
-			var list = info.available_countries[country.selectedIndex].available_protocols;
+			var list = country.value ? info.available_countries[country.selectedIndex - 1].available_protocols :
+				Array.from(new Set(info.available_countries.flatMap(function(c) { return c.available_protocols; })));
 			protocol.replaceChildren();
 			list.forEach(function(p) { protocol.appendChild(E('option', {value:p}, p === 'awg' ? 'AmneziaWG' : 'VLESS')); });
 			if (list.includes(choice)) protocol.value = choice;
@@ -396,6 +399,8 @@ function wizard(config) {
 			if (config.restore) actions.push(button(_('Вернуть прежние настройки'), undo));
 			actions.push(button(!useInterface && account ? _('Получить профиль и проверить') : _('Проверить'), test, true));
 		} else if (step === 1) {
+			if (preview.measured && preview.measured.length)
+				note(_('Замеры через туннель') + ' · ' + preview.measured.map(function(m) { return m.country.toUpperCase() + ' ' + _('%d мс').format(m.ms); }).join(', '));
 			if (preview.deferred && !preview.available) note(_('Профиль AmneziaWG получен. Проверю соединение при запуске туннеля.'));
 			else note(_('Ответили серверы: %d из %d').format(preview.available, preview.total)
 				+ (preview.available > 1 ? ' · ' + _('Есть резерв') : '')

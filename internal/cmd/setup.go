@@ -239,8 +239,8 @@ func doSetup(req setupRequest) map[string]any {
 	case "preview":
 		_ = os.Remove(file)
 		timeout := 50 * time.Second
-		if req.AmneziaCount > 1 {
-			timeout = 150 * time.Second
+		if req.AmneziaProtocol != "" {
+			timeout = 300 * time.Second
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()

@@ -64,49 +64,9 @@ func setupAWG2Interface(section, rawURI string, updateUCI bool) (string, bool, e
 	}
 
 	_ = exec.Command("ip", "link", "del", "dev", ifname).Run()
-	if out, err := exec.Command("ip", "link", "add", "dev", ifname, "type", "amneziawg").CombinedOutput(); err != nil {
-		// The official userspace backend exposes the same awg control socket.
-		// Never adopt an unrelated interface if creation failed with EEXIST.
-		if _, e := os.Stat("/sys/class/net/" + ifname); !os.IsNotExist(e) {
-			return "", false, fmt.Errorf("create amneziawg: %w: %s", err, strings.TrimSpace(string(out)))
-		}
-		// OpenWrt procd holds its service lock on fd 1000 during init.
-		// If the daemon inherits it, even "status" blocks until the tunnel exits.
-		if lock, _ := os.Readlink("/proc/self/fd/1000"); filepath.Base(lock) == "procd_hybrid-failover.lock" {
-			syscall.CloseOnExec(1000)
-		}
-		if fallbackErr := exec.Command("amneziawg-go", ifname).Run(); fallbackErr != nil {
-			return "", false, fmt.Errorf("create amneziawg: %w: %s (amneziawg-go: %v)", err, strings.TrimSpace(string(out)), fallbackErr)
-		}
-	}
-	ready := false
-	defer func() {
-		if !ready {
-			_ = exec.Command("ip", "link", "del", "dev", ifname).Run()
-		}
-	}()
-	if params.MTU != "" {
-		_ = exec.Command("ip", "link", "set", "mtu", params.MTU, "dev", ifname).Run()
-	}
-	_ = exec.Command("ip", "address", "flush", "dev", ifname).Run()
-	if out, err := exec.Command("ip", "address", "add", params.Address, "dev", ifname).CombinedOutput(); err != nil {
-		return "", false, fmt.Errorf("address add: %w: %s", err, string(out))
-	}
-
-	cfgFile, err := writeAWG2Config(params)
-	if err != nil {
+	if err := createAWG2(ifname, params); err != nil {
 		return "", false, err
 	}
-	defer os.Remove(cfgFile)
-
-	if out, err := exec.Command("awg", "setconf", ifname, cfgFile).CombinedOutput(); err != nil {
-		return "", false, wrapAWGSetConf(err, out)
-	}
-	if out, err := exec.Command("ip", "link", "set", "up", "dev", ifname).CombinedOutput(); err != nil {
-		return "", false, fmt.Errorf("link up: %w: %s", err, strings.TrimSpace(string(out)))
-	}
-
-	ready = true
 	ensureAWG2NetworkUCI(ifname)
 	if updateUCI {
 		uciSetSectionInterface(section, ifname)
@@ -565,4 +525,66 @@ func uciSetSectionInterface(section, ifname string) {
 func uciHasChanges(pkg string) bool {
 	out, err := exec.Command("uci", "-q", "changes", pkg).CombinedOutput()
 	return err == nil && strings.TrimSpace(string(out)) != ""
+}
+
+// ProbeAWG2 creates an isolated transient interface without modifying UCI or
+// reconciling (and potentially deleting) the router's managed interfaces.
+func ProbeAWG2(raw string, probe func(string) int) (int, error) {
+	params, err := amnezia.ParseAWG2URI(raw)
+	if err != nil {
+		return 0, err
+	}
+	name := fmt.Sprintf("hft%08x", rand.Uint32())
+	if err = createAWG2(name, params); err != nil {
+		return 0, err
+	}
+	defer exec.Command("ip", "link", "del", "dev", name).Run()
+	return probe(name), nil
+}
+
+func createAWG2(ifname string, params amnezia.AWG2Params) error {
+	if out, err := exec.Command("ip", "link", "add", "dev", ifname, "type", "amneziawg").CombinedOutput(); err != nil {
+		// The official userspace backend exposes the same awg control socket.
+		// Never adopt an unrelated interface if creation failed with EEXIST.
+		if _, e := os.Stat("/sys/class/net/" + ifname); !os.IsNotExist(e) {
+			return fmt.Errorf("create amneziawg: %w: %s", err, strings.TrimSpace(string(out)))
+		}
+		// OpenWrt procd holds its service lock on fd 1000 during init.
+		// If the daemon inherits it, even "status" blocks until the tunnel exits.
+		if lock, _ := os.Readlink("/proc/self/fd/1000"); filepath.Base(lock) == "procd_hybrid-failover.lock" {
+			syscall.CloseOnExec(1000)
+		}
+		if fallbackErr := exec.Command("amneziawg-go", ifname).Run(); fallbackErr != nil {
+			return fmt.Errorf("create amneziawg: %w: %s (amneziawg-go: %v)", err, strings.TrimSpace(string(out)), fallbackErr)
+		}
+	}
+	ready := false
+	defer func() {
+		if !ready {
+			_ = exec.Command("ip", "link", "del", "dev", ifname).Run()
+		}
+	}()
+	if params.MTU != "" {
+		_ = exec.Command("ip", "link", "set", "mtu", params.MTU, "dev", ifname).Run()
+	}
+	_ = exec.Command("ip", "address", "flush", "dev", ifname).Run()
+	if out, err := exec.Command("ip", "address", "add", params.Address, "dev", ifname).CombinedOutput(); err != nil {
+		return fmt.Errorf("address add: %w: %s", err, string(out))
+	}
+
+	cfgFile, err := writeAWG2Config(params)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(cfgFile)
+
+	if out, err := exec.Command("awg", "setconf", ifname, cfgFile).CombinedOutput(); err != nil {
+		return wrapAWGSetConf(err, out)
+	}
+	if out, err := exec.Command("ip", "link", "set", "up", "dev", ifname).CombinedOutput(); err != nil {
+		return fmt.Errorf("link up: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+
+	ready = true
+	return nil
 }

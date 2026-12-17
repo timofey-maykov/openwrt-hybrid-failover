@@ -27,7 +27,7 @@ func resizeProfiles(req setupRequest, raw []byte) map[string]any {
 	if e != nil {
 		return setupError("changed")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second)
 	defer cancel()
 	api, e := amnezia.ParseAccessKey(key)
 	if e != nil {
@@ -52,7 +52,7 @@ func resizeProfiles(req setupRequest, raw []byte) map[string]any {
 	}
 	desired := urls[req.Source : req.Source+common]
 	if n > common {
-		desired, e = info.Choices(key, proto, n, append(slices.Clone(countries), req.AmneziaExtra...))
+		desired, _, e = info.Select(ctx, key, proto, n, append(slices.Clone(countries), req.AmneziaExtra...), measureTunnel)
 		if e != nil {
 			return setupError(setupFetchError(e))
 		}

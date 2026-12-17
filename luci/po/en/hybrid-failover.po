@@ -3727,3 +3727,21 @@ msgstr "Channels removed. Check free device slots in the Amnezia app."
 
 msgid "Автоматически"
 msgstr "Automatic"
+
+msgid "Автоматически по задержке"
+msgstr "Automatic by latency"
+
+msgid "Недостаточно ответивших серверов. Уменьшите число подключений или выберите страны вручную."
+msgstr "Too few servers responded. Reduce the number of connections or select countries manually."
+
+msgid "Не удалось освободить тестовое место. Проверьте устройства в приложении Amnezia."
+msgstr "Could not release the test slot. Check devices in the Amnezia app."
+
+msgid "Замеры через туннель"
+msgstr "Tunnel measurements"
+
+msgid "%d мс"
+msgstr "%d ms"
+
+msgid "Автовыбор сравнит несколько стран через туннель. Это может занять несколько минут."
+msgstr "Automatic selection compares several countries through the tunnel. This may take a few minutes."
