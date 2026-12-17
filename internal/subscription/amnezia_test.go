@@ -25,3 +25,11 @@ func TestAmneziaDuplicateBeforeFetch(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestProfileURLsKeepOrderAndDuplicates(t *testing.T) {
+	raw := []string{"", "https://one", "  ", "https://two", "https://one"}
+	got := ProfileURLs(raw)
+	if len(got) != 3 || got[0] != raw[1] || got[1] != raw[3] || got[2] != raw[4] || raw[0] != "" {
+		t.Fatal(got)
+	}
+}

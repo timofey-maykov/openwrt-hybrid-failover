@@ -3745,3 +3745,18 @@ msgstr "%d ms"
 
 msgid "Автовыбор сравнит несколько стран через туннель. Это может занять несколько минут."
 msgstr "Automatic selection compares several countries through the tunnel. This may take a few minutes."
+
+msgid "В основной секции включите резервные каналы VPN или выберите несколько прокси-серверов."
+msgstr "Enable VPN backup channels or select multiple proxy servers in the main section."
+
+msgid "Ключ Amnezia Premium"
+msgstr "Amnezia Premium key"
+
+msgid "Каналы добавятся в основную секцию. Остальные подписки и правила сохранятся."
+msgstr "Channels will be added to the main section. Other subscriptions and rules will be kept."
+
+msgid "Добавить Amnezia Premium"
+msgstr "Add Amnezia Premium"
+
+msgid "Для ключа vpn:// нажмите «Добавить Amnezia Premium»."
+msgstr "For a vpn:// key, click Add Amnezia Premium."

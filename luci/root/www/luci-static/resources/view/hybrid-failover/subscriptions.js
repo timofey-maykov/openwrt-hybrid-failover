@@ -115,7 +115,7 @@ return view.extend({
 			});
 			return valid || _('Укажите полный адрес подписки с http:// или https://');
 		};
-		o.description = _('Ключ Amnezia Premium добавляется через быструю настройку. Здесь можно удалить его или изменить расписание обновлений.') + ' ' + _('Каналы из подписки добавляются в основную секцию. Для VPN включите резервные каналы. Для работы только через подписку выберите «Через прокси-каналы» и «Несколько ссылок, работает самая быстрая».');
+		o.description = _('Для ключа vpn:// нажмите «Добавить Amnezia Premium».') + ' ' + _('Каналы из подписки добавляются в основную секцию. Для VPN включите резервные каналы. Для работы только через подписку выберите «Через прокси-каналы» и «Несколько ссылок, работает самая быстрая».');
 
 		o = st.option(form.DynamicList, 'subscription_exclude_keywords', _('Исключить серверы по словам'));
 		o.placeholder = _('Например: Россия');
@@ -167,7 +167,8 @@ return view.extend({
 				}).then(function(res) {info.replaceChildren(subscriptionStatusNode(hfui.unwrapData(res)));});
 			})},_('Обновить подписки'));
 		return m.render().then(function(map) {
-			var actions = [button];
+			var actions = [button, E('button', {type:'button', 'class':'btn cbi-button cbi-button-action',
+				click:function() { hfsetup.addPremium(); }}, _('Добавить Amnezia Premium'))];
 			L.toArray(uci.get('hybrid-failover','settings','subscription_urls')).forEach(function(raw, index) {
 				if (/^vpn:\/\/.*#hf=[a-z]{2},(awg|vless)$/.test(raw))
 					actions.push(E('button', {type:'button', 'class':'btn cbi-button', click:function() { hfsetup.manageSlots(index); }},

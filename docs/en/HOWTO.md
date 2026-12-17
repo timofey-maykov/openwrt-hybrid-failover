@@ -28,6 +28,10 @@ If the startup check fails, the wizard attempts to restore the previous settings
 
 ### Amnezia Premium
 
+**To keep your current setup**, open **Subscriptions → Add Amnezia Premium**. Paste the full `vpn://` key and check the available slots. Choose a protocol and 1 to 7 connections within the available limit. Pick a country for each connection or leave automatic selection on. Click **Add**. Each new channel uses one slot and joins the main section. Existing subscriptions, rules and update schedules stay in place.
+
+**For a fresh setup**, use the wizard below. It replaces your current Hybrid Failover settings.
+
 1. Open **Overview → Quick setup**, paste the entire `vpn://` key and click **Check**. The router asks Amnezia for the list of countries and the device count. This step uses no device slot.
 2. Leave **Automatic by latency** selected or pick a country, then choose **VLESS** or **AmneziaWG**. If you have no [AWG packages](INSTALL.md#amneziawg-31), choose VLESS.
 3. Click **Get profile and test**. The first request registers the router even if you close the wizard afterwards. A new request on this router can replace its previous profile. If all slots are in use, remove an unused device in the Amnezia app.

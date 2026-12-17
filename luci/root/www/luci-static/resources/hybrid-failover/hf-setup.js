@@ -53,6 +53,7 @@ var errors = {
 	empty:_('Сервер не вернул ни одного поддерживаемого подключения. Скопируйте ссылку на подписку из раздела импорта у провайдера.'),
 	limit:_('В подписке больше 256 серверов. Добавьте её вручную в настройках.'),
 	amnezia:_('Не удалось прочитать ключ Amnezia. Заново скопируйте всю ссылку из приложения, включая начало и конец.'),
+	premium_target:_('В основной секции включите резервные каналы VPN или выберите несколько прокси-серверов.'),
 	amnezia_duplicate:_('Профиль Amnezia дублируется. Проверьте список подписок.'),
 	amnezia_api:_('Ключ API Amnezia не подходит. Скопируйте ключ Amnezia Premium целиком или экспортируйте профиль AmneziaWG или Xray.'),
 	amnezia_network:_('Шлюз Amnezia не ответил. Проверьте интернет и DNS на роутере и повторите попытку.'),
@@ -233,7 +234,11 @@ function wizard(config) {
 	var message = E('div', { role:'status', 'aria-live':'polite', tabindex:'-1' });
 	var link = E('input', { type:'password', autocomplete:'off', autocapitalize:'none', spellcheck:'false',
 		maxlength:16384, placeholder:'https://…', 'aria-label':_('Ссылка на подписку или сервер') });
-	var account, country, protocol, picker;
+	var account, country, protocol, picker, revision;
+	if (config.append) {
+		link.placeholder = 'vpn://…';
+		link.setAttribute('aria-label', _('Ключ Amnezia Premium'));
+	}
 	function showCountries(info) {
 		account = info;
 		country = E('select', {'aria-label':_('Страна сервера')}, [E('option', {value:''}, _('Автоматически по задержке'))].concat(info.available_countries.map(function(c) {
@@ -315,7 +320,7 @@ function wizard(config) {
 			if ((req.action === 'apply' && !d.applied) || (req.action === 'undo' && !d.restored) ||
 				(req.action === 'preview' && !d.preview && !d.amnezia)) throw Error('rpc');
 			busy = false;
-			if (req.action !== 'preview') saved = true;
+			if (req.action !== 'preview' && req.action !== 'premium') saved = true;
 			if (root.isConnected) done(d);
 		} catch (e) {
 			busy = false;
@@ -341,6 +346,19 @@ function wizard(config) {
 			req.amneziaExtra = picker.values();
 			req.amneziaCountry = country.value;
 			req.amneziaProtocol = protocol.value;
+		}
+		if (config.append) {
+			if (!req.link.startsWith('vpn://')) return fail(Error('amnezia_api'));
+			req.action = account ? 'append' : 'premium';
+			req.revision = revision;
+			return execute(req, _('Проверяю подключение через серверы…'), function(d) {
+				if (req.action === 'premium' && d.amnezia && d.revision) {
+					revision = d.revision;
+					return showCountries(d.amnezia);
+				}
+				if (!d.resized) throw Error('rpc');
+				close();
+			});
 		}
 		req.action = 'preview';
 		execute(req, _('Проверяю подключение через серверы…'), function(d) {
@@ -375,7 +393,7 @@ function wizard(config) {
 		var body = [style], actions = [];
 		function add(node) { body.push(node); }
 		function note(text, warn) { add(E('div', {'class':warn ? 'note warn' : 'note'}, text)); }
-		if (step < 3) add(E('div', {'class':'steps'}, labels.map(function(title, i) {
+		if (!config.append && step < 3) add(E('div', {'class':'steps'}, labels.map(function(title, i) {
 			return E('span', {'aria-current':i === step ? 'step' : 'false'}, (i+1) + '. ' + title);
 		})));
 		if (busy) {
@@ -384,7 +402,8 @@ function wizard(config) {
 		}
 		actions.push(button(step < 3 ? _('Отмена') : _('Закрыть'), close));
 		if (step === 0) {
-			add(E('h3', {}, _('Как подключиться?')));
+			if (config.append) note(_('Каналы добавятся в основную секцию. Остальные подписки и правила сохранятся.'));
+			else add(E('h3', {}, _('Как подключиться?')));
 			if (iface.options.length) add(check(_('Использовать готовый туннель на роутере'), useInterface, function(v) { useInterface = v; render(); }));
 			if (!useInterface) add(E('div', {}, link.getAttribute('aria-label')));
 			add(useInterface ? iface : link);
@@ -394,10 +413,10 @@ function wizard(config) {
 				add(picker.node);
 				note(account.registered ? _('Этот роутер уже в подписке. Запрос нового профиля может заменить его текущее подключение.') :
 					_('Каждый новый канал занимает место в подписке, даже если закрыть мастер. Освободить место можно в приложении Amnezia.'), true);
-			} else add(E('small', {}, _('Проверю, открывается ли тестовая страница через туннель. Пока ничего не поменяется.')));
+			} else if (!config.append) add(E('small', {}, _('Проверю, открывается ли тестовая страница через туннель. Пока ничего не поменяется.')));
 			if (!config.factory) note(_('У вас уже настроен Hybrid Failover. На последнем шаге можно заменить настройки целиком.'), true);
 			if (config.restore) actions.push(button(_('Вернуть прежние настройки'), undo));
-			actions.push(button(!useInterface && account ? _('Получить профиль и проверить') : _('Проверить'), test, true));
+			actions.push(button(!useInterface && account ? (config.append ? _('Добавить') : _('Получить профиль и проверить')) : _('Проверить'), test, true));
 		} else if (step === 1) {
 			if (preview.measured && preview.measured.length)
 				note(_('Замеры через туннель') + ' · ' + preview.measured.map(function(m) { return m.country.toUpperCase() + ' ' + _('%d мс').format(m.ms); }).join(', '));
@@ -465,7 +484,8 @@ function wizard(config) {
 	});
 	link.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); if (account) country.focus(); else test(); } });
 	render();
-	ui.showModal(_('Быстрая настройка'), [root]);
+	ui.showModal(config.append ? _('Добавить Amnezia Premium') : _('Быстрая настройка'), [root]);
+	if (config.append) return;
 	hfui.preference('setupSkipped', '1');
 	hfui.rpc.dhcpLeases().then(function(res) {
 		var d = hfui.unwrapData(res) || {};
@@ -487,6 +507,7 @@ function openSetup(auto) {
 }
 
 return baseclass.extend({
+	addPremium:function() { wizard({append:true, factory:true}); },
 	manageSlots:manageSlots,
 	errorText:errorText,
 	auto:function() { return openSetup(true); },

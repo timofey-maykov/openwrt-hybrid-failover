@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"context"
+	"os/exec"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/amnezia"
@@ -22,10 +24,34 @@ func resizeProfiles(req setupRequest, raw []byte) map[string]any {
 	if e != nil || setupPending() {
 		return setupError("pending")
 	}
-	urls := pkg.Section("settings").GetList("subscription_urls")
-	key, proto, countries, e := amnezia.Group(urls, req.Source)
-	if e != nil {
-		return setupError("changed")
+	urls := subscription.ProfileURLs(pkg.Section("settings").GetList("subscription_urls"))
+	adding := req.Action == "premium" || req.Action == "append"
+	var key, proto string
+	var countries []string
+	if adding {
+		if subscription.ValidateTarget(pkg.Section(pkg.Section("settings").Get("main_section", paths.DefaultMainSection))) != nil {
+			return setupError("premium_target")
+		}
+		key, proto = strings.TrimSpace(req.Link), req.AmneziaProtocol
+		if !safeSetupValue(key) || !strings.HasPrefix(key, "vpn://") || strings.Contains(key, "#") {
+			return setupError("amnezia_api")
+		}
+		if _, err := amnezia.ParseAccessKey(key); err != nil {
+			return setupError("amnezia_api")
+		}
+		if !slices.Equal(urls, subscription.NormalizeURLs(urls)) {
+			return setupError("changed")
+		}
+		if err := subscription.CheckAmneziaKeys(append(slices.Clone(urls), key)); err != nil {
+			return setupError(setupFetchError(err))
+		}
+		req.Source = len(urls)
+		req.AmneziaExtra = append([]string{req.AmneziaCountry}, req.AmneziaExtra...)
+	} else {
+		key, proto, countries, e = amnezia.Group(urls, req.Source)
+		if e != nil {
+			return setupError("changed")
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second)
 	defer cancel()
@@ -36,6 +62,21 @@ func resizeProfiles(req setupRequest, raw []byte) map[string]any {
 	info, e := api.Info(ctx)
 	if e != nil {
 		return setupError(setupFetchError(e))
+	}
+	if adding {
+		_, missing := exec.LookPath("awg")
+		if req.Action == "premium" {
+			if missing != nil {
+				info.Protocol = "vless"
+			}
+			return map[string]any{"amnezia": info, "revision": setupRevision(raw)}
+		}
+		if proto == "awg" && missing != nil {
+			return setupError("awg")
+		}
+		if proto != "awg" && proto != "vless" {
+			return setupError("amnezia_country")
+		}
 	}
 	if req.Action == "slots" {
 		return map[string]any{"account": info, "countries": countries, "protocol": proto, "revision": setupRevision(raw)}

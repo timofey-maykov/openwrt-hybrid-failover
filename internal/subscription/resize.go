@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/amnezia"
 	"github.com/tmaykov/openwrt-hybrid-failover/internal/channels"
@@ -22,8 +23,19 @@ func ResizeAmnezia(ctx context.Context, pkg *uci.Package, index int, desired []s
 	if e != nil {
 		return bad
 	}
-	urls := settings.GetList("subscription_urls")
-	_, _, old, e := amnezia.Group(urls, index)
+	urls := ProfileURLs(settings.GetList("subscription_urls"))
+	var old []string
+	if index == len(urls) {
+		if len(desired) == 0 {
+			return bad
+		}
+		_, _, group, err := amnezia.Group(desired, 0)
+		if err != nil || len(group) != len(desired) || ValidateTarget(sec) != nil {
+			return bad
+		}
+	} else {
+		_, _, old, e = amnezia.Group(urls, index)
+	}
 	if e != nil || len(desired) == 0 || !slices.Equal(urls, NormalizeURLs(urls)) {
 		return bad
 	}
@@ -36,6 +48,7 @@ func ResizeAmnezia(ctx context.Context, pkg *uci.Package, index int, desired []s
 		return bad
 	}
 	st := loadOwnedState(section)
+	st.Section = section
 	if len(st.Origins) != len(st.Links) {
 		return bad
 	}
@@ -110,10 +123,17 @@ func ResizeAmnezia(ctx context.Context, pkg *uci.Package, index int, desired []s
 		return amnezia.APIError("storage")
 	}
 	saveOwnedState(st)
-	if ok {
+	if len(urls) == 0 {
+		_ = WriteStatus(Status{UpdatedAt: time.Now(), OK: true, Sources: added.Sources, Applied: len(st.Links)})
+	} else if ok {
 		status.Sources = slices.Replace(status.Sources, index+common, index+len(old), added.Sources...)
 		status.Applied = len(st.Links)
 		_ = storeStatus(status)
 	}
 	return nil
+}
+
+// ProfileURLs skips empty UCI placeholders without merging duplicate sources.
+func ProfileURLs(urls []string) []string {
+	return slices.DeleteFunc(slices.Clone(urls), func(u string) bool { return strings.TrimSpace(u) == "" })
 }
