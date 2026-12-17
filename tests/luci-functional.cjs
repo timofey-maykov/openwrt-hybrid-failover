@@ -29,7 +29,25 @@ function load(name) {
 }
 const hf = ctx.hfui = load('hybrid-failover/hf-ui');
 const wizard = vm.runInContext('(function(){' + fs.readFileSync('luci/root/www/luci-static/resources/hybrid-failover/hf-setup.js', 'utf8')
-	.split('return baseclass.extend(')[0] + 'return {data, showFailure};})()', ctx);
+	.split('return baseclass.extend(')[0] + 'return {data, showFailure, slotPicker};})()', ctx);
+{
+	const original = ctx.E;
+	ctx.E = (...args) => Object.assign(original(...args), {
+		addEventListener() {}, replaceChildren() { this.appended = []; }
+	});
+	const account = {router_slots:[1,2], active_device_count:6, max_device_count:7,
+		available_countries:['nl','no','de'].map(server_country_code => ({server_country_code,available_protocols:['awg']}))};
+	const picker = wizard.slotPicker(account, ['nl','no'], () => 'awg', () => '');
+	assert.equal(picker.count.value, '2');
+	assert.deepEqual(picker.count.appended.map(o => o.disabled), [false,false,false,true,true,true,true]);
+	picker.count.value = '3';
+	picker.update();
+	assert.equal(picker.values().length, 1);
+	picker.count.value = '1';
+	picker.update();
+	assert.equal(picker.values().length, 0);
+	ctx.E = original;
+}
 function setupFailure(reply) {
 	const view = {items:[], appendChild(el) { this.items.push(el.children); }, focus() {}};
 	assert.throws(() => wizard.data({ok:true, data:reply}), e => { wizard.showFailure(view,e); return true; });

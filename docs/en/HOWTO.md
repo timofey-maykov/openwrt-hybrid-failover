@@ -35,7 +35,11 @@ If the startup check fails, the wizard attempts to restore the previous settings
 
 The wizard sets up a daily refresh. **Subscriptions** shows the country, protocol and expiry date if supplied. You can change the schedule or refresh manually. A timeout on one server is a reason to try a different country. Removing the subscription from the router does not free a slot in the Amnezia app.
 
-Use each key once. By default the router checks the last three tunnel tests every minute. If all three failed, it retries the tunnel and contacts Amnezia. If the gateway responds and the tunnel is still down, it requests one other country with the same protocol. Countries cycle by country code. The new country stays selected across refreshes. Attempts are at least 10 minutes apart while the router is running. Turn off **Switch Amnezia country on failure** in **Subscriptions** to keep a fixed country. This requires a running cron service and regular channel checks.
+Each key starts with one channel. Select 1–7 connections in the wizard. Choose the first country and pick distinct countries for the remaining channels or leave them on automatic. Each channel uses a device slot and the same protocol. The router checks channels separately and selects the fastest. Four other devices on a seven-device plan leave room for three router channels.
+
+To resize without resetting rules, open **Subscriptions → Amnezia → Number of connections** and click **Apply**. Reducing the count removes the last channels and requests that Amnezia free their slots. Check the device list in the Amnezia app if the API was unreachable.
+
+By default the router checks the last three tunnel tests every minute. If all three failed, it retries the tunnel and contacts Amnezia. If the gateway responds and the tunnel is still down, it requests one other country with the same protocol. Countries cycle by country code. The new country stays selected across refreshes. Attempts are at least 10 minutes apart while the router is running. Turn off **Switch Amnezia country on failure** in **Subscriptions** to keep a fixed country. This requires a running cron service and regular channel checks.
 
 Keep the key and backups private. The router stores the key in its configuration and the device identity in `/etc/hybrid-failover/amnezia.seed`. Save that file separately before a reset. Restoring just the configuration on a clean system can use another slot. A `vpn://` export with a built-in server profile is imported locally without contacting the API.
 

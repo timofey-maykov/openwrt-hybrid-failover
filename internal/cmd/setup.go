@@ -140,7 +140,7 @@ func dispatchSetup(req setupRequest) map[string]any {
 		}
 		return result
 	}
-	if req.Action != "preview" && req.Action != "apply" && req.Action != "undo" && req.Action != "discard" {
+	if req.Action != "preview" && req.Action != "apply" && req.Action != "undo" && req.Action != "discard" && req.Action != "slots" && req.Action != "resize" {
 		return setupError("input")
 	}
 	// Pass the open lock to the child so another tab cannot race a restart.
@@ -234,9 +234,15 @@ func doSetup(req setupRequest) map[string]any {
 	var p setupPreview
 	file := setupDir + "/preview"
 	switch req.Action {
+	case "slots", "resize":
+		return resizeProfiles(req, raw)
 	case "preview":
 		_ = os.Remove(file)
-		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
+		timeout := 50 * time.Second
+		if req.AmneziaCount > 1 {
+			timeout = 150 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		if req.AmneziaProtocol != "" {
 			lock, e := lockRefresh()

@@ -44,6 +44,7 @@ type Country struct {
 }
 
 type Account struct {
+	Slots      []int     `json:"router_slots"`
 	Expire     int64     `json:"expire,omitempty"`
 	Countries  []Country `json:"available_countries"`
 	Active     int       `json:"active_device_count"`
@@ -64,6 +65,7 @@ type apiResponse struct {
 }
 
 type API struct {
+	slot                     int
 	token, region, preferred string
 	seed                     []byte
 	post                     func(context.Context, string, []byte, gateway.PostOptions) (gateway.Response, error)
@@ -133,6 +135,9 @@ func loadSeed(path string) ([]byte, error) {
 }
 
 func (a *API) derive(label string) []byte {
+	if a.slot > 1 {
+		label += ":" + strconv.Itoa(a.slot)
+	}
 	mac := hmac.New(sha256.New, a.seed)
 	mac.Write([]byte(label + "\x00" + a.token))
 	return mac.Sum(nil)
@@ -218,9 +223,17 @@ func (a *API) Info(ctx context.Context) (Account, error) {
 			break
 		}
 	}
-	for _, issued := range r.Issued {
-		if strings.EqualFold(strings.Trim(issued.ID, "{}"), a.uuid("installation")) {
-			account.Registered = true
+	for slot := 1; slot <= MaxSlots; slot++ {
+		device := *a
+		device.slot = slot
+		for _, issued := range r.Issued {
+			if strings.EqualFold(strings.Trim(issued.ID, "{}"), device.uuid("installation")) {
+				account.Slots = append(account.Slots, slot)
+				if slot == max(1, a.slot) {
+					account.Registered = true
+				}
+				break
+			}
 		}
 	}
 	for _, c := range r.Countries {
@@ -327,12 +340,16 @@ func SubscriptionURL(key, country, protocol string) (string, error) {
 }
 
 func FetchSubscription(ctx context.Context, raw string) (uri, title string, expire int64, err error) {
+	raw, slot := splitSlot(raw)
 	key, selection, ok := strings.Cut(raw, "#hf=")
 	country, protocol, pair := strings.Cut(selection, ",")
 	if !ok || !pair || !countryCode(country) || !protocolOK(protocol) {
 		return "", "", 0, APIError("amnezia_country")
 	}
 	a, e := ParseAccessKey(key)
+	if a != nil {
+		a.slot = slot
+	}
 	if e != nil {
 		return "", "", 0, APIError("amnezia_api")
 	}
@@ -350,18 +367,26 @@ func FetchSubscription(ctx context.Context, raw string) (uri, title string, expi
 
 // KeyID compares decoded credentials even if compression, padding or metadata differ.
 func KeyID(raw string) ([32]byte, error) {
+	raw, slot := splitSlot(raw)
 	key, _, _ := strings.Cut(raw, "#")
 	a, e := ParseAccessKey(key)
 	if e != nil {
 		return [32]byte{}, APIError("amnezia_api")
 	}
+	if slot > 1 {
+		return sha256.Sum256([]byte(a.token + "\x00slot:" + strconv.Itoa(slot))), nil
+	}
 	return sha256.Sum256([]byte(a.token)), nil
 }
 
-func NextSubscription(ctx context.Context, raw string) (string, error) {
+func NextSubscription(ctx context.Context, raw string, siblings ...string) (string, error) {
+	raw, slot := splitSlot(raw)
 	key, choice, _ := strings.Cut(raw, "#hf=")
 	current, proto, _ := strings.Cut(choice, ",")
 	a, err := ParseAccessKey(key)
+	if a != nil {
+		a.slot = slot
+	}
 	if err != nil || !countryCode(current) || !protocolOK(proto) {
 		return "", APIError("amnezia_api")
 	}
@@ -373,11 +398,23 @@ func NextSubscription(ctx context.Context, raw string) (string, error) {
 	if !info.Registered {
 		return "", APIError("amnezia_denied")
 	}
+	for _, other := range siblings {
+		base, _ := splitSlot(other)
+		k, sel, _ := strings.Cut(base, "#hf=")
+		if k == key {
+			cc, _, _ := strings.Cut(sel, ",")
+			info.Countries = slices.DeleteFunc(info.Countries, func(c Country) bool { return c.Code == cc })
+		}
+	}
 	next := nextCountry(info.Countries, current, proto)
 	if next == "" {
 		return "", APIError("amnezia_country")
 	}
-	return SubscriptionURL(key, next, proto)
+	u, e := SubscriptionURL(key, next, proto)
+	if e != nil {
+		return "", e
+	}
+	return slotURL(u, slot), nil
 }
 
 func nextCountry(countries []Country, current, proto string) string {
@@ -397,9 +434,13 @@ func nextCountry(countries []Country, current, proto string) string {
 
 // OwnsProfile prevents a stale subscription index from rotating another key.
 func OwnsProfile(raw, link string) bool {
+	raw, slot := splitSlot(raw)
 	key, choice, _ := strings.Cut(raw, "#hf=")
 	_, proto, _ := strings.Cut(choice, ",")
 	a, err := ParseAccessKey(key)
+	if a != nil {
+		a.slot = slot
+	}
 	if err != nil {
 		return false
 	}

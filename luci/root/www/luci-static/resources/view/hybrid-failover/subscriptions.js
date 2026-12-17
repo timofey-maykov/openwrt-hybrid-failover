@@ -91,7 +91,7 @@ return view.extend({
 		o.cfgvalue = function(sectionid) {
 			return L.toArray(uci.get('hybrid-failover', sectionid, 'subscription_urls')).map(function(raw, index) {
 				if (!/^vpn:\/\//i.test(raw)) return raw;
-				var choice = /#hf=([a-z]{2}),(awg|vless)$/.exec(raw);
+				var choice = /#hf=([a-z]{2}),(awg|vless)(?:,[2-7])?$/.exec(raw);
 				var label = 'Amnezia #' + (index + 1) + (choice ? ' · ' + choice[1].toUpperCase() + ' · ' + choice[2].toUpperCase() : '') + ' •••';
 				hidden.set(label, raw);
 				return label;
@@ -167,9 +167,15 @@ return view.extend({
 				}).then(function(res) {info.replaceChildren(subscriptionStatusNode(hfui.unwrapData(res)));});
 			})},_('Обновить подписки'));
 		return m.render().then(function(map) {
-			var root = E('div',{'class':'hf-page'},[hfui.pageHeader({title:_('Подписки'),actions:[button]}),info,map]);
+			var actions = [button];
+			L.toArray(uci.get('hybrid-failover','settings','subscription_urls')).forEach(function(raw, index) {
+				if (/^vpn:\/\/.*#hf=[a-z]{2},(awg|vless)$/.test(raw))
+					actions.push(E('button', {type:'button', 'class':'btn cbi-button', click:function() { hfsetup.manageSlots(index); }},
+						'Amnezia #' + (index + 1) + ' · ' + _('Количество подключений')));
+			});
+			var root = E('div',{'class':'hf-page'},[hfui.pageHeader({title:_('Подписки'),actions:actions}),info,map]);
 			hfui.guardForm(m,map,function(dirty) {
-				button.disabled = dirty;
+				actions.forEach(function(b) { b.disabled = dirty; });
 				button.title = dirty ? _('Сначала сохраните изменения') : '';
 			});
 			hfui.injectStyles(root);

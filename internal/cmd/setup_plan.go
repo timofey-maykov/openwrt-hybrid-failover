@@ -24,7 +24,11 @@ import (
 )
 
 type setupInput struct {
+	Source          int
+	Revision        string
 	Link            string
+	AmneziaCount    int
+	AmneziaExtra    []string
 	AmneziaCountry  string
 	AmneziaProtocol string
 	Interface       string
@@ -37,6 +41,7 @@ type setupInput struct {
 }
 
 type setupPreview struct {
+	ExtraURLs                    []string
 	ID, Revision, Interface, URL string
 	Created                      time.Time
 	Result                       subscription.Result
@@ -131,10 +136,19 @@ func setupSource(ctx context.Context, in setupInput) (setupPreview, string) {
 			if in.AmneziaProtocol == "awg" && awgErr != nil {
 				return p, "awg"
 			}
-			link, e = amnezia.SubscriptionURL(link, in.AmneziaCountry, in.AmneziaProtocol)
+			if in.AmneziaCount == 0 {
+				in.AmneziaCount = 1
+			}
+			info, e := api.Info(ctx)
 			if e != nil {
 				return p, setupFetchError(e)
 			}
+			urls, e := info.Choices(link, in.AmneziaProtocol, in.AmneziaCount, append([]string{in.AmneziaCountry}, in.AmneziaExtra...))
+			if e != nil {
+				return p, setupFetchError(e)
+			}
+			link = urls[0]
+			p.ExtraURLs = urls[1:]
 			p.URL = link
 		}
 	}
@@ -145,7 +159,7 @@ func setupSource(ctx context.Context, in setupInput) (setupPreview, string) {
 		p.Interface = in.Interface
 	} else if p.URL != "" || strings.HasPrefix(link, "https://") || strings.HasPrefix(link, "http://") {
 		p.URL = link
-		res, err := subscription.NewFetcher().FetchContext(ctx, []string{link})
+		res, err := subscription.NewFetcher().FetchContext(ctx, append([]string{link}, p.ExtraURLs...))
 		if err != nil {
 			return p, setupFetchError(err)
 		}
@@ -199,7 +213,14 @@ func setupConfig(p setupPreview, in setupInput) ([]byte, []byte, error) {
 			return nil, nil, fmt.Errorf("url")
 		}
 		settings = strings.Replace(settings, "option subscription_update_interval 'off'", "option subscription_update_interval '1d'", 1)
-		settings = strings.Replace(settings, "list subscription_urls\n", "list subscription_urls '"+p.URL+"'\n", 1)
+		var entries strings.Builder
+		for _, u := range append([]string{p.URL}, p.ExtraURLs...) {
+			if !safeSetupValue(u) {
+				return nil, nil, fmt.Errorf("url")
+			}
+			fmt.Fprintf(&entries, "list subscription_urls '%s'\n", u)
+		}
+		settings = strings.Replace(settings, "list subscription_urls\n", entries.String(), 1)
 	}
 	// Empty list placeholders from the example configuration render as
 	// a blank removable item in LuCI. Omit them from the generated file.
@@ -416,7 +437,10 @@ func prepareSetup(ctx context.Context, p *setupPreview) map[string]any {
 			if ms == 0 && deferred[tag] {
 				ms = 999999
 			}
-			if ms > 0 {
+			if ms > 0 || len(p.ExtraURLs) > 0 {
+				if ms == 0 {
+					ms = 1000000
+				}
 				usable = append(usable, peer{l, ms})
 			}
 		}

@@ -53,7 +53,7 @@ var errors = {
 	empty:_('Сервер не вернул ни одного поддерживаемого подключения. Скопируйте ссылку на подписку из раздела импорта у провайдера.'),
 	limit:_('В подписке больше 256 серверов. Добавьте её вручную в настройках.'),
 	amnezia:_('Не удалось прочитать ключ Amnezia. Заново скопируйте всю ссылку из приложения, включая начало и конец.'),
-	amnezia_duplicate:_('Этот ключ Amnezia добавлен дважды. Оставьте одну страну и один протокол для каждого ключа.'),
+	amnezia_duplicate:_('Профиль Amnezia дублируется. Проверьте список подписок.'),
 	amnezia_api:_('Ключ API Amnezia не подходит. Скопируйте ключ Amnezia Premium целиком или экспортируйте профиль AmneziaWG или Xray.'),
 	amnezia_network:_('Шлюз Amnezia не ответил. Проверьте интернет и DNS на роутере и повторите попытку.'),
 	amnezia_denied:_('Amnezia отклонила ключ. Скопируйте действующий ключ из приложения.'),
@@ -155,6 +155,75 @@ function button(title, action, primary) {
 	return E('button', { type:'button', 'class':'btn cbi-button' + (primary ? ' cbi-button-apply' : ''), click:action }, title);
 }
 
+function slotPicker(info, existing, protocol, first) {
+	var slots = info.router_slots || (info.registered ? [1] : []);
+	var free = Math.max(0, info.max_device_count - info.active_device_count);
+	var count = E('select', {'aria-label':_('Количество подключений')});
+	var extra = E('div', {'class':'grid'});
+	var warning = E('small', {role:'status'});
+	var fields = [];
+	var start = existing.length || 1;
+	for (var i = 1; i <= 7; i++) {
+		var option = E('option', {value:String(i)}, String(i));
+		option.disabled = i > existing.length && (info.max_device_count ?
+			i - slots.filter(function(s) { return s <= i; }).length > free : i > 1);
+		count.appendChild(option);
+	}
+	count.value = String(start);
+	function update() {
+		var n = Number(count.value), previous = fields.map(function(f) { return f.value; });
+		fields = [];
+		extra.replaceChildren();
+		for (var i = start; i < n; i++) {
+			var field = E('select', {'aria-label':_('Страна сервера') + ' ' + (i + 1)}, [
+				E('option', {value:''}, (i + 1) + ' · ' + _('Автоматически'))
+			]);
+			info.available_countries.forEach(function(c) {
+				if (!c.available_protocols.includes(protocol()) || existing.includes(c.server_country_code) ||
+					c.server_country_code === first()) return;
+				field.appendChild(E('option', {value:c.server_country_code}, c.server_country_name || c.server_country_code.toUpperCase()));
+			});
+			if (previous[i-start]) field.value = previous[i-start];
+			if (field.selectedIndex < 0) field.selectedIndex = 0;
+			fields.push(field);
+			extra.appendChild(field);
+		}
+		warning.textContent = n < existing.length ? _('После применения последние каналы будут удалены, их места в подписке освободятся.') :
+			_('Новых мест потребуется %d').format(n - slots.filter(function(s) { return s <= n; }).length);
+	}
+	count.addEventListener('change', update);
+	update();
+	return {node:E('div', {}, [
+		E('p', {}, _('На роутере %d, свободно %d').format(slots.length, free)),
+		E('label', {}, [_('Количество подключений'), count]), extra, warning
+	]), update:update, count:count, values:function() { return fields.map(function(f) { return f.value; }); }};
+}
+
+async function manageSlots(index) {
+	try {
+		var d = await run({action:'slots', source:index});
+		var picker = slotPicker(d.account, d.countries, function() { return d.protocol; }, function() { return ''; });
+		var msg = E('p', {role:'status'});
+		var save = button(_('Применить'), async function() {
+			var n = Number(picker.count.value);
+			if (save.disabled || n === d.countries.length) return;
+			save.disabled = true;
+			msg.textContent = _('Обновляю подключения…');
+			try {
+				var result = await run({action:'resize', source:index, revision:d.revision, amneziaCount:n, amneziaExtra:picker.values()});
+				if (!result.resized) throw Error('rpc');
+				if (result.releaseFailed) window.alert(_('Каналы удалены. Проверьте свободные места в приложении Amnezia.'));
+				window.location.reload();
+			} catch (e) {
+				msg.textContent = errorText(e.message) || e.message;
+				save.disabled = false;
+			}
+		}, true);
+		ui.showModal('Amnezia Premium', [E('p', {}, d.countries.join(', ').toUpperCase() + ' · ' + d.protocol.toUpperCase()),
+			picker.node, msg, E('div', {'class':'right'}, [button(_('Закрыть'), ui.hideModal), save])]);
+	} catch (e) { ui.addNotification(null, E('p', {}, errorText(e.message) || e.message)); }
+}
+
 function wizard(config) {
 	var step = 0, busy = false, saved = false, preview, selected = [], domains = [], devices = [];
 	var leases = [], limit = false, useInterface = false, allowDirect = false, confirmed = false;
@@ -162,7 +231,7 @@ function wizard(config) {
 	var message = E('div', { role:'status', 'aria-live':'polite', tabindex:'-1' });
 	var link = E('input', { type:'password', autocomplete:'off', autocapitalize:'none', spellcheck:'false',
 		maxlength:16384, placeholder:'https://…', 'aria-label':_('Ссылка на подписку или сервер') });
-	var account, country, protocol;
+	var account, country, protocol, picker;
 	function showCountries(info) {
 		account = info;
 		country = E('select', {'aria-label':_('Страна сервера')}, info.available_countries.map(function(c) {
@@ -180,6 +249,9 @@ function wizard(config) {
 		}
 		country.addEventListener('change', updateProtocols);
 		updateProtocols();
+		picker = slotPicker(info, [], function() { return protocol.value; }, function() { return country.value; });
+		country.addEventListener('change', picker.update);
+		protocol.addEventListener('change', picker.update);
 		go(0);
 	}
 	var iface = E('select', { 'aria-label':_('Туннель') }, (config.interfaces || []).map(function(v) { return E('option', {value:v}, v); }));
@@ -262,6 +334,8 @@ function wizard(config) {
 				render();
 				return fail(Error('amnezia_limit'));
 			}
+			req.amneziaCount = Number(picker.count.value);
+			req.amneziaExtra = picker.values();
 			req.amneziaCountry = country.value;
 			req.amneziaProtocol = protocol.value;
 		}
@@ -314,8 +388,9 @@ function wizard(config) {
 			if (!useInterface && account) {
 				add(E('strong', {}, 'Amnezia Premium' + (account.max_device_count ? ' · ' + _('Занято мест %d из %d').format(account.active_device_count, account.max_device_count) : '')));
 				add(E('div', {'class':'grid'}, [country, protocol]));
+				add(picker.node);
 				note(account.registered ? _('Этот роутер уже в подписке. Запрос нового профиля может заменить его текущее подключение.') :
-					_('Получение профиля займёт одно место в подписке, даже если потом закрыть мастер. Освободить место можно в приложении Amnezia.'), true);
+					_('Каждый новый канал занимает место в подписке, даже если закрыть мастер. Освободить место можно в приложении Amnezia.'), true);
 			} else add(E('small', {}, _('Проверю, открывается ли тестовая страница через туннель. Пока ничего не поменяется.')));
 			if (!config.factory) note(_('У вас уже настроен Hybrid Failover. На последнем шаге можно заменить настройки целиком.'), true);
 			if (config.restore) actions.push(button(_('Вернуть прежние настройки'), undo));
@@ -407,6 +482,7 @@ function openSetup(auto) {
 }
 
 return baseclass.extend({
+	manageSlots:manageSlots,
 	errorText:errorText,
 	auto:function() { return openSetup(true); },
 	button:function() { return button(_('Быстрая настройка'), function() { return openSetup(false); }); }

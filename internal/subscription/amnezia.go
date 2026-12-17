@@ -63,7 +63,7 @@ func RotateAmnezia(ctx context.Context, pkg *uci.Package, section string, index,
 	if !amnezia.OwnsProfile(urls[source], links[index]) {
 		return invalid
 	}
-	next, err := amnezia.NextSubscription(ctx, urls[source])
+	next, err := amnezia.NextSubscription(ctx, urls[source], urls...)
 	if err != nil {
 		return err
 	}

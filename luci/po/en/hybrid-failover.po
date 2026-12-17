@@ -3700,3 +3700,30 @@ msgstr "Switch Amnezia country on failure"
 
 msgid "После трёх ошибок подряд роутер ещё раз проверит туннель. Если связи нет, он запросит другую страну с тем же протоколом. Не чаще раза в 10 минут."
 msgstr "After three failed checks the router tests the tunnel again. If still offline it requests another country with the same protocol, at most once every 10 minutes."
+
+msgid "Количество подключений"
+msgstr "Number of connections"
+
+msgid "Профиль Amnezia дублируется. Проверьте список подписок."
+msgstr "Duplicate Amnezia profile. Check the subscription list."
+
+msgid "Каждый новый канал занимает место в подписке, даже если закрыть мастер. Освободить место можно в приложении Amnezia."
+msgstr "Each new channel uses a device slot even if you close the wizard. You can free slots in the Amnezia app."
+
+msgid "После применения последние каналы будут удалены, их места в подписке освободятся."
+msgstr "Applying removes the last channels and releases their device slots."
+
+msgid "Новых мест потребуется %d"
+msgstr "New slots required: %d"
+
+msgid "На роутере %d, свободно %d"
+msgstr "On this router: %d, available: %d"
+
+msgid "Обновляю подключения…"
+msgstr "Updating connections…"
+
+msgid "Каналы удалены. Проверьте свободные места в приложении Amnezia."
+msgstr "Channels removed. Check free device slots in the Amnezia app."
+
+msgid "Автоматически"
+msgstr "Automatic"
